@@ -1,0 +1,625 @@
+// SPDX-License-Identifier: Apache-2.0
+
+// Against the real server, handed in as `fetch`. hestia-core (AGPL) is for the tests only and never shipped.
+import { afterEach, beforeEach, describe, expect, setSystemTime, test } from 'bun:test';
+import { endGrant } from 'hestia-core/src/oauth/tokens.ts';
+import { cookieFrom, origin as server, TestServer } from 'hestia-core/src/testing.ts';
+import { ApproveResponse, limits } from 'hestia-protocol';
+import * as v from 'valibot';
+import {
+  createHestia,
+  type Hestia,
+  HestiaError,
+  type HestiaOptions,
+  type TokenStore,
+  type WriteItem,
+} from './index.ts';
+
+const appUrl = 'https://notes.example/app';
+const minutes = 60_000;
+
+/** The browser's address bar and history, as far as the SDK uses them. */
+class FakePage {
+  url = new URL(appUrl);
+  /** Where the app has sent the person. */
+  left: URL | null = null;
+  replaced = 0;
+
+  readonly location = (() => {
+    const page = this;
+    return {
+      get origin() {
+        return page.url.origin;
+      },
+      get pathname() {
+        return page.url.pathname;
+      },
+      get search() {
+        return page.url.search;
+      },
+      get hash() {
+        return page.url.hash;
+      },
+      assign: (url: string) => {
+        page.left = new URL(url);
+      },
+    };
+  })();
+  readonly history = {
+    state: { kept: true },
+    replaceState: (state: unknown, _: string, url: string) => {
+      expect(state).toBe(this.history.state);
+      this.url = new URL(url, this.url);
+      this.replaced++;
+    },
+  };
+}
+
+class MemoryStore implements TokenStore {
+  readonly entries = new Map<string, unknown>();
+  async get(key: string) {
+    return structuredClone(this.entries.get(key));
+  }
+  async set(key: string, value: unknown) {
+    this.entries.set(key, structuredClone(value));
+  }
+  async delete(key: string) {
+    this.entries.delete(key);
+  }
+}
+
+/** Web Locks as several tabs share them: whoever asks for a name waits for all who asked before. */
+class FakeLocks {
+  readonly #last = new Map<string, Promise<unknown>>();
+  readonly names: string[] = [];
+  request = ((name: string, work: () => unknown) => {
+    this.names.push(name);
+    const result = (this.#last.get(name) ?? Promise.resolve()).then(work);
+    this.#last.set(
+      name,
+      result.catch(() => {}),
+    );
+    return result;
+  }) as LockManager['request'];
+}
+
+interface Call {
+  readonly path: string;
+  readonly body: string;
+}
+
+let core: TestServer;
+let cookie: string;
+let page: FakePage;
+let store: MemoryStore;
+let locks: FakeLocks;
+let calls: Call[];
+/** Stands in for the server when it returns an answer or throws. */
+let intercept: (call: Call) => Response | undefined | Promise<Response | undefined>;
+
+/** The server as a browser on the app's page reaches it: an answer without CORS headers stays hidden. */
+const browserFetch = (async (url: string, init: RequestInit) => {
+  const target = new URL(url);
+  if (target.origin !== server) throw new TypeError('Failed to fetch');
+  const call = { path: target.pathname, body: String(init.body ?? '') };
+  calls.push(call);
+  const instead = await intercept(call);
+  if (instead) return instead;
+  const headers = new Headers(init.headers);
+  headers.set('Origin', new URL(appUrl).origin);
+  const response = await core.request(target.pathname + target.search, { ...init, headers });
+  if (!response.headers.has('Access-Control-Allow-Origin')) throw new TypeError('Failed to fetch');
+  return response;
+}) as typeof fetch;
+
+/** One tab of the app. */
+const open = (options: Partial<HestiaOptions> = {}): Hestia =>
+  createHestia({
+    server,
+    app: { name: 'Notes', domain: 'example.notes' },
+    scopes: ['records'],
+    store,
+    locks,
+    fetch: browserFetch,
+    ...options,
+  });
+
+/** What the person decides on Hestia's page. Returns the address they are sent back to. */
+async function decide(approve = true): Promise<URL> {
+  const query = Object.fromEntries(page.left?.searchParams ?? []);
+  const body = { ...query, approve, otherOrigins: [] };
+  const response = await core.post('/oauth/approve', body, { Cookie: cookie });
+  return new URL(v.parse(ApproveResponse, await response.json()).redirect);
+}
+
+async function connect(hestia = open()): Promise<Hestia> {
+  await hestia.signIn();
+  page.url = await decide();
+  expect(await hestia.completeSignIn()).toBe('signed-in');
+  return hestia;
+}
+
+async function failure(work: Promise<unknown> | (() => unknown)): Promise<HestiaError> {
+  const error = await (typeof work === 'function' ? (async () => work())() : work).then(
+    () => null,
+    (reason: unknown) => reason,
+  );
+  expect(error).toBeInstanceOf(HestiaError);
+  return error as HestiaError;
+}
+
+const count = (path: string, text = '') =>
+  calls.filter((call) => call.path === path && call.body.includes(text)).length;
+const refreshes = () => count('/oauth/token', 'grant_type=refresh_token');
+const registrations = () => count('/oauth/register');
+const endEveryGrant = () => {
+  const grants = core.control.query<{ id: string }, []>('SELECT id FROM grants').all();
+  for (const { id } of grants) endGrant(core.control, id, Math.floor(core.time / 1000));
+};
+/** Lets the time pass for the server and for the app. */
+const pass = (ms: number) => {
+  core.time += ms;
+  setSystemTime(new Date(core.time));
+};
+
+const id = (n: number) => Buffer.alloc(16, n).toString('base64url');
+const item = (n: number, changes: Partial<WriteItem> = {}): WriteItem => ({
+  collection: id(1),
+  id: id(n),
+  base: 0,
+  rev: 1,
+  deleted: false,
+  envelope: 1,
+  body: Buffer.from(`body ${n}`).toString('base64url'),
+  ...changes,
+});
+const ref = (n: number) => ({ collection: id(1), id: id(n) });
+
+beforeEach(async () => {
+  core = new TestServer();
+  setSystemTime(new Date(core.time));
+  cookie = cookieFrom(await core.setUp());
+  page = new FakePage();
+  store = new MemoryStore();
+  locks = new FakeLocks();
+  calls = [];
+  intercept = () => undefined;
+  Object.assign(globalThis, { location: page.location, history: page.history });
+});
+afterEach(() => {
+  setSystemTime();
+  core.stop();
+  for (const name of ['location', 'history']) Reflect.deleteProperty(globalThis, name);
+});
+
+test('signs in, writes and reads', async () => {
+  const hestia = open();
+  expect(await hestia.signedIn()).toBe(false);
+  await hestia.signIn();
+  expect(page.left?.origin).toBe(server);
+  expect(page.left?.pathname).toBe('/oauth/authorize');
+  expect(page.left?.searchParams.get('redirect_uri')).toBe(appUrl);
+  page.url = await decide();
+  // The way back loads the page anew.
+  const back = open();
+  expect(await back.completeSignIn()).toBe('signed-in');
+  expect(await back.signedIn()).toBe(true);
+
+  const written = await back.records.write([item(1)]);
+  expect(written.results).toEqual([{ status: 'ok', seq: 1 }]);
+  const read = await back.records.get([ref(2), ref(1)]);
+  const { base: _, ...sent } = item(1);
+  expect(read).toEqual({ epoch: written.epoch, records: [null, { ...sent, seq: 1 }] });
+  expect(count('/.well-known/hestia')).toBe(2);
+});
+
+test('a conflict is an answer, not an exception', async () => {
+  const hestia = await connect();
+  await hestia.records.write([item(1)]);
+  const { results } = await hestia.records.write([item(1, { rev: 7 }), item(2)]);
+  expect(results).toMatchObject([
+    { status: 'conflict', current: { id: id(1), rev: 1 } },
+    { status: 'not_written' },
+  ]);
+});
+
+describe('coming back from Hestia', () => {
+  test('completeSignIn removes code and state from the address', async () => {
+    const hestia = open();
+    await hestia.signIn();
+    const answer = await decide();
+    // As the app wrote them: neither re-encoded nor in another order.
+    page.url = new URL(`${appUrl}?view=a%20b&flag&${answer.search.slice(1)}&last=1#part`);
+    // The code must not stay in the address if what follows fails or takes long.
+    const completing = hestia.completeSignIn();
+    expect(page.url.href).toBe(`${appUrl}?view=a%20b&flag&last=1#part`);
+    expect(await completing).toBe('signed-in');
+  });
+
+  test('a second completeSignIn on the same address does nothing', async () => {
+    const hestia = open();
+    await hestia.signIn();
+    const answer = await decide();
+    page.url = new URL(answer);
+    expect(await hestia.completeSignIn()).toBe('signed-in');
+    expect(await hestia.completeSignIn()).toBe('nothing-to-do');
+    // Back, in a new page.
+    page.url = new URL(answer);
+    const again = open();
+    expect(await again.completeSignIn()).toBe('nothing-to-do');
+    expect(page.url.href).toBe(appUrl);
+    expect(await again.signedIn()).toBe(true);
+    await again.records.write([item(1)]);
+  });
+
+  test('an answer with the wrong state or issuer is refused', async () => {
+    const hestia = open();
+    for (const [name, value] of [
+      ['state', 'other'],
+      ['state', 'constructor'],
+      ['iss', 'https://other.example'],
+      ['iss', ''],
+    ] as const) {
+      await hestia.signIn();
+      page.url = await decide();
+      page.url.searchParams.set(name, value);
+      expect((await failure(hestia.completeSignIn())).code).toBe('refused');
+      expect(page.url.href).toBe(appUrl);
+      expect(await hestia.signedIn()).toBe(false);
+    }
+    expect(count('/oauth/token')).toBe(0);
+  });
+
+  test('declining is an answer, and changes nothing', async () => {
+    const hestia = open();
+    await hestia.signIn();
+    page.url = await decide(false);
+    expect(await hestia.completeSignIn()).toBe('declined');
+    expect(page.url.href).toBe(appUrl);
+    expect(await hestia.signedIn()).toBe(false);
+  });
+
+  test('an ordinary address is left alone', async () => {
+    page.url = new URL(`${appUrl}?code=7&view=list#top`);
+    expect(await open().completeSignIn()).toBe('nothing-to-do');
+    expect(page.replaced).toBe(0);
+    expect(calls).toEqual([]);
+  });
+
+  test('parameters of the app that OAuth knows as well do no harm', async () => {
+    const hestia = open({ redirectUri: `${appUrl}?token=mine&response=1` });
+    await hestia.signIn();
+    page.url = await decide();
+    expect(await hestia.completeSignIn()).toBe('signed-in');
+    expect(page.url.search).toBe('?token=mine&response=1');
+  });
+
+  test('two tabs can sign in at the same time', async () => {
+    const [one, two] = [open(), open()];
+    await Promise.all([one.signIn(), two.signIn()]);
+    const answers = [];
+    // Both in turn on the one page there is here, the second first.
+    for (const tab of [two, one]) {
+      await tab.signIn();
+      answers.push({ tab, url: await decide() });
+    }
+    for (const { tab, url } of answers) {
+      page.url = url;
+      expect(await tab.completeSignIn()).toBe('signed-in');
+    }
+    await one.records.write([item(1)]);
+  });
+
+  test('after 15 minutes an answer comes too late, and nothing of it stays behind', async () => {
+    const hestia = open();
+    await hestia.signIn();
+    const late = await decide();
+    pass(15 * minutes + 1);
+    page.url = late;
+    expect((await failure(hestia.completeSignIn())).code).toBe('refused');
+    expect(JSON.stringify([...store.entries])).not.toContain('verifier');
+  });
+});
+
+describe('renewing the access', () => {
+  test('an expired access token is renewed without the app noticing', async () => {
+    const hestia = await connect();
+    pass(11 * minutes);
+    await hestia.records.write([item(1)]);
+    expect(refreshes()).toBe(1);
+    // Known from the clock, without a wasted request.
+    expect(count('/api/v1/records/batch')).toBe(1);
+
+    // And with a clock that is behind, from the server's 401.
+    core.time += 11 * minutes;
+    await hestia.records.get([ref(1)]);
+    expect(refreshes()).toBe(2);
+    expect(count('/api/v1/records/get')).toBe(2);
+  });
+
+  test('two clients on one store renew at once: one refresh, both work', async () => {
+    await connect();
+    const [one, two] = [open(), open()];
+    for (const wait of [() => pass(11 * minutes), () => (core.time += 11 * minutes)]) {
+      calls = [];
+      wait();
+      await Promise.all([one.records.get([ref(1)]), two.records.get([ref(1)])]);
+      expect(refreshes()).toBe(1);
+    }
+    expect(locks.names).toContain(`hestia-refresh:${server}example.notes`);
+  });
+
+  test('without Web Locks the requests of one page still renew once', async () => {
+    const hestia = createHestia({
+      server,
+      app: { name: 'Notes', domain: 'example.notes' },
+      scopes: ['records'],
+      store,
+      fetch: browserFetch,
+    });
+    await connect(hestia);
+    pass(11 * minutes);
+    await Promise.all([1, 2, 3].map((n) => hestia.records.get([ref(n)])));
+    expect(refreshes()).toBe(1);
+  });
+
+  test('an ended session gives signed_out and forgets the tokens', async () => {
+    const hestia = await connect();
+    endEveryGrant();
+    expect(await failure(hestia.records.get([ref(1)]))).toMatchObject({ code: 'signed_out' });
+    expect(await hestia.signedIn()).toBe(false);
+    expect(refreshes()).toBe(1);
+    // From now on nothing is even asked.
+    calls = [];
+    expect((await failure(hestia.records.get([ref(1)]))).code).toBe('signed_out');
+    expect(calls).toEqual([]);
+    await connect(hestia);
+    await hestia.records.write([item(1)]);
+  });
+
+  test('a refresh whose answer is lost ends signed out, not in a loop', async () => {
+    const hestia = await connect();
+    pass(11 * minutes);
+    intercept = async ({ path, body }) => {
+      if (path !== '/oauth/token') return undefined;
+      const headers = { 'Content-Type': 'application/x-www-form-urlencoded' };
+      await core.postRaw(path, body, headers);
+      throw new TypeError('Failed to fetch');
+    };
+    expect((await failure(hestia.records.get([ref(1)]))).code).toBe('unreachable');
+    expect(await hestia.signedIn()).toBe(true);
+    intercept = () => undefined;
+    expect((await failure(hestia.records.get([ref(1)]))).code).toBe('signed_out');
+    expect(await hestia.signedIn()).toBe(false);
+    expect(refreshes()).toBe(2);
+  });
+
+  test('signing out while a refresh is on its way stays signed out', async () => {
+    const hestia = await connect();
+    pass(11 * minutes);
+    intercept = async ({ path }) => {
+      if (path === '/oauth/token') await hestia.signOut();
+      return undefined;
+    };
+    expect((await failure(hestia.records.get([ref(1)]))).code).toBe('signed_out');
+    expect(await hestia.signedIn()).toBe(false);
+  });
+
+  test('a new token that is refused as well is not renewed again', async () => {
+    const hestia = await connect();
+    intercept = ({ path }) =>
+      path.startsWith('/api/')
+        ? Response.json({ error: { code: 'invalid_token', message: 'No.' } }, { status: 401 })
+        : undefined;
+    expect(await failure(hestia.records.get([ref(1)]))).toMatchObject({
+      code: 'refused',
+      status: 401,
+    });
+    expect(refreshes()).toBe(1);
+  });
+});
+
+test('signOut forgets the tokens', async () => {
+  const hestia = await connect();
+  await hestia.signOut();
+  expect(await hestia.signedIn()).toBe(false);
+  expect(JSON.stringify([...store.entries])).not.toContain('refreshToken');
+  expect((await failure(hestia.records.write([item(1)]))).code).toBe('signed_out');
+});
+
+describe('when the server does not answer as it should', () => {
+  test('no server gives unreachable and keeps the tokens', async () => {
+    const hestia = await connect();
+    const answers = [
+      () => {
+        throw new TypeError('Failed to fetch');
+      },
+      () => new Response('Bad gateway', { status: 502 }),
+      // The connection breaks in the middle of the answer.
+      () =>
+        new Response(
+          new ReadableStream({ start: (controller) => controller.error(new TypeError('lost')) }),
+        ),
+    ];
+    for (const answer of answers) {
+      for (const expired of [false, true]) {
+        if (expired) pass(11 * minutes);
+        intercept = answer;
+        expect((await failure(hestia.records.get([ref(1)]))).code).toBe('unreachable');
+        expect(await hestia.signedIn()).toBe(true);
+        intercept = () => undefined;
+        await hestia.records.get([ref(1)]);
+      }
+    }
+    intercept = answers[1] as () => Response;
+    expect((await failure(hestia.records.get([ref(1)]))).status).toBe(502);
+  });
+
+  test('a server that was away at first is found later', async () => {
+    const hestia = open();
+    intercept = () => {
+      throw new TypeError('Failed to fetch');
+    };
+    expect((await failure(hestia.signIn())).code).toBe('unreachable');
+    intercept = () => undefined;
+    await connect(hestia);
+  });
+
+  test('something other than Hestia is refused', async () => {
+    const metadata = await (await core.get('/.well-known/oauth-authorization-server')).json();
+    const answers: Record<string, () => Response>[] = [
+      { '/.well-known/hestia': () => Response.json({ service: 'other' }) },
+      { '/.well-known/hestia': () => new Response('<!doctype html>') },
+      { '/.well-known/hestia': () => new Response('', { status: 404 }) },
+      { '/.well-known/hestia': () => Response.redirect('https://www.hestia.example/', 301) },
+      {
+        '/.well-known/oauth-authorization-server': () =>
+          Response.json({ ...metadata, issuer: 'https://other.example' }),
+      },
+    ];
+    for (const answer of answers) {
+      intercept = ({ path }) => answer[path]?.();
+      expect((await failure(open().signIn())).code).toBe('refused');
+      expect(page.left).toBeNull();
+    }
+  });
+
+  test('too much gives too_large, a wrong request refused, both with the reason', async () => {
+    const hestia = await connect();
+    const body = Buffer.alloc(limits.recordBytes + 1).toString('base64url');
+    expect(await failure(hestia.records.write([item(1, { body })]))).toMatchObject({
+      code: 'too_large',
+      status: 413,
+      message: 'A record is too large.',
+    });
+    expect(await failure(hestia.records.write([item(1, { base: 1 })]))).toMatchObject({
+      code: 'refused',
+      status: 400,
+      message: 'A new revision must be higher than its base.',
+    });
+    const nameless = open({
+      app: { name: ' ', domain: 'example.notes' },
+      store: new MemoryStore(),
+    });
+    expect((await failure(nameless.signIn())).message).toContain('client_name');
+  });
+
+  test('tokens never appear in an error message', async () => {
+    const hestia = await connect();
+    const secrets = () =>
+      JSON.stringify([...store.entries]).match(/[\w-]{43,}(?:\.[\w-]+)*/g) as string[];
+    const seen: string[] = [];
+    const collect = async () => {
+      seen.push(...secrets());
+      return failure(hestia.records.get([ref(1)]));
+    };
+    const errors: HestiaError[] = [];
+    // The tokens sent back in every shape a broken server or proxy might choose.
+    for (const status of [200, 400, 401, 403, 413, 500]) {
+      for (const expired of [false, true]) {
+        const echo = secrets().join(' ');
+        if (expired) pass(11 * minutes);
+        intercept = ({ body }) =>
+          Response.json(
+            {
+              error: expired ? echo : { code: echo, message: `${echo} ${body}` },
+              error_description: `${echo} ${body}`,
+              access_token: echo,
+            },
+            { status, headers: { 'WWW-Authenticate': `Bearer error="${echo}"` } },
+          );
+        errors.push(await collect());
+        intercept = () => undefined;
+        await hestia.records.get([ref(1)]);
+      }
+    }
+    endEveryGrant();
+    errors.push(await collect());
+    expect(new Set(seen).size).toBeGreaterThan(5);
+    for (const error of errors) {
+      const text = `${Bun.inspect(error)} ${error.message} ${error.stack} ${JSON.stringify(error)}`;
+      for (const secret of seen) expect(text.includes(secret)).toBe(false);
+      expect(error.cause).toBeUndefined();
+    }
+  });
+});
+
+describe('the registration', () => {
+  test('is used again for the same app', async () => {
+    const hestia = await connect();
+    await hestia.signOut();
+    pass(60 * minutes);
+    await connect(open());
+    expect(registrations()).toBe(1);
+    page.url = new URL('https://notes.example/moved');
+    await open().signIn();
+    expect(registrations()).toBe(2);
+    expect(page.left?.searchParams.get('redirect_uri')).toBe('https://notes.example/moved');
+  });
+
+  test('an expired registration is replaced by a new one', async () => {
+    const hestia = open();
+    await hestia.signIn();
+    pass(9 * minutes);
+    await hestia.signIn();
+    expect(registrations()).toBe(1);
+    // The server would still know it now, but perhaps no longer when the person has decided.
+    pass(2 * minutes);
+    await connect(hestia);
+    expect(registrations()).toBe(2);
+  });
+
+  test('one the server has forgotten is replaced after one attempt in vain', async () => {
+    const hestia = await connect();
+    // Someone has begun anew with an empty database.
+    core.stop();
+    core = new TestServer();
+    pass(11 * minutes);
+    cookie = cookieFrom(await core.setUp());
+    // No origin is approved there, so the browser hides even the refusal.
+    expect((await failure(hestia.records.get([ref(1)]))).code).toBe('unreachable');
+    await hestia.signOut();
+    // Hestia's page says that it does not know this request, and to connect again from the app.
+    await hestia.signIn();
+    expect(registrations()).toBe(1);
+    await connect(hestia);
+    expect(registrations()).toBe(2);
+  });
+});
+
+describe('the server address', () => {
+  test('may end in a slash', async () => {
+    await connect(open({ server: `${server}/` }));
+    // The same place in the store.
+    expect(await open().signedIn()).toBe(true);
+  });
+
+  test('may be http only on this computer', async () => {
+    for (const local of ['http://localhost:8080', 'http://127.0.0.1:8080/']) {
+      expect(() => open({ server: local })).not.toThrow();
+    }
+    for (const wrong of [
+      'http://hestia.example',
+      'http://localhost.example',
+      'hestia.example',
+      'ftp://localhost',
+      `${server}/path`,
+      `${server}?a=1`,
+      'https://user@hestia.example',
+      '',
+    ]) {
+      expect((await failure(() => open({ server: wrong }))).code).toBe('refused');
+    }
+  });
+
+  test('on http://localhost everything works as well', async () => {
+    core.stop();
+    core = new TestServer({ HESTIA_PUBLIC_URL: 'http://localhost:8080' });
+    cookie = cookieFrom(await core.setUp());
+    const local = ((url: string, init: RequestInit) =>
+      browserFetch(url.replace('http://localhost:8080', server), init)) as typeof fetch;
+    const hestia = await connect(open({ server: 'http://localhost:8080', fetch: local }));
+    pass(11 * minutes);
+    await hestia.records.write([item(1)]);
+  });
+});

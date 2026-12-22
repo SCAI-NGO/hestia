@@ -5,8 +5,14 @@
 // - Of several items, one could succeed and another conflict. Here a batch is written whole or not at all.
 // - Its collections with files are ordinary ones here: the server knows no collections.
 // - Step 2: the live signal and limits on the number of requests.
-import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
-import { BatchResponse, ErrorBody, GetResponse, type WriteItem } from 'hestia-protocol';
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
+import {
+  answerBytes,
+  BatchResponse,
+  ErrorBody,
+  GetResponse,
+  type WriteItem,
+} from 'hestia-protocol';
 import { SignJWT } from 'jose';
 import * as v from 'valibot';
 import { signingKey } from '../oauth/keys.ts';
@@ -36,7 +42,11 @@ beforeEach(async () => {
   cookie = await signedIn(server);
   token = (await (await TestApp.register(server)).connect(cookie)).access_token;
 });
-afterEach(() => server.stop());
+afterEach(() => {
+  // Also when a test has failed half way, or the next one's log would stay silent.
+  mock.restore();
+  server.stop();
+});
 
 const post = (path: string, body: unknown, withToken = token) =>
   server.post(`/api/v1/records/${path}`, body, {
@@ -87,6 +97,21 @@ test('a conflict answers 409, with one result per item', async () => {
     { status: 'conflict', current: { id: bytes(2), rev: 1 } },
   ]);
   expect(await get(1)).toBeNull();
+});
+
+test('conflicts too large for one answer are refused, and nothing is written', async () => {
+  const large = { body: bytes(5, 2 * MiB) };
+  const many = Array.from({ length: answerBytes / (2 * MiB) + 1 }, (_, i) => i + 1);
+  for (const n of many) await batch([item(n, large)]);
+  // Tiny writes, each of which would bring back its large record.
+  const writes = [...many, 100].map((n) => item(n));
+  await refused(await batch(writes), 413, 'answer_too_large');
+  expect(await get(100)).toBeNull();
+  expect((await get(1))?.body).toBe(large.body);
+  // One conflict less, and they fit.
+  const answer = await batch(writes.slice(1));
+  expect(answer.status).toBe(409);
+  expect(await resultsOf(answer)).toHaveLength(many.length);
 });
 
 test('of two writes at the same moment one wins', async () => {
@@ -259,7 +284,6 @@ test('content never reaches the log', async () => {
   server.tenants.use(`${decode(token).org}`, (db) => db.run('DROP TABLE records'));
   expect((await batch([marked])).status).toBe(500);
   const logged = logs.flatMap((log) => log.mock.calls.map((call) => Bun.inspect(call)));
-  for (const log of logs) log.mockRestore();
   expect(logged).toHaveLength(1);
   expect(logged.join()).not.toContain('MARKER');
   expect(logged.join()).not.toContain(marked.id);

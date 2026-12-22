@@ -1,0 +1,73 @@
+# hestia-client
+
+How a web app uses a Hestia server from the browser. Apache-2.0, no framework needed. So far it signs in, keeps the access alive, and writes and reads records.
+
+It is not published yet. Inside this repository, add `"hestia-client": "workspace:*"`; it ships its TypeScript source as an ES module.
+
+## Example
+
+```ts
+import { createHestia, HestiaError } from 'hestia-client';
+
+const hestia = createHestia({
+  server: 'https://hestia.example', // typed by the person
+  app: { name: 'Notes', domain: 'example.notes' },
+  scopes: ['records'],
+});
+
+// Once, on every page load. It picks up the answer if the person is just coming back from Hestia.
+const result = await hestia.completeSignIn(); // 'signed-in' | 'declined' | 'nothing-to-do'
+
+if (!(await hestia.signedIn())) {
+  connectButton.onclick = () => hestia.signIn(); // leaves the page
+} else {
+  // 16 bytes each, and a body you have encrypted, all in base64url without padding.
+  const note = { collection: 'AQEBAQEBAQEBAQEBAQEBAQ', id: 'AgICAgICAgICAgICAgICAg' };
+  try {
+    const { results } = await hestia.records.write([
+      { ...note, base: 0, rev: 1, deleted: false, envelope: 1, body: ciphertext },
+    ]);
+    if (results[0]?.status === 'conflict') {
+      // Another device was faster and nothing was written. `current` is its record; what to do is up to you.
+    }
+    const { records } = await hestia.records.get([note]); // null for what the server does not have
+  } catch (error) {
+    if (!(error instanceof HestiaError)) throw error;
+    // error.code says what to do, error.message can be shown.
+  }
+}
+```
+
+`createHestia` itself throws a `HestiaError` if the address cannot be one: it must be `https://`, or `http://` for `localhost` and `127.0.0.1`.
+
+## Errors
+
+| `code` | What it means | What to do |
+|---|---|---|
+| `signed_out` | There is no access, or it has ended | Offer to connect again |
+| `unreachable` | No answer, or the server is failing. The access is kept. | Try again later |
+| `too_large` | A record, the batch or the answer is too large; nothing was written | Send fewer records at a time |
+| `refused` | Anything else; the message says why | Usually a mistake in the app, or the wrong address |
+
+A browser does not tell an app why it hides an answer. An address where something other than Hestia runs can therefore come out as `unreachable`, too. So does a server that was set up anew with an empty database: `signOut()` and connecting again helps there, usually at the second attempt: the first one shows that the server has forgotten the app.
+
+## What it does not do
+
+- **It does not encrypt.** Hestia stores what you send as it is, and so does this package. Encrypt every body before you write it, and derive the IDs so that they reveal nothing. Keys are your app's business.
+- **It does not merge, queue or retry.** It reports a conflict; it does not solve it.
+- **It does not end the access on the server.** `signOut()` forgets the tokens in this browser. The server has no endpoint to revoke them yet, so a copy made earlier would keep working.
+
+## Where the tokens are
+
+They lie in **IndexedDB**, in the database `hestia-client` of your app's origin. A cookie is not possible: browsers block them between origins.
+
+This means that any script running on your origin can read the refresh token, and so can whoever has the browser's profile. With it they can read, overwrite and delete the records in your app's domain, until the access ends. What they read is only as safe as your encryption. So load no scripts you don't trust, and set a strict Content Security Policy. You can pass a `store` of your own.
+
+A refresh token works once; a second use looks like theft and ends the access. Two things follow:
+
+- **Several tabs** take turns through [Web Locks](https://developer.mozilla.org/docs/Web/API/Web_Locks_API). Without them (every current browser has them, on `https://` and `localhost`) the package still works, but only the requests of one page take turns. Two tabs that renew at the same moment can then sign the person out.
+- **If the answer to a renewal gets lost** on the way, the next one ends in `signed_out`, and the person connects again.
+
+## Tests
+
+`pnpm --filter hestia-client test` runs against the real server, `hestia-core`. That one is AGPL-3.0-only and a development dependency: only `*.test.ts` may import it.

@@ -62,7 +62,7 @@ export const limits = {
   recordBytes: 2 * 1024 * 1024,
 } as const;
 
-/** The most bytes of record bodies one answer holds; beyond it, `answer_too_large`: ask for fewer. */
+/** The most bytes of record bodies one answer holds; beyond it, `answer_too_large`: send fewer (docs/adr/0019). */
 export const answerBytes = 16 * 1024 * 1024;
 
 /** `GET /.well-known/hestia` */

@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import type { Database } from 'bun:sqlite';
+import { openDatabase } from './migrate.ts';
+
+// Times are Unix seconds. `audit_log` refers to nothing, so that it outlives what it names.
+const schema = `
+  CREATE TABLE settings (
+    key TEXT PRIMARY KEY,
+    value BLOB NOT NULL
+  ) STRICT;
+  CREATE TABLE organisations (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    status TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  ) STRICT;
+  CREATE TABLE users (
+    id TEXT PRIMARY KEY,
+    org_id TEXT NOT NULL REFERENCES organisations,
+    username TEXT NOT NULL UNIQUE,
+    opaque_record TEXT NOT NULL,
+    role TEXT NOT NULL CHECK (role IN ('member', 'admin')),
+    status TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  ) STRICT;
+  CREATE TABLE spaces (
+    id TEXT PRIMARY KEY,
+    org_id TEXT NOT NULL REFERENCES organisations,
+    owner_user_id TEXT NOT NULL REFERENCES users
+  ) STRICT;
+  CREATE TABLE sessions (
+    token_hash BLOB PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL
+  ) STRICT;
+  CREATE TABLE clients (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    domain TEXT NOT NULL,
+    origin TEXT NOT NULL,
+    redirect_uri TEXT NOT NULL,
+    scopes TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    approved_at INTEGER
+  ) STRICT;
+  CREATE TABLE grants (
+    id TEXT PRIMARY KEY,
+    client_id TEXT NOT NULL REFERENCES clients,
+    user_id TEXT NOT NULL REFERENCES users,
+    space_id TEXT NOT NULL REFERENCES spaces,
+    domain TEXT NOT NULL,
+    scopes TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    revoked_at INTEGER
+  ) STRICT;
+  CREATE TABLE codes (
+    hash BLOB PRIMARY KEY,
+    grant_id TEXT NOT NULL REFERENCES grants,
+    challenge TEXT NOT NULL,
+    redirect_uri TEXT NOT NULL,
+    expires_at INTEGER NOT NULL
+  ) STRICT;
+  CREATE TABLE refresh_tokens (
+    hash BLOB PRIMARY KEY,
+    grant_id TEXT NOT NULL REFERENCES grants,
+    created_at INTEGER NOT NULL,
+    used_at INTEGER
+  ) STRICT;
+  CREATE TABLE audit_log (
+    id TEXT PRIMARY KEY,
+    at INTEGER NOT NULL,
+    org_id TEXT NOT NULL,
+    actor_user_id TEXT,
+    event TEXT NOT NULL
+  ) STRICT;
+`;
+
+/** The database of the installation: who exists, which apps may do what. */
+export function openControl(dataDir: string): Database {
+  return openDatabase(dataDir, 'control.sqlite', [schema]);
+}

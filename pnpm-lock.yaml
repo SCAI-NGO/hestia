@@ -20,11 +20,24 @@ importers:
 
   apps/core:
     dependencies:
+      '@serenity-kit/opaque':
+        specifier: 1.1.0
+        version: 1.1.0
+      hestia-protocol:
+        specifier: workspace:*
+        version: link:../../packages/protocol
       hono:
         specifier: ^5.0.5
         version: 5.0.5
+      valibot:
+        specifier: 1.6.0
+        version: 1.6.0(typescript@7.1.2)
 
-  packages/protocol: {}
+  packages/protocol:
+    dependencies:
+      valibot:
+        specifier: 1.6.0
+        version: 1.6.0(typescript@7.1.2)
 
 packages:
 
@@ -96,6 +109,10 @@ packages:
     engines: {node: '>=14.21.3'}
     cpu: [x64]
     os: [win32]
+
+  '@serenity-kit/opaque@1.1.0':
+    resolution: {integrity: sha512-Y6v/+hRMn0MdMEk5+/ArM0vPIiFfFEbdTZc7oAx+cWyvGODGezAQ/sMjXBVogf7NsS9z9EV0Ve5paZCVULuedw==}
+    hasBin: true
 
   '@types/bun@1.4.5':
     resolution: {integrity: sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q==}
@@ -247,6 +264,14 @@ packages:
   undici-types@8.9.0:
     resolution: {integrity: sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg==}
 
+  valibot@1.6.0:
+    resolution: {integrity: sha512-r8Cpu38zehdfONp8KbtWDDAFR3S3sklmSm0hAn61yC5WUKJvMr4LTds+c3kQqkjw4bKliHlo29doqZk0mbiTXQ==}
+    peerDependencies:
+      typescript: '>=5'
+    peerDependenciesMeta:
+      typescript:
+        optional: true
+
 snapshots:
 
   '@biomejs/biome@2.6.11':
@@ -291,6 +316,8 @@ snapshots:
 
   '@biomejs/cli-win32-x64@2.6.11':
     optional: true
+
+  '@serenity-kit/opaque@1.1.0': {}
 
   '@types/bun@1.4.5':
     dependencies:
@@ -397,3 +424,7 @@ snapshots:
   undici-types@8.14.1: {}
 
   undici-types@8.9.0: {}
+
+  valibot@1.6.0(typescript@7.1.2):
+    optionalDependencies:
+      typescript: 7.1.2

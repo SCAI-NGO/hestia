@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import type { Database } from 'bun:sqlite';
+import { createHash, randomBytes } from 'node:crypto';
+
+export const sessionCookie = 'hestia_session';
+export const sessionSeconds = 30 * 24 * 60 * 60;
+
+export interface Session {
+  readonly userId: string;
+  readonly orgId: string;
+  readonly spaceId: string;
+}
+
+const hash = (token: string) => createHash('sha256').update(token).digest();
+
+/** Starts a session and returns the cookie's value, which is stored only as a hash. */
+export function createSession(control: Database, userId: string, now: () => number): string {
+  const token = randomBytes(32).toString('base64url');
+  const seconds = Math.floor(now() / 1000);
+  control.query('DELETE FROM sessions WHERE expires_at <= ?').run(seconds);
+  control
+    .query('INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)')
+    .run(hash(token), userId, seconds, seconds + sessionSeconds);
+  return token;
+}
+
+/** Who sent the request, by its cookie. `now` is in milliseconds. */
+export function readSession(
+  control: Database,
+  request: Request,
+  now: () => number = Date.now,
+): Session | null {
+  const token = tokenOf(request);
+  if (!token) return null;
+  return control
+    .query<Session, [Uint8Array, number]>(
+      `SELECT users.id AS userId, users.org_id AS orgId, spaces.id AS spaceId
+       FROM sessions
+       JOIN users ON users.id = sessions.user_id
+       JOIN spaces ON spaces.owner_user_id = users.id
+       WHERE token_hash = ? AND expires_at > ? AND users.status = 'active'`,
+    )
+    .get(hash(token), Math.floor(now() / 1000));
+}
+
+export function endSession(control: Database, request: Request): void {
+  const token = tokenOf(request);
+  if (token) control.query('DELETE FROM sessions WHERE token_hash = ?').run(hash(token));
+}
+
+function tokenOf(request: Request): string | null {
+  return new Bun.CookieMap(request.headers.get('Cookie') ?? '').get(sessionCookie);
+}

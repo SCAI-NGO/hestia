@@ -119,7 +119,7 @@ jobs:
           IMAGE: hestia-${{ matrix.name }}:try
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          docker run -d --name try -p 127.0.0.1:8080:8080 "$IMAGE"
+          docker run -d --name try -p 127.0.0.1:8080:8080 -e HESTIA_PUBLIC_URL=http://localhost:8080 "$IMAGE"
           for _ in $(seq 20); do
             curl -fsS http://127.0.0.1:8080/healthz | grep -qF "\"version\":\"$VERSION\"" && exit 0
             sleep 1

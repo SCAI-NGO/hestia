@@ -13,6 +13,8 @@ WORKDIR /app
 COPY --from=build /out ./
 ARG VERSION=0.0.0-dev
 ENV HESTIA_VERSION=$VERSION NODE_ENV=production
+# A volume mounted here takes over this owner, so the server can write to it without being root.
+RUN mkdir -m 700 /data && chown bun:bun /data
 USER bun
 EXPOSE 8080
 HEALTHCHECK --interval=10s --timeout=3s CMD wget -qO- http://127.0.0.1:8080/healthz || exit 1

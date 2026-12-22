@@ -19,6 +19,8 @@ describe('the public URL', () => {
     'https://hestia.example/?a=1',
     'https://hestia.example/#a',
     'https://someone:secret@hestia.example',
+    'https://hestia.example/?',
+    'https://hestia.example#',
   ])('refuses %s', (value) =>
     expect(() => loadConfig({ HESTIA_PUBLIC_URL: value })).toThrow('HESTIA_PUBLIC_URL'),
   );

@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { AuthState, ErrorBody } from 'hestia-protocol';
+import {
+  ApprovalDetails,
+  type ApproveRequest,
+  ApproveResponse,
+  AuthorizationRequest,
+  AuthState,
+  ErrorBody,
+} from 'hestia-protocol';
 import * as v from 'valibot';
 
 /** Why something did not work: `code` for the page, `message` for the person. */
@@ -10,6 +17,13 @@ export class Failure extends Error {
     super(message);
     this.code = code;
   }
+}
+
+/** What to tell the person. An error nobody expected goes to the console, as its message is not for them. */
+export function asFailure(error: unknown): Failure {
+  if (error instanceof Failure) return error;
+  console.error(error);
+  return new Failure('internal', 'Something went wrong. Reload the page and try again.');
 }
 
 async function request(path: string, init?: RequestInit): Promise<Response> {
@@ -36,6 +50,22 @@ export function post(path: string, body: object = {}): Promise<Response> {
 
 export async function readState(): Promise<AuthState> {
   return v.parse(AuthState, await (await request('/auth/state')).json());
+}
+
+/** What an app asks for. `query` is the approval page's own, unchanged. */
+export async function readRequest(query: string): Promise<ApprovalDetails> {
+  return v.parse(ApprovalDetails, await (await request(`/oauth/request${query}`)).json());
+}
+
+/** Answers the app's request and returns where the browser has to go. `otherOrigins` is what the person was shown. */
+export async function sendDecision(
+  query: string,
+  approve: boolean,
+  otherOrigins: string[],
+): Promise<string> {
+  const asked = v.parse(AuthorizationRequest, Object.fromEntries(new URLSearchParams(query)));
+  const decision: ApproveRequest = { ...asked, approve, otherOrigins };
+  return v.parse(ApproveResponse, await (await post('/oauth/approve', decision)).json()).redirect;
 }
 
 export async function signOut(): Promise<void> {

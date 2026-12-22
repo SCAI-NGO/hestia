@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { client } from '@serenity-kit/opaque';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -7,6 +6,13 @@ import { App } from './App.tsx';
 import { FakeServer } from './testing.ts';
 
 const password = 'synthetic correct horse battery staple';
+const synthetic = {
+  appName: 'Notes',
+  origin: 'http://localhost:5173',
+  domain: 'example.notes',
+  scopes: ['records' as const],
+  otherOrigins: [],
+};
 let server: FakeServer;
 let user: UserEvent;
 
@@ -28,24 +34,6 @@ const here = () => location.pathname + location.search;
 const field = (label: string) => screen.findByLabelText<HTMLInputElement>(label);
 const heading = (name: string) => screen.findByRole('heading', { name }, { timeout: 5000 });
 const alert = async () => (await screen.findByRole('alert', {}, { timeout: 5000 })).textContent;
-
-/** An account made without the pages. */
-async function haveAccount(username = 'chris') {
-  const { registrationRequest, clientRegistrationState } = client.startRegistration({ password });
-  const post = async (path: string, body: object) =>
-    server.fetch(path, { method: 'POST', body: JSON.stringify(body) });
-  const { setupToken } = server;
-  const started = await post('/auth/setup/start', { setupToken, username, registrationRequest });
-  const { registrationResponse } = (await started.json()) as { registrationResponse: string };
-  const { registrationRecord } = client.finishRegistration({
-    password,
-    clientRegistrationState,
-    registrationResponse,
-  });
-  await post('/auth/setup/finish', { flowId: 'flow', registrationRecord });
-  server.signedIn = false;
-  server.sent.length = 0;
-}
 
 async function fillSetup(typed: { token?: string; first?: string; again?: string } = {}) {
   const { token = server.setupToken, first = password, again = first } = typed;
@@ -108,14 +96,14 @@ test('a wrong setup token is said at its field, and the rest stays', async () =>
 test('someone who finds the server claimed meanwhile gets a way to sign in', async () => {
   open('/setup');
   await field('Setup token');
-  await haveAccount();
+  await server.haveAccount(password);
   await fillSetup();
   expect(await alert()).toContain('This server has its account.');
   expect(screen.getByRole('link', { name: 'Sign in' }).getAttribute('href')).toBe('/sign-in');
 });
 
 test('the right password signs in', async () => {
-  await haveAccount();
+  await server.haveAccount(password);
   open('/');
   expect((await field('Username')).autocomplete).toBe('username');
   expect((await field('Password')).autocomplete).toBe('current-password');
@@ -126,7 +114,7 @@ test('the right password signs in', async () => {
 });
 
 test('a wrong password says "Username or password is wrong." and keeps the username', async () => {
-  await haveAccount();
+  await server.haveAccount(password);
   open('/sign-in');
   await fillSignIn('synthetic wrong password');
   expect(await alert()).toBe('Username or password is wrong.');
@@ -136,7 +124,7 @@ test('a wrong password says "Username or password is wrong." and keeps the usern
 });
 
 test('without a connection the form says so, and works again afterwards', async () => {
-  await haveAccount();
+  await server.haveAccount(password);
   open('/sign-in');
   await field('Username');
   server.reachable = false;
@@ -166,7 +154,7 @@ test('the name on the page comes from the server', async () => {
 });
 
 test('signing out leads to signing in', async () => {
-  await haveAccount();
+  await server.haveAccount(password);
   server.signedIn = true;
   open('/setup');
   await heading('You are signed in');
@@ -178,9 +166,10 @@ test('signing out leads to signing in', async () => {
 });
 
 test('next leads only to our own approval page', async () => {
-  await haveAccount();
+  await server.haveAccount(password);
   server.signedIn = true;
   const approval = '/oauth/authorize?client_id=synthetic&state=a%26b';
+  server.request = synthetic;
   const cases = {
     [approval]: approval,
     'https://evil.example': '/',
@@ -191,19 +180,72 @@ test('next leads only to our own approval page', async () => {
   };
   for (const [next, target] of Object.entries(cases)) {
     open(`/sign-in?next=${encodeURIComponent(next)}`);
-    await heading('You are signed in');
+    await heading(target === '/' ? 'You are signed in' : 'Let this app in?');
     expect(here()).toBe(target);
     cleanup();
   }
 });
 
-test('the approval page comes back after signing in', async () => {
-  await haveAccount();
-  const approval = '/oauth/authorize?client_id=synthetic&state=a%26b';
-  open(approval);
+test('the addresses of the forms lead to the one that fits', async () => {
+  open('/sign-in');
+  await heading('Create your account');
+  expect(here()).toBe('/setup');
+  cleanup();
+  await server.haveAccount(password);
+  open('/setup');
   await heading('Sign in');
-  expect(here()).toBe(`/sign-in?next=${encodeURIComponent(approval)}`);
-  await fillSignIn();
-  await heading('You are signed in');
+  expect(here()).toBe('/sign-in');
+});
+
+test('the approval page comes back after creating the account', async () => {
+  const approval = '/oauth/authorize?client_id=synthetic&state=a%26b';
+  server.request = synthetic;
+  open(approval);
+  await heading('Create your account');
+  expect(here()).toBe(`/setup?next=${encodeURIComponent(approval)}`);
+  await fillSetup();
+  await heading('Let this app in?');
   expect(here()).toBe(approval);
+});
+
+// An "é" is one character on some systems and two, "e" and an accent, on others.
+const composed = 'synthetic caf\u00e9 cr\u00e8me';
+const decomposed = composed.normalize('NFD');
+const otherSpaces = decomposed.replaceAll(' ', '\u00a0');
+
+test('a password with accents works from every system', async () => {
+  open('/setup');
+  await fillSetup({ first: decomposed, again: composed });
+  await heading('You are signed in');
+  for (const typed of [composed, decomposed, otherSpaces]) {
+    await user.click(screen.getByRole('button', { name: 'Sign out' }));
+    await fillSignIn(typed);
+    await heading('You are signed in');
+  }
+});
+
+test('an accent does not count as a character of its own', async () => {
+  open('/setup');
+  await fillSetup({ first: 'e\u0301'.repeat(11) });
+  expect(await alert()).toBe('The password needs at least 12 characters.');
+  expect(server.sent).toEqual([]);
+});
+
+test('a browser that refuses cookies is told why it is not signed in', async () => {
+  await server.haveAccount(password);
+  server.keepsCookies = false;
+  open('/sign-in');
+  await fillSignIn();
+  expect(await alert()).toBe(
+    'Your password is right, but your browser does not keep you signed in. This site needs cookies: allow them and sign in again.',
+  );
+});
+
+test('an unexpected error goes to the console', async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.stubGlobal('fetch', async () => Response.json({ synthetic: 'nonsense' }));
+  open('/');
+  expect(await alert()).toContain('Something went wrong.');
+  expect(log).toHaveBeenCalledOnce();
+  log.mockRestore();
 });

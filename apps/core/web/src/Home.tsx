@@ -3,7 +3,7 @@ import { signOut } from './api.ts';
 import { Button, FormError, Page } from './components.tsx';
 import { useForm } from './useForm.ts';
 
-export function Home({ username, onDone }: { username: string; onDone: () => Promise<void> }) {
+export function Home({ username, onDone }: { username: string; onDone: () => Promise<unknown> }) {
   const { form, busy, failure } = useForm(async () => {
     await signOut();
     await onDone();

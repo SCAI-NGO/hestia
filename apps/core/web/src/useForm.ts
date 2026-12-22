@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { type FormEvent, useEffect, useRef, useState } from 'react';
-import { Failure } from './api.ts';
+import { asFailure, type Failure } from './api.ts';
 
 /** The field to look at again, by the error's code. */
 const fieldOf: Record<string, string> = {
@@ -40,12 +40,7 @@ export function useForm(send: (value: (name: string) => string) => Promise<void>
     try {
       await send((name) => String(values.get(name) ?? ''));
     } catch (error) {
-      if (!(error instanceof Failure)) console.error(error);
-      setFailure(
-        error instanceof Failure
-          ? error
-          : new Failure('internal', 'Something went wrong. Reload the page and try again.'),
-      );
+      setFailure(asFailure(error));
     }
     setBusy(false);
   };

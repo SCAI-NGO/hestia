@@ -2,7 +2,7 @@
 
 A small self-hosted server that keeps encrypted data for any web app, handles login, relays API calls that browsers block, and lets people reach services on their own computers at home. It cannot read what it stores.
 
-> **Status: before the first release.** One person can claim a new server, sign in and let apps in, all in the browser. An app gets its tokens through OAuth and can write and read its records, for which there is a client library; there is no example app yet. **No real data:** the security audit comes first.
+> **Status: before the first release.** One person can claim a new server, sign in and let apps in, all in the browser. An app gets its tokens through OAuth and can write and read its records, for which there is a client library and an example app that encrypts one note. **No real data:** the security audit comes first.
 
 Hestia is a project of Second Circuit AI. It is not related to the Hestia Control Panel.
 
@@ -23,6 +23,7 @@ The approved design is [docs/hestia-v1-design.md](docs/hestia-v1-design.md), the
 | `apps/core/web` | The server's own pages: set up, sign in and approve an app | AGPL-3.0-only |
 | `packages/protocol` | The list of service classes and the wire format, as far as it exists | Apache-2.0 |
 | `packages/client` | The client library for web apps, `hestia-client`: signing in and records so far ([how to use it](packages/client/README.md)) | Apache-2.0 |
+| `examples/notes` | An example app on an origin of its own: one note, encrypted in the browser ([how it works](examples/notes/README.md)) | Apache-2.0 |
 | `tools` | Checks for the build | AGPL-3.0-only |
 | `spikes` | Throwaway experiments, not product code; results in [docs/spikes/](docs/spikes/) | Apache-2.0 |
 | `docs` | Design, decisions, spike results, plans | |
@@ -35,12 +36,14 @@ You need [Bun](https://bun.sh) 1.4.5 exactly, Node 26 and pnpm 10.32.1; [mise](h
 
 ```sh
 pnpm install
-pnpm check                       # lint, licences, types, the pages' build and tests: what CI runs
-pnpm build                       # the pages alone, into apps/core/web/dist
+pnpm check                       # lint, licences, types, builds and tests: what CI runs
+pnpm build                       # the server's pages into apps/core/web/dist, the example into examples/notes/dist
 HESTIA_PUBLIC_URL=http://localhost:8080 HESTIA_DATA_DIR="$PWD/data" pnpm --filter hestia-core start
 ```
 
 The server prints a **setup token** when it starts, until someone has created the account with it. Each start makes a new one. Open `http://localhost:8080` and enter it there. Without a build the server still runs, but answers its pages with an error.
+
+To see an app use it, run `pnpm --filter notes-example dev` beside it and open `http://localhost:5173`.
 
 The image, for now without the pages:
 

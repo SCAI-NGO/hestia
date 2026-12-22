@@ -10,6 +10,9 @@ import * as v from 'valibot';
 import { HestiaError, type Send, shown } from './http.ts';
 import type { OAuth, Tokens } from './oauth.ts';
 
+/** Several megabytes over a slow line take their time. */
+const timeoutMs = 120_000;
+
 export interface Records {
   /** Writes all items or none. A conflict is among the results, not an error. */
   write(items: WriteItem[]): Promise<BatchResponse>;
@@ -30,6 +33,7 @@ export function recordsOf(oauth: OAuth, send: Send): Records {
         method: 'POST',
         headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
         body,
+        timeoutMs,
       });
     const tokens = await oauth.access();
     let answer = await post(tokens);

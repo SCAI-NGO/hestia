@@ -24,15 +24,18 @@ export interface Request {
   readonly method: string;
   readonly headers?: Record<string, string>;
   readonly body?: BodyInit | null | undefined;
+  /** For the whole answer, the transfer included. */
+  readonly timeoutMs?: number;
 }
-/** For the whole answer. A renewal holds up the other tabs for as long as it waits. */
-const timeoutMs = 30_000;
+/** Short, because a renewal holds up the other tabs for as long as it waits. */
+const defaultTimeoutMs = 30_000;
 
 export type Send = (url: string, request: Request) => Promise<Response>;
 
 /** Makes the one function all requests go through. It returns whole answers and throws `unreachable` without one. */
 export function sender(fetchWith: (url: string, init: RequestInit) => Promise<Response>): Send {
-  return async (url, { method, headers = {}, body: content = null }) => {
+  return async (url, request) => {
+    const { method, headers = {}, body: content = null, timeoutMs = defaultTimeoutMs } = request;
     let response: Response;
     let body: ArrayBuffer;
     try {

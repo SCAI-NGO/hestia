@@ -1,0 +1,196 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+@import "@fontsource/ibm-plex-sans/400.css";
+@import "@fontsource/ibm-plex-sans/500.css";
+@import "@fontsource/ibm-plex-sans/700.css";
+@import "@fontsource/ibm-plex-mono/400.css";
+
+/* The names and values of the colours are Kumbukumbu's (docs/adr/0016); the rest is written for this example. */
+:root {
+  color-scheme: dark;
+  --bg: #111113;
+  --surface: #1a1a1e;
+  --surface-2: #232328;
+  --line: #2e2e34;
+  --text: #eceae4;
+  --text-body: #d9d6cf;
+  --muted: #a09d96;
+  --accent: #f0a848;
+  --accent-text: #f0a848;
+  --on-accent: #17110a;
+  --flag-red: #ff6b6b;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+    --bg: #eff1f5;
+    --surface: #e6e9ef;
+    --surface-2: #dce0e8;
+    --line: #ccd0da;
+    --text: #3c3f58;
+    --text-body: #4c4f69;
+    --muted: #555870;
+    --accent: #8839ef;
+    --accent-text: #7a2fd6;
+    --on-accent: #ffffff;
+    --flag-red: #d20f39;
+  }
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+html {
+  background: var(--bg);
+  color: var(--text-body);
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  line-height: 1.6;
+}
+
+main {
+  max-width: 36rem;
+  margin: 0 auto;
+  padding: 2.5rem 1rem;
+  display: grid;
+  gap: 1.5rem;
+}
+
+section,
+form,
+.decision {
+  display: grid;
+  /* The column may shrink below its content, or a long address would widen the page. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+
+h1,
+h2,
+strong {
+  color: var(--text);
+}
+
+h1 {
+  margin: 0.25rem 0 0.5rem;
+  font-size: 1.75rem;
+  line-height: 1.2;
+}
+
+h2 {
+  font-size: 1.125rem;
+  outline: none;
+}
+
+p,
+strong {
+  overflow-wrap: anywhere;
+}
+
+strong {
+  font-weight: 500;
+}
+
+.label {
+  color: var(--muted);
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.6875rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+header .label {
+  color: var(--accent-text);
+}
+
+/* 16 px, so that iOS does not zoom in. */
+input,
+textarea {
+  width: 100%;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+textarea {
+  resize: vertical;
+}
+
+input:focus,
+textarea:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+
+button {
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+}
+
+button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 500;
+}
+
+button.danger {
+  border-color: var(--flag-red);
+}
+
+button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+button:disabled {
+  opacity: 0.4;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.buttons button {
+  flex: 1 1 8rem;
+}
+
+/* On a panel of the buttons' own colour they would not stand out. */
+.decision button {
+  background: var(--bg);
+}
+
+.connection {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.decision,
+.notice {
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+
+.notice {
+  color: var(--text);
+}
+
+footer {
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.875rem;
+}

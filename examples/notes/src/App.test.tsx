@@ -1,0 +1,275 @@
+// @vitest-environment jsdom
+// SPDX-License-Identifier: Apache-2.0
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent, { type UserEvent } from '@testing-library/user-event';
+import { HestiaError } from 'hestia-client';
+import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { App } from './App.tsx';
+import { NoteStore } from './note.ts';
+import { start } from './start.ts';
+import { FakeHestia, MemoryKeeper } from './testing.ts';
+import { openVault } from './vault.ts';
+
+let hestia: FakeHestia;
+let keeper: MemoryKeeper;
+let servers: string[];
+let user: UserEvent;
+
+beforeEach(() => {
+  hestia = new FakeHestia();
+  keeper = new MemoryKeeper();
+  servers = [];
+  user = userEvent.setup();
+});
+afterEach(() => {
+  cleanup();
+  sessionStorage.clear();
+});
+
+/** One page load. */
+async function open() {
+  cleanup();
+  const connectTo = (server: string) => {
+    if (!server.startsWith('http')) throw new HestiaError('refused', 'Not an address.');
+    servers.push(server);
+    return hestia;
+  };
+  render(<App {...(await start(keeper, connectTo))} />);
+  await idle();
+}
+const idle = () => waitFor(() => expect(document.querySelector('[aria-busy="true"]')).toBeNull());
+const field = () => screen.getByLabelText<HTMLTextAreaElement>('Your note');
+const other = () => screen.getByLabelText<HTMLTextAreaElement>(/^On the server/);
+const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name });
+const press = async (name: string) => {
+  await user.click(button(name));
+  await idle();
+};
+const write = async (text: string) => {
+  await user.clear(field());
+  await user.type(field(), text);
+};
+const status = () => screen.getByRole('status').textContent;
+const alert = () => screen.getByRole('alert').textContent;
+
+/** Another browser of the same person, with the same vault. */
+async function elsewhere(text: string) {
+  const vault = keeper.entries.vault;
+  if (!vault) throw new Error('There is no vault yet.');
+  const store = new NoteStore(openVault(vault), new MemoryKeeper(), hestia.records);
+  await store.save(text, hestia.stored?.rev ?? 0);
+}
+
+describe('connecting', () => {
+  beforeEach(() => {
+    hestia.connected = false;
+  });
+
+  test('takes the address of a server and remembers it', async () => {
+    await open();
+    expect(screen.queryByLabelText('Your note')).toBeNull();
+    const address = screen.getByLabelText<HTMLInputElement>('Your server');
+    expect(address.value).toBe('http://localhost:8080');
+    await user.clear(address);
+    await user.type(address, 'https://hestia.example');
+    await press('Connect');
+    expect(hestia.left).toBe(1);
+    await open();
+    expect(servers.at(-1)).toBe('https://hestia.example');
+    expect(screen.getByLabelText<HTMLInputElement>('Your server').value).toBe(
+      'https://hestia.example',
+    );
+  });
+
+  test('says what is wrong with an address, and keeps the old one', async () => {
+    await open();
+    await user.clear(screen.getByLabelText('Your server'));
+    await user.type(screen.getByLabelText('Your server'), 'nonsense');
+    await press('Connect');
+    expect(alert()).toContain('Not an address.');
+    expect(keeper.entries.server).toBeUndefined();
+  });
+
+  test('says when the server cannot be reached, was declined or refused', async () => {
+    hestia.reachable = false;
+    await open();
+    await press('Connect');
+    expect(alert()).toMatch(/cannot be reached/);
+    hestia.completed = 'declined';
+    await open();
+    expect(status()).toMatch(/declined/);
+    hestia.completed = new HestiaError('refused', 'This sign-in is too old.');
+    await open();
+    expect(alert()).toContain('This sign-in is too old.');
+  });
+});
+
+test('a note is saved, and there again after a reload', async () => {
+  await open();
+  expect(status()).toMatch(/no note on the server yet/);
+  await write('A synthetic note.');
+  await press('Save');
+  expect(status()).toMatch(/Saved.*revision 1/);
+  await open();
+  expect(field().value).toBe('A synthetic note.');
+  await write('Changed.');
+  await press('Save');
+  expect(status()).toMatch(/revision 2/);
+  expect(keeper.entries.vault?.key.extractable).toBe(false);
+});
+
+test('it says that the key is only in this browser', async () => {
+  await open();
+  expect(document.body.textContent).toContain(
+    "This example keeps its key only in this browser. Clear the browser's data and your note is lost.",
+  );
+});
+
+describe('when another browser was faster', () => {
+  beforeEach(async () => {
+    await open();
+    await write('one');
+    await press('Save');
+    await elsewhere('theirs');
+    await write('mine');
+    await press('Save');
+  });
+
+  test('both texts are shown and nothing is overwritten', () => {
+    expect([field().value, other().value]).toEqual(['mine', 'theirs']);
+    expect(hestia.stored?.rev).toBe(2);
+    // Saving goes only through the choice.
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+  });
+
+  test('keeping mine writes on top of it', async () => {
+    await press('Keep mine');
+    expect(hestia.written.at(-1)).toMatchObject({ base: 2, rev: 3 });
+    expect(status()).toMatch(/revision 3/);
+    await open();
+    expect(field().value).toBe('mine');
+  });
+
+  test('keeping theirs writes nothing, and saving goes on from there', async () => {
+    const before = hestia.written.length;
+    await press('Keep theirs');
+    expect(field().value).toBe('theirs');
+    expect(hestia.written.length).toBe(before);
+    await write('after');
+    await press('Save');
+    expect(hestia.stored?.rev).toBe(3);
+  });
+
+  test('a third version on the way is shown in its turn', async () => {
+    await elsewhere('a third');
+    await press('Keep mine');
+    expect([field().value, other().value]).toEqual(['mine', 'a third']);
+  });
+});
+
+test('loading does not overwrite what is not saved yet', async () => {
+  await open();
+  await write('one');
+  await press('Save');
+  await write('more');
+  await press('Load');
+  expect([field().value, other().value]).toEqual(['more', 'one']);
+  await press('Keep theirs');
+  await elsewhere('two');
+  await press('Load');
+  expect(field().value).toBe('two');
+  expect(screen.queryByRole('button', { name: 'Keep mine' })).toBeNull();
+});
+
+test('a lost answer to a write is no conflict', async () => {
+  await open();
+  await write('one');
+  hestia.loseAnswer = true;
+  await press('Save');
+  expect(alert()).toMatch(/cannot be reached/);
+  expect(field().value).toBe('one');
+  await press('Save');
+  expect(status()).toMatch(/Saved/);
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+test('a note that does not open is only replaced after a warning', async () => {
+  await open();
+  await elsewhere('one');
+  hestia.spoil();
+  await open();
+  expect(alert()).toMatch(/cannot be opened/);
+  expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+  // There is nothing to replace it with yet.
+  expect(button('Replace it with my note').disabled).toBe(true);
+  await write('mine');
+  expect(hestia.stored?.rev).toBe(1);
+  await press('Replace it with my note');
+  expect(hestia.written.at(-1)).toMatchObject({ base: 1, rev: 2 });
+  expect(status()).toMatch(/Saved/);
+});
+
+test('an older revision is not applied, but shown, and can be built on', async () => {
+  await open();
+  await write('one');
+  await press('Save');
+  const old = hestia.stored;
+  await write('two');
+  await press('Save');
+  hestia.stored = old;
+  await press('Load');
+  expect([field().value, other().value]).toEqual(['two', 'one']);
+  expect(alert()).toMatch(/revision 1.*revision 2/);
+  await press('Save my note on top of it');
+  expect(hestia.written.at(-1)).toMatchObject({ base: 1, rev: 3 });
+
+  hestia.stored = null;
+  await press('Load');
+  expect(alert()).toMatch(/no longer has your note/);
+  await press('Save my note again');
+  expect(hestia.written.at(-1)).toMatchObject({ base: 0, rev: 4 });
+});
+
+test('when the access ends, what was typed survives connecting again', async () => {
+  await open();
+  await write('one');
+  await press('Save');
+  await write('typed since');
+  hestia.connected = false;
+  await press('Save');
+  expect(alert()).toMatch(/access has ended/);
+  expect(field().value).toBe('typed since');
+  await press('Connect');
+  hestia.connected = true;
+  await open();
+  expect([field().value, other().value]).toEqual(['typed since', 'one']);
+});
+
+test('a note that is too long is refused before it is sent', async () => {
+  await open();
+  await user.click(field());
+  await user.paste('a'.repeat(1_048_577));
+  await press('Save');
+  expect(alert()).toMatch(/1 MiB/);
+  expect(hestia.written).toEqual([]);
+});
+
+test('disconnecting forgets the access and keeps the key', async () => {
+  await open();
+  await write('one');
+  await press('Save');
+  const { vault } = keeper.entries;
+  await press('Disconnect');
+  expect(hestia.connected).toBe(false);
+  expect(screen.queryByLabelText('Your note')).toBeNull();
+  hestia.connected = true;
+  await open();
+  expect(field().value).toBe('one');
+  expect(keeper.entries.vault).toBe(vault);
+});
+
+test('two tabs opened for the first time at once share one vault', async () => {
+  const [one, two] = await Promise.all([start(keeper, () => hestia), start(keeper, () => hestia)]);
+  await one.store.save('one', 0);
+  expect(await two.store.load()).toMatchObject({ text: 'one' });
+});

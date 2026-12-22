@@ -1,0 +1,311 @@
+// SPDX-License-Identifier: Apache-2.0
+import { HestiaError } from 'hestia-client';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import type { Found, Saved } from './note.ts';
+import { inWords, type Message, type Started } from './start.ts';
+
+/** What the person has to decide about before anything is written. */
+type Question = Exclude<Found, { kind: 'none' }>;
+
+export function App(app: Started) {
+  const [connected, setConnected] = useState(app.connected);
+  const [text, setText] = useState(app.draft);
+  /** The text last known to be the server's, and its revision: 0 for none. The next write builds on it. */
+  const [synced, setSynced] = useState({ text: '', rev: 0 });
+  const [question, setQuestion] = useState<Question | null>(null);
+  const [message, setMessage] = useState<Message | null>(app.message);
+  const [busy, setBusy] = useState(false);
+  const field = useRef<HTMLTextAreaElement>(null);
+  const unsaved = text !== synced.text;
+
+  const say = (words: string) => setMessage({ tone: 'status', text: words });
+  const run = async (work: () => Promise<void>) => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      await work();
+    } catch (error) {
+      if (error instanceof HestiaError && error.code === 'signed_out') setConnected(false);
+      setMessage({ tone: 'alert', text: inWords(error) });
+    }
+    setBusy(false);
+  };
+
+  const take = (found: { text: string; rev: number }) => {
+    setText(found.text);
+    setSynced(found);
+    setQuestion(null);
+  };
+  const show = (found: Found | Saved) => {
+    if (found.kind === 'saved') {
+      take({ text, rev: found.rev });
+      say(`Saved, encrypted, as revision ${found.rev}.`);
+    } else if (found.kind === 'none') {
+      setSynced({ text: '', rev: 0 });
+      setQuestion(null);
+      say('This browser has no note on the server yet.');
+    } else if (found.kind === 'note' && (!unsaved || found.text === text)) {
+      take(found);
+      say(`Loaded revision ${found.rev}.`);
+    } else {
+      setQuestion(found);
+    }
+  };
+  const load = () => run(async () => show(await app.store.load()));
+  const save = (base: number) => run(async () => show(await app.store.save(text, base)));
+
+  // Without this, someone could type into an empty field without knowing that there is a note already.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the page opens
+  useEffect(() => {
+    if (app.connected) load();
+  }, []);
+
+  // A decision takes its buttons with it, and the focus would be nowhere.
+  const asked = useRef(false);
+  useEffect(() => {
+    if (asked.current && !question) field.current?.focus();
+    asked.current = question !== null;
+  }, [question]);
+
+  return (
+    <main aria-busy={busy}>
+      <header>
+        <p className="label">Example app</p>
+        <h1>Notes</h1>
+        <p>One note, encrypted in this browser before it goes to your server.</p>
+      </header>
+
+      {connected ? (
+        <section className="connection">
+          <p>
+            Connected to <strong>{app.server}</strong>
+          </p>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() =>
+              run(async () => {
+                await app.disconnect();
+                setConnected(false);
+                say('Disconnected. The note stays on the server, its key in this browser.');
+              })
+            }
+          >
+            Disconnect
+          </button>
+        </section>
+      ) : (
+        <Connect
+          server={app.server}
+          busy={busy}
+          onConnect={(address) => run(() => app.connect(address, unsaved ? text : ''))}
+        />
+      )}
+
+      {/* Also without a connection, as long as there is something to lose. */}
+      {(connected || unsaved) && (
+        <section>
+          <TextField label="Your note" value={text} onChange={setText} busy={busy} field={field} />
+          {connected && question && (
+            <Decision
+              // A new one for each answer of the server, so that it takes the focus again.
+              key={`${question.kind} ${question.rev}`}
+              question={question}
+              busy={busy}
+              empty={text === ''}
+              onSave={() => save(question.rev)}
+              onTake={(found) => {
+                take(found);
+                say(`Kept revision ${found.rev} from the server.`);
+              }}
+            />
+          )}
+          {connected && (
+            <div className="buttons">
+              {!question && (
+                <button
+                  type="button"
+                  className="primary"
+                  disabled={busy}
+                  onClick={() => save(synced.rev)}
+                >
+                  Save
+                </button>
+              )}
+              <button type="button" disabled={busy} onClick={load}>
+                Load
+              </button>
+            </div>
+          )}
+        </section>
+      )}
+
+      {message?.tone === 'alert' && (
+        <p role="alert" className="notice">
+          {message.text}
+        </p>
+      )}
+      {/* Always there: screen readers announce only what changes in a region they know. */}
+      <p role="status">{busy ? 'One moment…' : message?.tone === 'status' && message.text}</p>
+
+      <footer>
+        <p>
+          This example keeps its key only in this browser. Clear the browser's data and your note is
+          lost. Another browser has another key, and so a note of its own.
+        </p>
+        <p>Its encryption has not been reviewed yet: write only made-up text.</p>
+      </footer>
+    </main>
+  );
+}
+
+function Connect({
+  server,
+  busy,
+  onConnect,
+}: {
+  server: string;
+  busy: boolean;
+  onConnect: (address: string) => void;
+}) {
+  const id = useId();
+  const [address, setAddress] = useState(server);
+  return (
+    <form
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!busy) onConnect(address.trim());
+      }}
+    >
+      <label htmlFor={id} className="label">
+        Your server
+      </label>
+      <input
+        id={id}
+        type="url"
+        value={address}
+        onChange={(event) => setAddress(event.target.value)}
+        autoCapitalize="none"
+        autoCorrect="off"
+        spellCheck={false}
+      />
+      <button type="submit" className="primary" disabled={busy}>
+        Connect
+      </button>
+    </form>
+  );
+}
+
+function TextField({
+  label,
+  value,
+  onChange,
+  busy = false,
+  field,
+}: {
+  label: string;
+  value: string;
+  /** Without it the text can only be read. */
+  onChange?: (text: string) => void;
+  busy?: boolean;
+  field?: React.Ref<HTMLTextAreaElement>;
+}) {
+  const id = useId();
+  return (
+    <>
+      <label htmlFor={id} className="label">
+        {label}
+      </label>
+      <textarea
+        id={id}
+        ref={field}
+        rows={onChange ? 8 : 5}
+        value={value}
+        onChange={(event) => onChange?.(event.target.value)}
+        // Not disabled, which would take the focus away. What arrives must not overwrite what is typed meanwhile.
+        readOnly={busy || !onChange}
+      />
+    </>
+  );
+}
+
+/** Asks before anything is overwritten. */
+function Decision({
+  question,
+  busy,
+  empty,
+  onSave,
+  onTake,
+}: {
+  question: Question;
+  busy: boolean;
+  /** Nothing is typed, so there is nothing worth replacing the server's record with. */
+  empty: boolean;
+  onSave: () => void;
+  onTake: (found: { text: string; rev: number }) => void;
+}) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => heading.current?.focus(), []);
+
+  const parts = ((): { title: string; words: string; action: string; theirs?: ReactNode } => {
+    switch (question.kind) {
+      case 'note':
+        return {
+          title: 'Two versions of your note',
+          words:
+            'The note on the server differs from yours. Which one do you want to keep? The other one is lost.',
+          action: 'Keep mine',
+          theirs: <TextField label="On the server" value={question.text} />,
+        };
+      case 'older':
+        return {
+          title: 'An older note on the server',
+          words: `The server sent revision ${question.rev}, but this browser has already seen revision ${question.seen}. The server may have been restored from a backup, or it holds the newer note back. The older note was not applied.`,
+          action: 'Save my note on top of it',
+          theirs: question.text !== null && (
+            <TextField label="On the server, older" value={question.text} />
+          ),
+        };
+      case 'gone':
+        return {
+          title: 'Nothing on the server',
+          words:
+            'The server no longer has your note, though it was there before. It may have been set up anew or restored from a backup, or it holds the note back.',
+          action: 'Save my note again',
+        };
+      case 'unreadable':
+        return {
+          title: 'A note this browser cannot read',
+          words:
+            "The note on the server cannot be opened: someone changed it, or it was not written with this browser's key. It is still there. If you replace it, it is lost for good.",
+          action: 'Replace it with my note',
+        };
+    }
+  })();
+
+  return (
+    <div className="decision">
+      <h2 ref={heading} tabIndex={-1}>
+        {parts.title}
+      </h2>
+      <p role="alert">{parts.words}</p>
+      {parts.theirs}
+      <div className="buttons">
+        <button
+          type="button"
+          className={question.kind === 'unreadable' ? 'danger' : ''}
+          disabled={busy || (empty && question.kind !== 'note')}
+          onClick={onSave}
+        >
+          {parts.action}
+        </button>
+        {question.kind === 'note' && (
+          <button type="button" disabled={busy} onClick={() => onTake(question)}>
+            Keep theirs
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -110,7 +110,10 @@ jobs:
           context: .
           file: ${{ matrix.file }}
           load: true
-          tags: hestia-${{ matrix.name }}:try
+          tags: |
+            hestia-${{ matrix.name }}:try
+            ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
           build-args: VERSION=${{ steps.version.outputs.version }}
           cache-from: type=gha,scope=hestia-${{ matrix.name }}
           cache-to: type=gha,mode=max,scope=hestia-${{ matrix.name }}
@@ -121,21 +124,21 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           docker tag hestia-${{ matrix.name }}:try hestia-core
-          docker compose --profile example build example
+          docker compose --profile example build caddy example
           tools/compose-check.sh --no-build
 
+      # The very image that was tried above, not a second build of it.
       - name: Push
         id: push
         if: env.PUBLISH == 'true'
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: ${{ matrix.file }}
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          build-args: VERSION=${{ steps.version.outputs.version }}
-          cache-from: type=gha,scope=hestia-${{ matrix.name }}
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+          IMAGE: ${{ matrix.image }}
+        run: |
+          for tag in $TAGS; do docker push "$tag"; done
+          DIGEST=$(docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' hestia-${{ matrix.name }}:try | grep "^$IMAGE@" | cut -d@ -f2)
+          test -n "$DIGEST"
+          echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
 
       - name: Sign the published image
         if: env.PUBLISH == 'true'

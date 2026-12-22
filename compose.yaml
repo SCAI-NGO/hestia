@@ -8,7 +8,10 @@ name: hestia
 
 services:
   caddy:
-    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    image: hestia-caddy
+    # Built here, never looked for in a registry; likewise the images below.
+    pull_policy: never
+    build: ./caddy
     ports:
       # This computer only: without https, passwords and tokens must not travel through a network.
       - "127.0.0.1:${HESTIA_LOCAL_PORT:-8080}:${HESTIA_LOCAL_PORT:-8080}"
@@ -16,7 +19,6 @@ services:
       HESTIA_PUBLIC_URL: ${HESTIA_PUBLIC_URL:-http://localhost:${HESTIA_LOCAL_PORT:-8080}}
       HESTIA_LOCAL_PORT: ${HESTIA_LOCAL_PORT:-8080}
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
       # The certificates and their keys.
       - caddy-data:/data
     depends_on:
@@ -24,7 +26,8 @@ services:
         condition: service_healthy
     restart: unless-stopped
     read_only: true
-    # The image runs as root, here one with a single capability: the ports 80 and 443.
+    # Root, because the image is made for it: the certificates' folder belongs to root. But a root that has a single
+    # capability, for the ports 80 and 443, cannot gain another and cannot change the container's files.
     cap_drop: [ALL]
     cap_add: [NET_BIND_SERVICE]
     security_opt:
@@ -33,6 +36,7 @@ services:
   # Has no port of its own on this machine: Caddy is the only way in, or X-Forwarded-For could be forged.
   core:
     image: hestia-core
+    pull_policy: never
     build:
       context: .
       dockerfile: apps/core/Dockerfile
@@ -54,6 +58,7 @@ services:
   # The example app, only with `--profile example`. Its address must differ from Hestia's, as any app's does.
   example:
     image: hestia-example-notes
+    pull_policy: never
     build:
       context: .
       dockerfile: examples/notes/Dockerfile

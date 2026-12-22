@@ -17,12 +17,13 @@
 
 ## Why
 
-- Every mistake ends closed. Without the second file nothing is open to the network, whatever the address; without the address Compose names what is missing; with an `http://` address for a domain, core refuses to start and Caddy waits for core.
+- Every mistake ends closed. Without the second file nothing is open to the network, whatever the address; without the address Compose names what is missing; with an `http://` address, `http://localhost` included, core refuses to start (`HESTIA_HTTPS_ONLY`) and Caddy waits for core.
 - Publishing 80 and 443 always was the alternative with one setting less. Those ports are often taken on a laptop, and opening them to try something out is a surprise.
 - A variable for the address to bind to would let one word put passwords on the network in clear text.
 
 ## Consequences
 
 - A server needs two lines in `.env`, and Compose 2.24.4 or newer for `!override`.
+- Caddy's configuration is part of an image built here. Compose replaces a container when its image changes, but not when a mounted file does, so an update would have kept the old configuration without a word.
 - Core publishes no port in either case. It trusts the last `X-Forwarded-For`, which holds only while Caddy is the only way in.
 - Docker hands connections over IPv6 to an IPv4 network under one address, so those people share one limit on attempts. Until the network has IPv6 of its own, tested on a server that has it, the README advises against an AAAA record.

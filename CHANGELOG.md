@@ -12,7 +12,7 @@ Nothing released yet. The first version is the walking skeleton: one server, one
 - **Pages to set up and sign in,** on phones and large screens, light or dark as your system is. Password managers can fill them in. They show the name set in `HESTIA_BRAND_NAME`.
 - **Claim a new server:** it prints a setup token at its start, and whoever has it creates the one account. The page says where to find the token.
 - **Sign in without showing the server your password** (OPAQUE), for 30 days. Unknown usernames get answers like known ones, and ten attempts a minute are the limit.
-- **`HESTIA_PUBLIC_URL` is now required;** the server refuses to start without it, or if the address ends with a slash. Docker Compose sets it for you. The README lists all settings.
+- **`HESTIA_PUBLIC_URL` is now required;** the server refuses to start without it, and if the address is not written exactly as browsers write it, it says how. Docker Compose sets it for you. The README lists all settings.
 - **You decide which app gets in:** a page shows its exact address, where its data goes and what it may do, and says that nobody has checked its name. If another address already stores data there, it warns that the new one will be able to read and change it. Declining is as easy as allowing.
 - **Passwords with accents work from every system,** however it writes them.
 - **A browser that refuses cookies** gets told that signing in needs them.

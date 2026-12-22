@@ -29,11 +29,23 @@ export function migrate(db: Database, steps: readonly string[]): void {
   }).immediate();
 }
 
+/** For a folder that existed already, such as a volume: `mkdir` gives its mode to new ones only. */
+function closeToOthers(folder: string): void {
+  try {
+    chmodSync(folder, 0o700);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EPERM') throw error;
+    const user = process.getuid?.();
+    throw new Error(`${folder} must belong to the user the server runs as (ID ${user})`, {
+      cause: error,
+    });
+  }
+}
+
 /** Opens `file` in `folder`, creating both if need be, for the owner only and with durable commits. */
 export function openDatabase(folder: string, file: string, steps: readonly string[]): Database {
   mkdirSync(folder, { recursive: true, mode: 0o700 });
-  // The mode above is for new folders only, and a volume may exist already.
-  chmodSync(folder, 0o700);
+  closeToOthers(folder);
   const db = new Database(join(folder, file));
   try {
     // First, since switching to WAL already needs a lock.

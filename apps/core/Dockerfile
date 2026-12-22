@@ -14,7 +14,9 @@ RUN pnpm --filter hestia-core deploy --prod --legacy /out \
 FROM oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b
 WORKDIR /app
 COPY --from=build /out ./
-ARG VERSION=0.0.0-dev
+# Named by a release; empty, the server calls itself what version.txt says, with "-source" behind it.
+COPY version.txt /version.txt
+ARG VERSION=
 ENV HESTIA_VERSION=$VERSION NODE_ENV=production
 # A volume mounted here takes over this owner, so the server can write to it without being root.
 RUN mkdir -m 700 /data && chown bun:bun /data

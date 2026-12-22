@@ -4,9 +4,9 @@
 # Starts the whole stack as the README does, in a project of its own on free ports, and checks what people rely on.
 #
 #   tools/compose-check.sh              builds the images first
-#   tools/compose-check.sh --no-build   takes hestia-core and hestia-example-notes as they are
+#   tools/compose-check.sh --no-build   takes hestia-core, hestia-caddy and hestia-example-notes as they are
 #
-# With VERSION set, the server must name that version.
+# The server must name VERSION, or what a build from source calls itself.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -29,17 +29,24 @@ project="hestia-check-$$"
 port=$(free_port)
 example_port=$(free_port)
 url="http://localhost:$port"
+version=${VERSION:-$(tr -d '[:space:]' < version.txt)-source}
 export HESTIA_LOCAL_PORT=$port
 
-# The example's port is fixed, since its address is its identity; only this check moves it.
-cat > "$work/ports.yaml" <<YAML
+# The example's port is fixed, since its address is its identity; only this check moves it. And it changes Caddy's
+# image, so it takes a copy with a name of its own.
+cp -r caddy "$work/caddy"
+if [ "$build" = --no-build ]; then docker tag hestia-caddy "$project-caddy"; fi
+cat > "$work/check.yaml" <<YAML
 services:
+  caddy:
+    image: $project-caddy
+    build: $work/caddy
   example:
     ports: !override ["127.0.0.1:$example_port:5173"]
 YAML
 
 compose() {
-  docker compose -p "$project" --env-file /dev/null -f compose.yaml -f "$work/ports.yaml" --profile example "$@"
+  docker compose -p "$project" --env-file /dev/null -f compose.yaml -f "$work/check.yaml" --profile example "$@"
 }
 
 step() { echo "- $*"; }
@@ -53,10 +60,11 @@ clean_up() {
   trap - EXIT
   if [ "$result" -ne 0 ]; then
     echo "The check failed. The end of the log:" >&2
-    compose logs --tail 40 >&2 || true
+    compose logs --tail 40 2>&1 | sed -E 's/(Setup token: ).*/\1(hidden)/' >&2 || true
   fi
   docker rm -f "$project-stand-in" >/dev/null 2>&1 || true
   compose down --volumes --timeout 5 >"$work/down.log" 2>&1 || { cat "$work/down.log" >&2; result=1; }
+  docker rmi "$project-caddy" >/dev/null 2>&1 || true
   rm -rf "$work"
   if [ "$result" -eq 0 ]; then echo "Everything passed."; fi
   exit "$result"
@@ -85,7 +93,9 @@ expect_page() {
   grep -i '^content-security-policy:' "$work/headers" | grep -qF "$2" || fail "$1 lacks $2"
 }
 
-setup_tokens() { compose logs --no-log-prefix core | grep '^Setup token: ' || true; }
+# Into a file first: a log that cannot be read must not pass for one with nothing in it.
+read_log() { compose logs --no-log-prefix "$@" >"$work/log" || fail "the log cannot be read"; }
+count_setup_tokens() { grep -c '^Setup token: ' "$work/log" || true; }
 
 # A browser's side, run in Caddy's network, where the server has the address people use.
 in_browser() {
@@ -97,13 +107,12 @@ in_browser() {
 step "the stack starts at $url"
 up "$build"
 wait_for "$url/healthz"
-if [ -n "${VERSION:-}" ]; then
-  grep -qF "\"version\":\"$VERSION\"" "$work/answer" || fail "not version $VERSION: $(cat "$work/answer")"
-fi
+grep -qF "\"version\":\"$version\"" "$work/answer" || fail "not version $version: $(cat "$work/answer")"
 
 step "the log shows one setup token"
-[ "$(setup_tokens | wc -l)" -eq 1 ] || fail "expected one line 'Setup token: …', got: $(setup_tokens)"
-token=$(setup_tokens | cut -d' ' -f3)
+read_log core
+[ "$(count_setup_tokens)" = 1 ] || fail "expected one line 'Setup token: …', got $(count_setup_tokens)"
+token=$(sed -n 's/^Setup token: //p' "$work/log")
 
 step "the pages of Hestia and of the example app answer, with their security policy"
 expect_page "$url/" "default-src 'none'"
@@ -138,7 +147,8 @@ compose down --timeout 20 >"$work/down.log" 2>&1 || { cat "$work/down.log" >&2; 
 up --no-build
 wait_for "$url/healthz"
 [ "$(compose exec -T core stat -c %a /data)" = 700 ] || fail "/data stayed open to others"
-[ -z "$(setup_tokens)" ] || fail "a claimed server still offers a setup token"
+read_log core
+[ "$(count_setup_tokens)" = 0 ] || fail "a claimed server still offers a setup token"
 in_browser signIn
 
 step "a forged X-Forwarded-For does not lift the limit on attempts"
@@ -151,7 +161,8 @@ step "a failed request leaves neither its address nor its query string in the lo
 compose stop core >/dev/null 2>&1
 status=$(curl -sS -o "$work/answer" -w '%{http_code}' "$url/oauth/authorize?state=never-in-the-log")
 [ "$status" = 502 ] || fail "expected 502 without core, got $status"
-if compose logs | grep -E 'never-in-the-log|/oauth/authorize'; then fail "the log names a request"; fi
+read_log
+if grep -qE 'never-in-the-log|/oauth/authorize' "$work/log"; then fail "the log names a request"; fi
 
 # Core has limits of its own. Something that takes everything shows that Caddy's holds.
 step "Caddy lets 6 MiB through and nothing above, with the length announced and without"
@@ -169,8 +180,20 @@ expect_status 200 "$work/largest"
 expect_status 413 "$work/too-large"
 expect_status 413 "$work/too-large" -H 'Transfer-Encoding: chunked'
 
+step "a changed Caddyfile takes effect with the README's update command"
+sed -i.bak 's/^\tencode zstd gzip$/&\n\theader X-Changed yes/' "$work/caddy/Caddyfile"
+docker rm -f "$project-stand-in" >/dev/null
+if [ "$build" = --build ]; then up --build; else compose build caddy >"$work/build.log" 2>&1 || { cat "$work/build.log" >&2; fail "building caddy"; }; up --no-build; fi
+wait_for "$url/healthz"
+curl -sS -D "$work/headers" -o "$work/answer" "$url/healthz"
+grep -qi '^x-changed: yes' "$work/headers" || fail "Caddy still runs with the old Caddyfile"
+
 step "on a server, only 80 and 443 are published, and an address is required"
 server() { docker compose --env-file /dev/null -f compose.yaml -f compose.server.yaml config "$@"; }
 published=$(HESTIA_PUBLIC_URL=https://hestia.example.org server | grep 'published:' | tr -dc '0-9\n' | sort -u | xargs)
 [ "$published" = "443 80" ] || fail "published: $published"
 if server >/dev/null 2>&1; then fail "a server starts without HESTIA_PUBLIC_URL"; fi
+# The settings as Compose passes them on, given to core itself.
+https_only=$(HESTIA_PUBLIC_URL=http://localhost server | sed -n 's/.*HESTIA_HTTPS_ONLY: "\(.*\)"/\1/p')
+if docker run --rm -e HESTIA_PUBLIC_URL=http://localhost -e HESTIA_HTTPS_ONLY="$https_only" hestia-core >"$work/log" 2>&1; then fail "a server starts without https"; fi
+grep -q 'must start with https://' "$work/log" || fail "a server without https does not say what is wrong"

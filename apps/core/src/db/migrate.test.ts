@@ -70,6 +70,13 @@ test('an ID is 128 random bits in base64url', () => {
   expect(newId()).not.toBe(newId());
 });
 
+// Not even root may change a process's folder there, so it stands for a folder of somebody else's.
+test.skipIf(process.platform !== 'linux')('says whose the data folder must be', () => {
+  expect(() => openDatabase('/proc/self', 'a.sqlite', [])).toThrow(
+    '/proc/self must belong to the user',
+  );
+});
+
 // A volume may exist already, with whatever permissions its maker chose.
 test('closes a folder that others could read', () => {
   chmodSync(dir, 0o755);

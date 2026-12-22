@@ -3,6 +3,10 @@
 # On top of compose.yaml, for a server with a domain: Caddy gets a certificate by itself and answers the network.
 # COMPOSE_FILE in .env names both files (see .env.example), so every `docker compose` command uses them.
 services:
+  core:
+    environment:
+      # Refuses http://localhost too, which is fine at home only.
+      HESTIA_HTTPS_ONLY: "true"
   caddy:
     ports: !override # Only for getting the certificate and for sending people on to https.
       - "80:80"

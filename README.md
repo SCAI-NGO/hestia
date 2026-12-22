@@ -81,7 +81,7 @@ docker compose --profile example up -d                     # start again
 git pull && docker compose --profile example up -d --build # update
 ```
 
-The data is in the Docker volume `hestia_hestia-data`, not in this folder: the databases, the keys for signing in and what apps have stored. The certificates are in `hestia_caddy-data`. The example app's key is in your browser only.
+The data is in the Docker volume `hestia_hestia-data`, not in this folder: the databases, the keys for signing in and what apps have stored. The certificates are in `hestia_caddy-data`. A second clone on the same machine uses the same data, and removing it from either removes it for both. The example app's key is in your browser only.
 
 **This deletes the account and all data, and nothing brings them back:**
 
@@ -100,7 +100,7 @@ After that you can delete the folder.
 | `packages/protocol` | The list of service classes and the wire format, as far as it exists | Apache-2.0 |
 | `packages/client` | The client library for web apps, `hestia-client`: signing in and records so far ([how to use it](packages/client/README.md)) | Apache-2.0 |
 | `examples/notes` | An example app on an origin of its own: one note, encrypted in the browser ([how it works](examples/notes/README.md)) | Apache-2.0 |
-| `compose.yaml`, `compose.server.yaml`, `Caddyfile` | Starting it all: Hestia behind [Caddy](https://caddyserver.com), which does https | AGPL-3.0-only |
+| `compose.yaml`, `compose.server.yaml`, `caddy` | Starting it all: Hestia behind [Caddy](https://caddyserver.com), which does https | AGPL-3.0-only |
 | `tools` | Checks for the build | AGPL-3.0-only |
 | `spikes` | Throwaway experiments, not product code; results in [docs/spikes/](docs/spikes/) | Apache-2.0 |
 | `docs` | Design, decisions, spike results, plans | |
@@ -139,10 +139,11 @@ The server itself, started without Compose, reads these. Compose sets all but th
 
 | Variable | Meaning | Default |
 |---|---|---|
-| `HESTIA_PUBLIC_URL` | The address people open: scheme, host and port. `https`, or `http` for `localhost` and `127.0.0.1` only, and no slash at the end. Requests that change something are accepted only from pages at this address. | none, **required** |
+| `HESTIA_PUBLIC_URL` | The address people open: scheme, host and port. `https`, or `http` for `localhost` and `127.0.0.1` only, in small letters and without a slash at the end. Requests that change something are accepted only from pages at this address. | none, **required** |
 | `HESTIA_DATA_DIR` | Where the databases live. They hold the server's login keys: losing them makes every password useless. They also hold the key that signs access tokens, so keep copies private. | `/data` |
 | `HESTIA_PORT` | The port to listen on | `8080` |
 | `HESTIA_BRAND_NAME` | The name people see | `Hestia` |
+| `HESTIA_HTTPS_ONLY` | `true` refuses an `http` address for `localhost` too, as `compose.server.yaml` has it | `false` |
 | `HESTIA_BEHIND_PROXY` | `true` behind a reverse proxy: attempts are then counted by the last address in `X-Forwarded-For`. Without a proxy leave it off, or anyone can choose their address. | `false` |
 
 ## Versions

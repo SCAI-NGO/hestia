@@ -1,0 +1,19 @@
+node_modules/
+dist/
+target/
+*.log
+.DS_Store
+*.swp
+
+# Local settings and data, never in the repository
+.env
+/data/
+
+# Agent scratch
+.superpowers/
+.claude/worktrees/
+.claude/settings.local.json
+
+# Test output
+playwright-report/
+test-results/

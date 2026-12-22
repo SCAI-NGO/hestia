@@ -83,6 +83,10 @@ export class TestServer {
     return this.#running.app.request(path, { method: 'POST', headers: all, body }, { address });
   }
 
+  async postWithoutOrigin(path: string) {
+    return this.#running.app.request(path, { method: 'POST', body: '{}' });
+  }
+
   startSetup(setupToken = this.setupToken, username = 'chris') {
     const { registrationRequest } = client.startRegistration({ password });
     return this.post('/auth/setup/start', { setupToken, username, registrationRequest });

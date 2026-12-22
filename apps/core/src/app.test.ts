@@ -35,6 +35,18 @@ describe('whose attempts are counted', () => {
     expect(await attempt('192.0.2.2')).toBe(403);
   });
 
+  test('an IPv6 client has one limit for its whole /64', async () => {
+    for (let i = 0; i < 10; i++) await attempt(`2001:db8:0:1::${i}`);
+    expect(await attempt('2001:db8:0:1:ffff::1')).toBe(429);
+    expect(await attempt('2001:db8:0:2::1')).toBe(403);
+  });
+
+  test('an IPv4 address written as IPv6 is the same client', async () => {
+    for (let i = 0; i < 10; i++) await attempt('::ffff:192.0.2.1');
+    expect(await attempt('192.0.2.1')).toBe(429);
+    expect(await attempt('::ffff:c000:201')).toBe(429);
+  });
+
   test('behind a proxy, the address the proxy itself added: the last', async () => {
     server.stop();
     server = new TestServer({ HESTIA_BEHIND_PROXY: 'true' });

@@ -31,6 +31,12 @@ test('a request from another origin cannot change anything', async () => {
   }
 });
 
+test('a change without any origin is refused too', async () => {
+  const response = await server.postWithoutOrigin('/auth/logout');
+  expect(response.status).toBe(403);
+  expect(v.parse(ErrorBody, await response.json()).error.code).toBe('wrong_origin');
+});
+
 test('reading and the rest of OAuth do not need the origin', async () => {
   const Origin = 'https://app.example';
   expect((await server.get('/auth/state', { Origin })).status).toBe(200);

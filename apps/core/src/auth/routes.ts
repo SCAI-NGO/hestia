@@ -15,7 +15,7 @@ import { deleteCookie, setCookie } from 'hono/cookie';
 import type { AppDeps, AppEnv } from '../app.ts';
 import { newId } from '../db/migrate.ts';
 import { ApiError, readBody } from '../http/errors.ts';
-import type { Limiter } from '../http/limiter.ts';
+import { Limiter } from '../http/limiter.ts';
 import { attempt, decoyIdentity, Flows, isUsableRecord, opaqueKeys } from './opaque.ts';
 import {
   createSession,
@@ -56,8 +56,11 @@ export function authRoutes(
   const setups = new Flows<{ readonly userId: string; readonly username: string }>(now);
   const logins = new Flows<{ readonly userId: string; readonly serverLoginState: string }>(now);
 
-  const limit = (key: string) => {
-    if (limiter.allow(key, attemptsPerMinute)) return;
+  // Apart from the addresses, so that neither can fill up the other.
+  const usernames = new Limiter(now);
+
+  const limit = (counter: Limiter, key: string) => {
+    if (counter.allow(key, attemptsPerMinute)) return;
     throw new ApiError(429, 'too_many_requests', 'Too many attempts. Wait a minute.', {
       'Retry-After': '60',
     });
@@ -108,7 +111,7 @@ export function authRoutes(
   });
 
   app.post('/setup/start', async (c) => {
-    limit(`setup:${c.var.address}`);
+    limit(limiter, `setup:${c.var.address}`);
     const body = await readBody(c, SetupStartRequest);
     if (hasAccount(control)) throw alreadySetUp();
     if (!checkSetupToken(control, body.setupToken)) {
@@ -164,21 +167,24 @@ export function authRoutes(
           .query('INSERT INTO spaces (id, org_id, owner_user_id) VALUES (?, ?, ?)')
           .run(newId(), orgId, userId);
         control.run("DELETE FROM settings WHERE key = 'setup_token'");
-        // Creates the organisation's database; if that fails, there is no account either.
+        // Creates the organisation's database; if that fails, there is no account either. If the commit fails after it,
+        // an unused folder stays under orgs/: harmless, since the next attempt has a new ID.
         tenants.use(orgId, () => {});
         return createSession(control, userId, now);
       })
       .immediate();
 
   app.post('/login/start', async (c) => {
-    limit(`login:${c.var.address}`);
+    // First, so that an address over its limit uses up nothing of a username.
+    limit(limiter, `login:${c.var.address}`);
     const body = await readBody(c, LoginStartRequest);
     const username = normaliseUsername(body.username);
-    limit(`username:${username}`);
+    limit(usernames, username);
     const user = control
       .query<User, [string]>('SELECT id, opaque_record, status FROM users WHERE username = ?')
       .get(username);
-    // Computed for known usernames too, so that both take the same steps.
+    // Computed for known usernames too, to keep the two close in time. Not equal: with a record the library takes some
+    // microseconds longer.
     const decoy = decoyIdentity(keys, username);
     const userId = user?.id ?? decoy;
     const started = attempt(() =>

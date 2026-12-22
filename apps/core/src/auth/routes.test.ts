@@ -227,6 +227,15 @@ describe('signing in', () => {
     expect((await start('chris', '192.0.2.99')).status).toBe(429);
     expect((await start('robin', '192.0.2.99')).status).toBe(200);
   });
+
+  test('an address over its limit uses up nothing of a username', async () => {
+    const { startLoginRequest } = client.startLogin({ password: 'x' });
+    const start = (username: string, address: string) =>
+      server.post('/auth/login/start', { username, startLoginRequest }, {}, address);
+    for (let i = 0; i < 10; i++) await start(`someone${i}`, '192.0.2.1');
+    for (let i = 0; i < 10; i++) expect((await start('chris', '192.0.2.1')).status).toBe(429);
+    expect((await start('chris', '192.0.2.2')).status).toBe(200);
+  });
 });
 
 describe('an unknown username', () => {

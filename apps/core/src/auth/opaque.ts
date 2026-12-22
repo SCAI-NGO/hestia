@@ -69,7 +69,8 @@ const flowMilliseconds = 60_000;
 
 /** What the server remembers between the start and the finish of a dialogue: in memory, for a minute, for one use. */
 export class Flows<T> {
-  // In order of their end, the first to end first.
+  // In order of their end, the first to end first. Over the limit the oldest go. One client can't bring that about:
+  // at ten starts a minute (routes.ts) and a minute each, it has some twenty open at most.
   readonly #open = new Map<string, { readonly value: T; readonly endsAt: number }>();
   readonly #now: () => number;
   readonly #limit: number;

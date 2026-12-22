@@ -5,7 +5,7 @@ import { authRoutes } from './auth/routes.ts';
 import type { Config } from './config.ts';
 import type { TenantPool } from './db/pool.ts';
 import { ApiError, onError } from './http/errors.ts';
-import { Limiter } from './http/limiter.ts';
+import { Limiter, networkOf } from './http/limiter.ts';
 import { sameOrigin, securityHeaders } from './http/security.ts';
 
 export interface AppDeps {
@@ -19,7 +19,7 @@ export interface AppDeps {
 export interface AppEnv {
   /** `address` is the socket's, which only the listening server knows (main.ts). */
   Bindings: { readonly address?: string | undefined };
-  /** `address` is the client's, for counting attempts. */
+  /** `address` is the client's as `networkOf` gives it, for counting attempts. */
   Variables: { address: string };
 }
 
@@ -36,7 +36,8 @@ export function createApp({ config, control, tenants, now = Date.now }: AppDeps)
     const forwarded = config.behindProxy
       ? c.req.header('X-Forwarded-For')?.split(',').at(-1)?.trim()
       : undefined;
-    c.set('address', forwarded || c.env.address || 'unknown');
+    // Without a listening server, as in tests, there is no `env` at all.
+    c.set('address', networkOf(forwarded || c.env?.address || 'unknown'));
     await next();
   });
   app.use('/auth/*', sameOrigin(config.publicUrl));

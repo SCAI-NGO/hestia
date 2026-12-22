@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
+import type { ReactNode } from 'react';
+import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { App } from './App.tsx';
 import { FakeServer } from './testing.ts';
@@ -47,6 +49,35 @@ async function fillSignIn(withPassword = password) {
   await user.type(await field('Username'), 'chris');
   await user.type(await field('Password'), `${withPassword}{Enter}`);
 }
+
+/**
+ * Draws `page` as a browser does, not all at once as `render` would, and returns what has the focus at the very moment
+ * when `selector` first finds something: whatever comes later could take the focus from a field already tapped.
+ */
+async function focusAtFirst(page: ReactNode, selector: string): Promise<Element | null> {
+  const box = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(box);
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', false);
+  try {
+    return await new Promise((resolve) => {
+      new MutationObserver((_, observer) => {
+        if (!box.querySelector(selector)) return;
+        observer.disconnect();
+        resolve(document.activeElement);
+      }).observe(box, { childList: true, subtree: true });
+      root.render(page);
+    });
+  } finally {
+    root.unmount();
+    box.remove();
+    vi.unstubAllGlobals();
+  }
+}
+
+test('a page takes the focus together with its appearing, not after it', async () => {
+  history.replaceState(null, '', '/setup');
+  expect((await focusAtFirst(<App />, 'input'))?.textContent).toBe('Create your account');
+});
 
 test('a new server asks for the setup token, a username and a password twice', async () => {
   open('/');

@@ -15,7 +15,8 @@ const hestia = createHestia({
   scopes: ['records'],
 });
 
-// Once, on every page load. It picks up the answer if the person is just coming back from Hestia.
+// Once, on every page load. It picks up the answer if the person is just coming back from Hestia. If it throws
+// `unreachable`, the answer usually stays in the address, so that a reload within a minute can still use it.
 const result = await hestia.completeSignIn(); // 'signed-in' | 'declined' | 'nothing-to-do'
 
 if (!(await hestia.signedIn())) {
@@ -40,18 +41,34 @@ if (!(await hestia.signedIn())) {
 
 `createHestia` itself throws a `HestiaError` if the address cannot be one: it must be `https://`, or `http://` for `localhost` and `127.0.0.1`.
 
+**Choosing `rev`:** `base` is the revision you build on, 0 for a new record. `rev` is one more than the highest revision this device has ever seen *or sent* for that record, stored before you send it. `base + 1` is not enough: after a restored backup, or a write whose answer was lost, two different bodies could end up under one revision, and nobody would notice if they were swapped. The example app explains it under [Choosing a revision](../../examples/notes/README.md#the-format).
+
+## Limits
+
+`limits`, `requestBytes` and `answerBytes` are exported, so that an app can split its work before it writes:
+
+| | At most |
+|---|---|
+| `limits.batchItems` | 100 records in one `write` or `get` |
+| `limits.recordBytes` | 2 MiB in one body, before base64url |
+| `limits.batchBytes` | 4 MiB in all bodies of one `write`, before base64url |
+| `requestBytes` | 6 MiB in the whole request as JSON |
+| `answerBytes` | 16 MiB in all bodies of one answer, before base64url |
+
+The package checks the number of records and the size of the request before it sends anything; the server checks the rest. Either way you get `too_large`.
+
 ## Errors
 
 | `code` | What it means | What to do |
 |---|---|---|
 | `signed_out` | There is no access, or it has ended | Offer to connect again |
 | `unreachable` | No answer in time, or the server is failing. The access is kept. | Try again later |
-| `too_large` | A record, the batch or the answer is too large; nothing was written | Send fewer records at a time |
-| `refused` | Anything else; the message says why | Usually a mistake in the app, or the wrong address |
+| `too_large` | A record, the request or the answer is too large, or there are more than 100 records; nothing was written. Without a `status` if nothing was even sent. | Send fewer records at a time, or a smaller one. Trying the same again is no use. |
+| `refused` | Anything else, also an answer that does not fit what was asked; the message says why | Usually a mistake in the app, or the wrong address |
 
 **After `unreachable`, a write may still have happened:** perhaps only the answer was lost. Writing it again then shows a conflict with your own record. Compare `current` with what you sent before you ask the person.
 
-Reading and writing records may take two minutes, signing in and renewing the access 30 seconds. Both include the transfer, so on a slow line send less at a time.
+Reading and writing records may take two minutes, signing in and renewing the access 30 seconds. Both include the transfer, so on a slow line send less at a time. An upload may pause on the way, but not for a whole minute: then Hestia's proxy ends it, which looks like `unreachable`.
 
 A browser does not tell an app why it hides an answer. An address where something other than Hestia runs can therefore come out as `unreachable`, too. So does a server that was set up anew with an empty database: `signOut()` and connecting again helps there, usually at the second attempt: the first one shows that the server has forgotten the app.
 

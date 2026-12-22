@@ -8,6 +8,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
 } from 'react';
 
@@ -24,7 +25,8 @@ export function Page({ title, children }: { title: string; children: ReactNode }
   useEffect(() => {
     document.title = brand ? `${title} · ${brand}` : title;
   }, [title, brand]);
-  useEffect(() => heading.current?.focus(), []);
+  // Before the page is painted: a moment later it would take the focus from a field someone has already tapped.
+  useLayoutEffect(() => heading.current?.focus(), []);
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center gap-6 px-4 py-10">
       <header>

@@ -64,7 +64,7 @@ clean_up() {
   fi
   docker rm -f "$project-stand-in" >/dev/null 2>&1 || true
   compose down --volumes --timeout 5 >"$work/down.log" 2>&1 || { cat "$work/down.log" >&2; result=1; }
-  docker rmi "$project-caddy" >/dev/null 2>&1 || true
+  docker rmi "$project-caddy" "$project-caddy:first" >/dev/null 2>&1 || true
   rm -rf "$work"
   if [ "$result" -eq 0 ]; then echo "Everything passed."; fi
   exit "$result"
@@ -151,6 +151,10 @@ read_log core
 [ "$(count_setup_tokens)" = 0 ] || fail "a claimed server still offers a setup token"
 in_browser signIn
 
+step "an app is told when it sends too much, and may pause while it sends"
+in_browser sendTooMuch
+in_browser pauseWhileSending
+
 step "a forged X-Forwarded-For does not lift the limit on attempts"
 in_browser forgeAddresses
 # This machine is another client than the one just refused. If core counted Caddy's address, it would be refused too.
@@ -165,11 +169,11 @@ read_log
 if grep -qE 'never-in-the-log|/oauth/authorize' "$work/log"; then fail "the log names a request"; fi
 
 # Core has limits of its own. Something that takes everything shows that Caddy's holds.
-step "Caddy lets 6 MiB through and nothing above, with the length announced and without"
+step "Caddy lets 8 MiB through and nothing above, with the length announced and without"
 docker run -d --rm --name "$project-stand-in" --network "${project}_default" --network-alias core hestia-core \
   bun -e 'Bun.serve({ port: 8080, fetch: async (r) => new Response(`${(await r.blob()).size}`) })' >/dev/null
 wait_for "$url/"
-head -c $((6 * 1024 * 1024)) /dev/zero > "$work/largest"
+head -c $((8 * 1024 * 1024)) /dev/zero > "$work/largest"
 { cat "$work/largest"; echo; } > "$work/too-large"
 expect_status() {
   local status
@@ -183,6 +187,8 @@ expect_status 413 "$work/too-large" -H 'Transfer-Encoding: chunked'
 step "a changed Caddyfile takes effect with the README's update command"
 sed -i.bak 's/^\tencode zstd gzip$/&\n\theader X-Changed yes/' "$work/caddy/Caddyfile"
 docker rm -f "$project-stand-in" >/dev/null
+# The new image takes the name of the first, which would stay behind without one.
+docker tag "$project-caddy" "$project-caddy:first"
 if [ "$build" = --build ]; then up --build; else compose build caddy >"$work/build.log" 2>&1 || { cat "$work/build.log" >&2; fail "building caddy"; }; up --no-build; fi
 wait_for "$url/healthz"
 curl -sS -D "$work/headers" -o "$work/answer" "$url/healthz"

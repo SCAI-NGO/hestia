@@ -3,7 +3,9 @@
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { HestiaError } from 'hestia-client';
-import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import type { ReactNode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { App } from './App.tsx';
 import { NoteStore } from './note.ts';
 import { start } from './start.ts';
@@ -104,6 +106,22 @@ describe('connecting', () => {
     );
   });
 
+  test('while the server cannot be reached on the way back, a reload tries it again', async () => {
+    await open();
+    await user.clear(screen.getByLabelText('Your server'));
+    await user.type(screen.getByLabelText('Your server'), 'https://new.example');
+    await press('Connect');
+    hestia.completed = new HestiaError('unreachable', 'The server cannot be reached.');
+    const complete = vi.spyOn(hestia, 'completeSignIn');
+    await open();
+    expect(alert()).toContain('cannot be reached');
+    // Asked once: the address from before has nothing to do with it.
+    expect(complete).toHaveBeenCalledTimes(1);
+    hestia.completed = 'signed-in';
+    await open();
+    expect(keeper.entries.server).toBe('https://new.example');
+  });
+
   test('says what is wrong with an address, and keeps the old one', async () => {
     await open();
     await user.clear(screen.getByLabelText('Your server'));
@@ -188,6 +206,41 @@ describe('when another browser was faster', () => {
     await press('Keep mine');
     expect([field().value, other().value]).toEqual(['mine', 'a third']);
   });
+});
+
+/**
+ * Draws `page` as a browser does, not all at once as `render` would, and returns what has the focus at the very moment
+ * when `selector` first finds something: whatever comes later could take the focus from a field already tapped.
+ */
+async function focusAtFirst(page: ReactNode, selector: string): Promise<Element | null> {
+  const box = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(box);
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', false);
+  try {
+    return await new Promise((resolve) => {
+      new MutationObserver((_, observer) => {
+        if (!box.querySelector(selector)) return;
+        observer.disconnect();
+        resolve(document.activeElement);
+      }).observe(box, { childList: true, subtree: true });
+      root.render(page);
+    });
+  } finally {
+    root.unmount();
+    box.remove();
+    vi.unstubAllGlobals();
+  }
+}
+
+test('a question takes the focus together with its appearing, not after it', async () => {
+  await open();
+  await write('mine');
+  await press('Save');
+  hestia.stored = null;
+  const app = await start(keeper, () => hestia);
+  cleanup();
+  const focused = await focusAtFirst(<App {...app} />, '.decision');
+  expect(focused?.textContent).toBe('Nothing on the server');
 });
 
 test('loading does not overwrite what is not saved yet', async () => {

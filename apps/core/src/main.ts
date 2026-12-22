@@ -15,6 +15,10 @@ const app = createApp({ config, control, tenants });
 
 const server = Bun.serve({
   port: config.port,
+  // In seconds: as long as the SDK waits for its records (timeoutMs in packages/client/src/records.ts). After Bun's own
+  // ten, an upload that pauses on a bad line would end in a 502 from Caddy, which the browser hides from the app. Caddy
+  // itself ends one that stands still for a minute.
+  idleTimeout: 120,
   fetch: (request, listener) =>
     app.fetch(request, { address: listener.requestIP(request)?.address }),
 });

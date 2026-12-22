@@ -56,6 +56,10 @@ export class TestServer {
   get tenants() {
     return this.#running.tenants;
   }
+  /** Everything the server answers, middleware included. */
+  get routes() {
+    return this.#running.app.routes;
+  }
   get setupToken() {
     return this.#running.setupToken ?? '';
   }

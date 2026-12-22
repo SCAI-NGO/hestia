@@ -75,3 +75,5 @@ A refresh token works once; a second use looks like theft and ends the access. T
 ## Tests
 
 `pnpm --filter hestia-client test` runs against the real server, `hestia-core`. That one is AGPL-3.0-only and a development dependency: only `*.test.ts` may import it.
+
+The tests in the repository's `e2e/` folder run this package in Chromium, Firefox and WebKit, with the real IndexedDB, Web Locks and several tabs.

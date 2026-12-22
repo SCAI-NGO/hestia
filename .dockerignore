@@ -5,6 +5,7 @@
 **/dist/
 **/target/
 docs/
+e2e/
 spikes/
 data/
 .env

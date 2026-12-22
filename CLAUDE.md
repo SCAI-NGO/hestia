@@ -10,7 +10,7 @@ A small self-hosted, content-blind backend for web apps: TypeScript on Bun, SQLi
 - **No cryptographic protocols of our own.** Maintained, reviewed libraries, versions pinned.
 - **Never log** bodies, credentials, paths or query strings of proxied or linked traffic, nor tokens anywhere.
 - **The organisation, space and domain come from the token,** never from the request.
-- **Licences by folder:** `apps/`, `tools/` AGPL-3.0-only; `packages/`, `examples/`, `spikes/` Apache-2.0. SPDX header in every source file, `LICENSE` in every package (`pnpm licences`).
+- **Licences by folder:** `apps/`, `tools/`, `e2e/` AGPL-3.0-only; `packages/`, `examples/`, `spikes/` Apache-2.0. SPDX header in every source file, `LICENSE` in every package (`pnpm licences`).
 - **Reuse from Chatsundere** (`symphonic-navigator/chatsundere`, read-only, commit `3c9a55b`): only `packages/crypto` may enter `packages/` or `examples/`, from commit `0fab153` on, where it is dual-licensed with Apache-2.0. Its AGPL services may feed `apps/` only. Ask if unsure.
 
 ## Working with the maintainer
@@ -40,7 +40,12 @@ pnpm build          # Hestia's own pages and the example app, each into its dist
 pnpm test
 ```
 
-`tools/compose-check.sh` starts the whole stack in Docker and checks it, as `docker.yml` does. It is not part of `pnpm check`.
+Two more checks, not part of `pnpm check`:
+
+- `pnpm e2e` builds, then walks the whole way in Chromium, Firefox and WebKit (`e2e/`, a job of its own in `ci.yml`). It needs Playwright's browsers; the README says how to get them. Run it after changes to the pages, the SDK, the example app or OAuth. `@playwright/test` and the image in `ci.yml` move together.
+- `tools/compose-check.sh` starts the whole stack in Docker and checks it, as `docker.yml` does.
+
+A new route under `/api/v1` needs a line in `apps/core/src/isolation.test.ts`, which tries it as a stranger.
 
 Bun is pinned exactly (`mise.toml`, the Dockerfiles, `@types/bun`, `ci.yml`); move it on purpose, everywhere at once.
 

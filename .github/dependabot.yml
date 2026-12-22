@@ -2,6 +2,7 @@
 # workflows, the base images to digests in the Dockerfiles, the npm packages of the workspace to pnpm-lock.yaml.
 #
 # Node only on its LTS lines, the even majors. Bun not at all: it is pinned exactly and moved on purpose (mise.toml).
+# Nor Playwright: its version must be that of the image with the browsers in ci.yml, which Dependabot does not see.
 #
 # Dependabot reads this file from the default branch only. From 1.0.0 on, target-branch names the version in
 # development (docs/adr/0015); until then everything goes to master.
@@ -32,3 +33,4 @@ updates:
         update-types: [minor, patch]
     ignore:
       - dependency-name: "@types/bun"
+      - dependency-name: "@playwright/test"

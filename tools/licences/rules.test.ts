@@ -13,6 +13,7 @@ describe('expected licence by path', () => {
   test.each<[string, Licence]>([
     ['apps/core/src/app.ts', 'AGPL-3.0-only'],
     ['tools/licences/check.ts', 'AGPL-3.0-only'],
+    ['e2e/walk.spec.ts', 'AGPL-3.0-only'],
     ['packages/client/src/index.ts', 'Apache-2.0'],
     ['examples/notes/src/main.ts', 'Apache-2.0'],
     ['spikes/fetch-bridge/run.ts', 'Apache-2.0'],

@@ -241,6 +241,27 @@ test('a browser that refuses cookies is told why it is not signed in', async () 
   );
 });
 
+test('refused cookies are explained after creating the account too', async () => {
+  server.keepsCookies = false;
+  open('/setup');
+  await fillSetup();
+  await heading('Sign in');
+  expect(await alert()).toBe(
+    'Your account is there, but your browser does not keep you signed in. This site needs cookies: allow them and sign in.',
+  );
+  server.keepsCookies = true;
+  await fillSignIn();
+  await heading('You are signed in');
+});
+
+test('signing out after the setup says nothing about cookies', async () => {
+  open('/setup');
+  await fillSetup();
+  await user.click(await screen.findByRole('button', { name: 'Sign out' }, { timeout: 5000 }));
+  await heading('Sign in');
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
 test('an unexpected error goes to the console', async () => {
   const log = vi.spyOn(console, 'error').mockImplementation(() => {});
   vi.stubGlobal('fetch', async () => Response.json({ synthetic: 'nonsense' }));

@@ -13,12 +13,15 @@ const fieldOf: Record<string, string> = {
 
 /**
  * Sending a form: once at a time, and after an error the focus goes to the field it is about, or else to the button,
- * to try again. The inputs keep their values themselves, so whatever a password manager puts in is sent.
+ * to try again. `initial` is an error from before the form appeared. The inputs keep their values themselves, so whatever a password manager puts in is sent.
  */
-export function useForm(send: (value: (name: string) => string) => Promise<void>) {
+export function useForm(
+  send: (value: (name: string) => string) => Promise<void>,
+  initial: Failure | null = null,
+) {
   const ref = useRef<HTMLFormElement>(null);
   const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<Failure | null>(null);
+  const [failure, setFailure] = useState(initial);
   const field = failure && fieldOf[failure.code];
 
   useEffect(() => {

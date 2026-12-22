@@ -12,6 +12,7 @@ import { SignIn } from './SignIn.tsx';
 /** Asks the server where things stand, and shows the page that fits. Each page calls `load` when it has changed that. */
 export function App() {
   const [state, setState] = useState<AuthState | null>(null);
+  const [justSetUp, setJustSetUp] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
 
   const load = useCallback(async (): Promise<AuthState | null> => {
@@ -19,6 +20,7 @@ export function App() {
       const state = await readState();
       history.replaceState(null, '', addressFor(state, location));
       setState(state);
+      if (state.signedIn) setJustSetUp(false);
       setFailure(null);
       return state;
     } catch (error) {
@@ -37,11 +39,15 @@ export function App() {
     );
   }
   if (!state) return null;
-  return <BrandName value={state.brand.name}>{pageFor(state, load)}</BrandName>;
-}
-
-function pageFor(state: AuthState, load: () => Promise<AuthState | null>) {
-  if (state.signedIn && isApprovalPage(location)) return <Approve onDone={load} />;
-  if (state.signedIn) return <Home username={state.username ?? ''} onDone={load} />;
-  return state.needsSetup ? <Setup onDone={load} /> : <SignIn onDone={load} />;
+  const pageFor = () => {
+    if (state.signedIn && isApprovalPage(location)) return <Approve onDone={load} />;
+    if (state.signedIn) return <Home username={state.username ?? ''} onDone={load} />;
+    if (!state.needsSetup) return <SignIn justSetUp={justSetUp} onDone={load} />;
+    const onDone = () => {
+      setJustSetUp(true);
+      return load();
+    };
+    return <Setup onDone={onDone} />;
+  };
+  return <BrandName value={state.brand.name}>{pageFor()}</BrandName>;
 }

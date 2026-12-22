@@ -23,3 +23,4 @@ To add one: copy [`template.md`](template.md) to `NNNN-short-title.md` with the 
 | [0015](0015-versions-and-branches-as-in-kumbukumbu.md) | Versions and branches as in Kumbukumbu | Accepted |
 | [0016](0016-interfaces-follow-kumbukumbu.md) | Interfaces follow Kumbukumbu's design | Accepted |
 | [0017](0017-which-origins-may-call.md) | Let every origin find and register, only approved ones use the rest | Accepted |
+| [0018](0018-how-passwords-are-normalised.md) | Normalise passwords in the client before OPAQUE | Accepted |

@@ -6,18 +6,31 @@ import { Button, Field, FormError, Page } from './components.tsx';
 import { loadOpaque, signIn } from './opaque.ts';
 import { useForm } from './useForm.ts';
 
-export function SignIn({ onDone }: { onDone: () => Promise<AuthState | null> }) {
+const noCookies = (before: string, after: string) =>
+  new Failure(
+    'no_cookies',
+    `${before}, but your browser does not keep you signed in. This site needs cookies: allow them and sign in${after}.`,
+  );
+
+/** `justSetUp`: the account was made a moment ago, which should have signed the person in. */
+export function SignIn({
+  justSetUp,
+  onDone,
+}: {
+  justSetUp: boolean;
+  onDone: () => Promise<AuthState | null>;
+}) {
   useEffect(() => void loadOpaque().catch(() => {}), []);
-  const { form, busy, errorAt, failure } = useForm(async (value) => {
-    await signIn(value('username'), value('password'));
-    const state = await onDone();
-    if (state && !state.signedIn) {
-      throw new Failure(
-        'no_cookies',
-        'Your password is right, but your browser does not keep you signed in. This site needs cookies: allow them and sign in again.',
-      );
-    }
-  });
+  const { form, busy, errorAt, failure } = useForm(
+    async (value) => {
+      await signIn(value('username'), value('password'));
+      const state = await onDone();
+      if (state && !state.signedIn) {
+        throw noCookies('Your password is right', ' again');
+      }
+    },
+    justSetUp ? noCookies('Your account is there', '') : null,
+  );
 
   return (
     <Page title="Sign in">

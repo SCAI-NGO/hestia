@@ -21,7 +21,7 @@ export async function loadOpaque() {
 
 /**
  * The password as OpaqueString (RFC 8265) maps it, so that it is the same from every keyboard: accents composed, and
- * every kind of space a plain one. Changing this would lock out everyone whose password it changes.
+ * every kind of space a plain one. Changing this would lock people out: see docs/adr/0018.
  */
 export function normalised(password: string): string {
   return password.replace(/\p{Zs}/gu, ' ').normalize('NFC');

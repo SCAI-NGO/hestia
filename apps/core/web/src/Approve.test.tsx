@@ -24,6 +24,7 @@ const expired = 'This request has expired. Go back to the app and connect again.
 let server: FakeServer;
 let user: UserEvent;
 const assign = vi.fn();
+const reload = vi.fn();
 
 beforeEach(async () => {
   server = new FakeServer();
@@ -43,10 +44,12 @@ beforeEach(async () => {
   vi.stubGlobal(
     'location',
     new Proxy({} as Location, {
-      get: (_, name) => (name === 'assign' ? assign : Reflect.get(real, name)),
+      get: (_, name) =>
+        name === 'assign' ? assign : name === 'reload' ? reload : Reflect.get(real, name),
     }),
   );
   assign.mockClear();
+  reload.mockClear();
   history.replaceState(null, '', address);
 });
 afterEach(() => {
@@ -172,6 +175,21 @@ test('a registration that expires while the page is open says so too', async () 
   await user.click(allow);
   expect((await screen.findByRole('alert')).textContent).toBe(expired);
   expect(screen.queryAllByRole('button')).toEqual([]);
+  expect(document.activeElement).toBe(await heading("This request can't be answered"));
+});
+
+test('a page the browser has kept is loaded anew', async () => {
+  render(<App />);
+  await button('Allow');
+  const shown = (persisted: boolean) =>
+    window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted }));
+  shown(false);
+  expect(reload).not.toHaveBeenCalled();
+  shown(true);
+  expect(reload).toHaveBeenCalledOnce();
+  cleanup();
+  shown(true);
+  expect(reload).toHaveBeenCalledOnce();
 });
 
 test('someone signed out meanwhile signs in and comes back', async () => {
@@ -187,14 +205,18 @@ test('someone signed out meanwhile signs in and comes back', async () => {
 test('without a connection nothing is lost', async () => {
   render(<App />);
   const allow = await button('Allow');
+  const title = await heading('Let this app in?');
   server.reachable = false;
   await user.click(allow);
   expect((await screen.findByRole('alert')).textContent).toBe(
     'The server cannot be reached. Try again in a moment.',
   );
+  await waitFor(() => expect(document.activeElement).toBe(allow));
   server.reachable = true;
   await user.click(await button('Allow'));
   await waitFor(() => expect(assign).toHaveBeenCalledOnce());
+  // The same page all along: a notice that comes or goes must not move the focus.
+  expect(await heading('Let this app in?')).toBe(title);
 });
 
 test('a right this page cannot explain cannot be given', async () => {

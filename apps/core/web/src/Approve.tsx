@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type { ApprovalDetails, Scope } from 'hestia-protocol';
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { asFailure, Failure, readRequest, sendDecision } from './api.ts';
 import { Button, FormError, labelClass, Page } from './components.tsx';
 
@@ -11,7 +12,8 @@ const scopeTexts: Partial<Record<Scope, string>> = {
 };
 
 type View =
-  { readonly details: ApprovalDetails; readonly notice?: string } | { readonly problem: Failure };
+  | { readonly details: ApprovalDetails; readonly notice?: string; readonly failure?: string }
+  | { readonly problem: Failure };
 
 /** Failures that may pass by themselves; every other one is about the request, which stays as bad as it is. */
 const passing = ['unreachable', 'internal'];
@@ -21,6 +23,7 @@ export function Approve({ onDone }: { onDone: () => Promise<unknown> }) {
   const [query] = useState(location.search);
   const [view, setView] = useState<View | null>(null);
   const [busy, setBusy] = useState(false);
+  const [changes, setChanges] = useState(0);
 
   const giveUp = useCallback(
     async (problem: Failure) => {
@@ -49,18 +52,28 @@ export function Approve({ onDone }: { onDone: () => Promise<unknown> }) {
   );
   useEffect(() => void load(), [load]);
 
+  // After Back a browser may show the page as it was left, with its buttons off and perhaps out of date.
+  useEffect(() => {
+    const onShow = (event: PageTransitionEvent) => {
+      if (event.persisted) location.reload();
+    };
+    window.addEventListener('pageshow', onShow);
+    return () => window.removeEventListener('pageshow', onShow);
+  }, []);
+
   if (!view) return null;
   if ('problem' in view) {
     return (
-      <Page title="This request can't be answered">
+      // Its own key: a new page, which takes the focus from the button that is gone.
+      <Page key="problem" title="This request can't be answered">
         <FormError>{view.problem.message}</FormError>
         {passing.includes(view.problem.code) && <Button onClick={() => load()}>Try again</Button>}
       </Page>
     );
   }
 
-  const { details, notice } = view;
-  const decide = async (approve: boolean) => {
+  const { details, notice, failure } = view;
+  const decide = async (approve: boolean, pressed: HTMLButtonElement) => {
     setBusy(true);
     setView({ details });
     try {
@@ -70,11 +83,17 @@ export function Approve({ onDone }: { onDone: () => Promise<unknown> }) {
     } catch (error) {
       const failure = asFailure(error);
       if (failure.code === 'request_changed') {
+        setChanges((count) => count + 1);
         await load(
           'Something has changed since this page was opened. Read it again before you decide.',
         );
       } else if (passing.includes(failure.code)) {
-        setView({ details, notice: failure.message });
+        // Being disabled has cost the button its focus. It gets it back to try again, once it can take it.
+        flushSync(() => {
+          setView({ details, failure: failure.message });
+          setBusy(false);
+        });
+        pressed.focus();
       } else {
         await giveUp(failure);
       }
@@ -83,8 +102,8 @@ export function Approve({ onDone }: { onDone: () => Promise<unknown> }) {
   };
 
   return (
-    // A notice makes it a new page: the focus goes back to the top, away from the button just pressed.
-    <Page key={notice} title="Let this app in?">
+    // A change makes it a new page: the focus goes back to the top, away from the button just pressed.
+    <Page key={changes} title="Let this app in?">
       {notice && <FormError>{notice}</FormError>}
       <dl className="flex flex-col gap-4">
         <Fact label="Address of the app">
@@ -119,11 +138,16 @@ export function Approve({ onDone }: { onDone: () => Promise<unknown> }) {
           ))}
         </section>
       )}
+      {failure && <FormError>{failure}</FormError>}
       <div className="grid grid-cols-2 gap-3">
-        <Button look="secondary" disabled={busy} onClick={() => decide(false)}>
+        <Button
+          look="secondary"
+          disabled={busy}
+          onClick={(event) => decide(false, event.currentTarget)}
+        >
           Decline
         </Button>
-        <Button disabled={busy} onClick={() => decide(true)}>
+        <Button disabled={busy} onClick={(event) => decide(true, event.currentTarget)}>
           Allow
         </Button>
       </div>

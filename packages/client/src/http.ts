@@ -25,6 +25,9 @@ export interface Request {
   readonly headers?: Record<string, string>;
   readonly body?: BodyInit | null | undefined;
 }
+/** For the whole answer. A renewal holds up the other tabs for as long as it waits. */
+const timeoutMs = 30_000;
+
 export type Send = (url: string, request: Request) => Promise<Response>;
 
 /** Makes the one function all requests go through. It returns whole answers and throws `unreachable` without one. */
@@ -34,7 +37,13 @@ export function sender(fetchWith: (url: string, init: RequestInit) => Promise<Re
     let body: ArrayBuffer;
     try {
       // A redirect would carry what is sent to an address nobody has checked.
-      response = await fetchWith(url, { method, headers, body: content, redirect: 'manual' });
+      response = await fetchWith(url, {
+        method,
+        headers,
+        body: content,
+        redirect: 'manual',
+        signal: AbortSignal.timeout(timeoutMs),
+      });
       // Read here, since the connection can still break in the middle.
       body = await response.arrayBuffer();
     } catch {

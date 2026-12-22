@@ -1,7 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Against the real server, handed in as `fetch`. hestia-core (AGPL) is for the tests only and never shipped.
-import { afterEach, beforeEach, describe, expect, setSystemTime, test } from 'bun:test';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  mock,
+  setSystemTime,
+  spyOn,
+  test,
+} from 'bun:test';
 import { endGrant } from 'hestia-core/src/oauth/tokens.ts';
 import { cookieFrom, origin as server, TestServer } from 'hestia-core/src/testing.ts';
 import { ApproveResponse, limits } from 'hestia-protocol';
@@ -100,10 +109,16 @@ let intercept: (call: Call) => Response | undefined | Promise<Response | undefin
 /** The server as a browser on the app's page reaches it: an answer without CORS headers stays hidden. */
 const browserFetch = (async (url: string, init: RequestInit) => {
   const target = new URL(url);
-  if (target.origin !== server) throw new TypeError('Failed to fetch');
-  const call = { path: target.pathname, body: String(init.body ?? '') };
+  const own = target.origin === server;
+  const call = { path: own ? target.pathname : url, body: String(init.body ?? '') };
   calls.push(call);
-  const instead = await intercept(call);
+  if (!own) throw new TypeError('Failed to fetch');
+  const instead = await Promise.race([
+    intercept(call),
+    new Promise<never>((_, reject) => {
+      init.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+    }),
+  ]);
   if (instead) return instead;
   const headers = new Headers(init.headers);
   headers.set('Origin', new URL(appUrl).origin);
@@ -187,6 +202,7 @@ beforeEach(async () => {
   Object.assign(globalThis, { location: page.location, history: page.history });
 });
 afterEach(() => {
+  mock.restore();
   setSystemTime();
   core.stop();
   for (const name of ['location', 'history']) Reflect.deleteProperty(globalThis, name);
@@ -319,6 +335,29 @@ describe('coming back from Hestia', () => {
     expect((await failure(hestia.completeSignIn())).code).toBe('refused');
     expect(JSON.stringify([...store.entries])).not.toContain('verifier');
   });
+
+  test('a sign-in given up leaves nothing behind once it is too old', async () => {
+    await open().signIn();
+    pass(14 * minutes);
+    expect(await open().completeSignIn()).toBe('nothing-to-do');
+    expect(JSON.stringify([...store.entries])).toContain('verifier');
+    pass(minutes);
+    // An ordinary page load, without an answer in the address.
+    expect(await open().completeSignIn()).toBe('nothing-to-do');
+    expect(JSON.stringify([...store.entries])).not.toContain('verifier');
+  });
+
+  test('with two servers on one page each takes only its own answer', async () => {
+    const other = open({ server: 'https://other.example' });
+    const hestia = open();
+    await hestia.signIn();
+    page.url = await decide();
+    const { href } = page.url;
+    expect(await other.completeSignIn()).toBe('nothing-to-do');
+    expect(page.url.href).toBe(href);
+    expect(await hestia.completeSignIn()).toBe('signed-in');
+    expect(page.url.href).toBe(appUrl);
+  });
 });
 
 describe('renewing the access', () => {
@@ -346,7 +385,7 @@ describe('renewing the access', () => {
       await Promise.all([one.records.get([ref(1)]), two.records.get([ref(1)])]);
       expect(refreshes()).toBe(1);
     }
-    expect(locks.names).toContain(`hestia-refresh:${server}example.notes`);
+    expect(locks.names).toContain(`hestia-refresh:${server}/example.notes`);
   });
 
   test('without Web Locks the requests of one page still renew once', async () => {
@@ -393,6 +432,25 @@ describe('renewing the access', () => {
     expect(await hestia.signedIn()).toBe(false);
     expect(refreshes()).toBe(2);
   });
+
+  test('a renewal that hangs gives up and lets the other tabs go on', async () => {
+    const [one, two] = [await connect(), open()];
+    pass(11 * minutes);
+    const timeout = AbortSignal.timeout.bind(AbortSignal);
+    spyOn(AbortSignal, 'timeout').mockImplementation(() => timeout(50));
+    let hung = false;
+    intercept = ({ path }) => {
+      if (path !== '/oauth/token' || hung) return undefined;
+      hung = true;
+      return new Promise(() => {});
+    };
+    const first = failure(one.records.get([ref(1)]));
+    const second = two.records.get([ref(1)]);
+    expect((await first).code).toBe('unreachable');
+    // The request never arrived, so the token is still good.
+    expect((await second).records).toEqual([null]);
+    expect(await one.signedIn()).toBe(true);
+  }, 3000);
 
   test('signing out while a refresh is on its way stays signed out', async () => {
     const hestia = await connect();
@@ -482,6 +540,67 @@ describe('when the server does not answer as it should', () => {
       expect((await failure(open().signIn())).code).toBe('refused');
       expect(page.left).toBeNull();
     }
+  });
+
+  // A server someone was talked into using must not reach the app's own page, or have its secrets sent elsewhere.
+  describe('an address in its description that is not its own is refused', () => {
+    const wrong = [
+      'javascript:alert(1)//',
+      'data:text/html,hello',
+      `blob:${server}/7`,
+      'https://other.example/oauth',
+      `${server}.other.example/oauth`,
+      `${server}:8443/oauth`,
+      'http://hestia.example/oauth',
+      'https://user:secret@hestia.example/oauth',
+      '/oauth/relative',
+      '',
+      undefined,
+    ];
+    test.each(['authorization_endpoint', 'token_endpoint', 'registration_endpoint'])(
+      '%s',
+      async (endpoint) => {
+        const path = '/.well-known/oauth-authorization-server';
+        const metadata = await (await core.get(path)).json();
+        await connect();
+        for (const value of wrong) {
+          page.left = null;
+          calls = [];
+          intercept = (call) =>
+            call.path === path ? Response.json({ ...metadata, [endpoint]: value }) : undefined;
+          expect((await failure(open().signIn())).code).toBe('refused');
+          // Nor does the token of someone connected already go there.
+          pass(11 * minutes);
+          expect((await failure(open().records.get([ref(1)]))).code).toBe('refused');
+          expect(page.left).toBeNull();
+          expect(new Set(calls.map((call) => call.path))).toEqual(
+            new Set(['/.well-known/hestia', path]),
+          );
+        }
+      },
+    );
+
+    test('api', async () => {
+      const path = '/.well-known/hestia';
+      const discovery = await (await core.get(path)).json();
+      await connect();
+      const ask = async (api: string) => {
+        calls = [];
+        intercept = (call) =>
+          call.path === path ? Response.json({ ...discovery, api }) : undefined;
+        return failure(open().records.get([ref(1)]));
+      };
+      const elsewhere = wrong.filter((value) => value?.includes(':')) as string[];
+      for (const api of ['//other.example/api', 'http://[', ...elsewhere]) {
+        expect((await ask(api)).code).toBe('refused');
+        expect(calls.filter((call) => call.path !== path)).toEqual([]);
+      }
+      // Paths, if odd ones: they must not become part of the host.
+      for (const api of ['.other.example/api', '@other.example/api']) {
+        await ask(api);
+        expect(calls.filter((call) => call.path.startsWith('http'))).toEqual([]);
+      }
+    });
   });
 
   test('too much gives too_large, a wrong request refused, both with the reason', async () => {
@@ -588,6 +707,23 @@ describe('the registration', () => {
 });
 
 describe('the server address', () => {
+  test('and the domain do not run into each other in the store', async () => {
+    const keys: string[] = [];
+    const watched: TokenStore = {
+      get: async (key) => void keys.push(key),
+      set: async () => {},
+      delete: async () => {},
+    };
+    for (const [port, domain] of [
+      ['8', '080.notes'],
+      ['808', '0.notes'],
+    ] as const) {
+      const app = { name: 'Notes', domain };
+      await open({ server: `http://localhost:${port}`, app, store: watched }).signedIn();
+    }
+    expect(new Set(keys).size).toBe(2);
+  });
+
   test('may end in a slash', async () => {
     await connect(open({ server: `${server}/` }));
     // The same place in the store.

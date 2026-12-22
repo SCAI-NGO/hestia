@@ -45,9 +45,11 @@ if (!(await hestia.signedIn())) {
 | `code` | What it means | What to do |
 |---|---|---|
 | `signed_out` | There is no access, or it has ended | Offer to connect again |
-| `unreachable` | No answer, or the server is failing. The access is kept. | Try again later |
+| `unreachable` | No answer within 30 seconds, or the server is failing. The access is kept. | Try again later |
 | `too_large` | A record, the batch or the answer is too large; nothing was written | Send fewer records at a time |
 | `refused` | Anything else; the message says why | Usually a mistake in the app, or the wrong address |
+
+**After `unreachable`, a write may still have happened:** perhaps only the answer was lost. Writing it again then shows a conflict with your own record. Compare `current` with what you sent before you ask the person. The 30 seconds include the transfer, so on a slow line send less at a time.
 
 A browser does not tell an app why it hides an answer. An address where something other than Hestia runs can therefore come out as `unreachable`, too. So does a server that was set up anew with an empty database: `signOut()` and connecting again helps there, usually at the second attempt: the first one shows that the server has forgotten the app.
 
@@ -66,7 +68,7 @@ This means that any script running on your origin can read the refresh token, an
 A refresh token works once; a second use looks like theft and ends the access. Two things follow:
 
 - **Several tabs** take turns through [Web Locks](https://developer.mozilla.org/docs/Web/API/Web_Locks_API). Without them (every current browser has them, on `https://` and `localhost`) the package still works, but only the requests of one page take turns. Two tabs that renew at the same moment can then sign the person out.
-- **If the answer to a renewal gets lost** on the way, the next one ends in `signed_out`, and the person connects again.
+- **If the answer to a renewal gets lost,** the next one ends in `signed_out`, and the person connects again. This happens when the connection breaks, when the answer takes longer than 30 seconds, and also when the tab is closed or reloaded during a renewal.
 
 ## Tests
 

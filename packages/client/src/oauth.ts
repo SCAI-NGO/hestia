@@ -68,7 +68,7 @@ export class OAuth {
 
   constructor(options: OAuthOptions) {
     this.#options = options;
-    this.#place = options.server + options.app.domain;
+    this.#place = `${options.server}/${options.app.domain}`;
     this.#http = {
       [oauth.customFetch]: options.send,
       // createHestia lets http through for this computer only.
@@ -92,12 +92,17 @@ export class OAuth {
     if (!answer.ok || !discovery.success) {
       throw new HestiaError('refused', 'There is no Hestia at this address.', answer.status);
     }
+    const api = ownAddress(server, discovery.output.api, server);
     const metadata = await attempt('The server does not say how to sign in.', async () => {
       const issuer = new URL(server);
       const options = { ...this.#http, algorithm: 'oauth2' } as const;
       return oauth.processDiscoveryResponse(issuer, await oauth.discoveryRequest(issuer, options));
     });
-    return { api: server + discovery.output.api, metadata };
+    const { authorization_endpoint, token_endpoint, registration_endpoint } = metadata;
+    for (const address of [authorization_endpoint, token_endpoint, registration_endpoint]) {
+      ownAddress(server, address);
+    }
+    return { api, metadata };
   }
 
   async signIn(): Promise<void> {
@@ -167,10 +172,13 @@ export class OAuth {
   }
 
   async completeSignIn(): Promise<SignInResult> {
-    const answer = takeAnswer();
-    const state = answer?.get('state');
-    if (!answer || !state) return 'nothing-to-do';
+    const answer = readAnswer();
+    const state = answer?.get('state') ?? '';
+    // It may be for another server's instance on this page, which has yet to read it.
+    const foreign = answer?.has('iss') && answer.get('iss') !== this.#options.server;
+    if (answer && !foreign) removeAnswer();
 
+    // Also without an answer: this clears away sign-ins that were given up.
     const started = await this.#change(async () => {
       const pending = await this.#pending();
       // The state comes from the address, where anyone can write "constructor".
@@ -179,6 +187,11 @@ export class OAuth {
       await this.#set('pending', pending);
       return found;
     });
+    if (!answer) return 'nothing-to-do';
+    if (foreign) {
+      if (!started) return 'nothing-to-do';
+      removeAnswer();
+    }
     if (!started) {
       // A reload, or Back: this answer has done its work already.
       if (await this.tokens()) return 'nothing-to-do';
@@ -320,11 +333,27 @@ export class OAuth {
 
 const answerFields = ['code', 'state', 'iss', 'error', 'error_description'];
 
-/** Hestia's answer in this page's address, which is removed from there; null if there is none. */
-function takeAnswer(): URLSearchParams | null {
+/**
+ * `address` if it is on the server itself; anything else is refused. The page goes there and secrets are sent there, so
+ * a hostile server could otherwise run a `javascript:` address in the app's origin, where its keys are.
+ */
+function ownAddress(server: string, address: string | undefined, base?: string): string {
+  const href = address && URL.canParse(address, base) ? new URL(address, base).href : '';
+  // Compared as text: a blob: address has the origin of the page inside it, and `origin` leaves out a user name.
+  if (!href.startsWith(`${server}/`)) {
+    throw new HestiaError('refused', 'The server names an address that is not its own.');
+  }
+  return href;
+}
+
+/** Hestia's answer in this page's address, or null. */
+function readAnswer(): URLSearchParams | null {
   const all = new URLSearchParams(location.search);
   if (!all.has('state') || !(all.has('code') || all.has('error'))) return null;
-  const answer = new URLSearchParams([...all].filter(([name]) => answerFields.includes(name)));
+  return new URLSearchParams([...all].filter(([name]) => answerFields.includes(name)));
+}
+
+function removeAnswer(): void {
   // As text, since URLSearchParams would write the app's own parameters in its own way.
   const rest = location.search
     .slice(1)
@@ -333,7 +362,6 @@ function takeAnswer(): URLSearchParams | null {
     .join('&');
   const address = location.origin + location.pathname + (rest && `?${rest}`) + location.hash;
   history.replaceState(history.state, '', address);
-  return answer;
 }
 
 function tokensFrom(client: oauth.Client, answer: oauth.TokenEndpointResponse): Tokens {

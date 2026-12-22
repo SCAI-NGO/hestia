@@ -14,6 +14,16 @@ describe('the public URL', () => {
   test.each(['http://localhost:8080', 'http://127.0.0.1'])('allows %s', (value) =>
     expect(loadConfig({ HESTIA_PUBLIC_URL: value }).publicUrl.protocol).toBe('http:'),
   );
+  // Compose always writes the port, and with HESTIA_LOCAL_PORT=80 it is one that browsers leave out.
+  test.each(['localhost', '127.0.0.1'])('allows http://%s:80', (host) =>
+    expect(loadConfig({ HESTIA_PUBLIC_URL: `http://${host}:80` }).publicUrl.origin).toBe(
+      `http://${host}`,
+    ),
+  );
+  test('refuses port 80 written any other way', () =>
+    expect(() => loadConfig({ HESTIA_PUBLIC_URL: 'http://localhost:080' })).toThrow(
+      'HESTIA_PUBLIC_URL must be exactly http://localhost',
+    ));
   // Caddy takes the same text as its address and may read it differently from us.
   test.each([
     'https://hestia.example/',

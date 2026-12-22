@@ -16,3 +16,4 @@ Nothing released yet. The first version is the walking skeleton: one server, one
 - **Passwords with accents work from every system,** however it writes them.
 - **A browser that refuses cookies** gets told that signing in needs them.
 - **Apps connect through OAuth:** with PKCE, and without anyone copying an ID or a secret. An app registers itself, has no rights until you approve it, and is forgotten after 15 minutes if you don't. Its access tokens last ten minutes and reach only its own domain; if a code or a refresh token is used twice, that connection ends.
+- **Apps can store records:** up to 100 in one batch, which is written whole or not at all. If another device was faster, the app gets the current record back and nothing is overwritten. A record may have 2 MiB, a batch 4 MiB, and one answer holds at most 16 MiB. The server stores what the app sends without looking inside, and keeps no time for it, except the day of a deletion.

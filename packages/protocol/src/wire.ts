@@ -62,6 +62,9 @@ export const limits = {
   recordBytes: 2 * 1024 * 1024,
 } as const;
 
+/** The most bytes of record bodies one answer holds; beyond it, `answer_too_large`: ask for fewer. */
+export const answerBytes = 16 * 1024 * 1024;
+
 /** `GET /.well-known/hestia` */
 export const Discovery = v.object({
   service: v.literal('hestia'),
@@ -134,3 +137,75 @@ export const TokenResponse = v.object({
   scope: v.string(),
 });
 export type TokenResponse = v.InferOutput<typeof TokenResponse>;
+
+/** The one way to write some bytes in base64url: no padding, and no leftover bits that are not zero. */
+function isBase64url(text: string): boolean {
+  if (!/^[\w-]*$/.test(text)) return false;
+  const last = text.at(-1) ?? '';
+  if (text.length % 4 === 2) return 'AQgw'.includes(last);
+  if (text.length % 4 === 3) return 'AEIMQUYcgkosw048'.includes(last);
+  return text.length % 4 === 0;
+}
+
+const binary = v.pipe(v.string(), v.check(isBase64url));
+/** 16 bytes. */
+const recordId = v.pipe(v.string(), v.length(22), v.check(isBase64url));
+const revisionOrNone = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
+const revision = v.pipe(v.number(), v.safeInteger(), v.minValue(1));
+const envelope = v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(65535));
+
+/** A list in a request. Its length is checked first, so that a huge one costs nothing. */
+const requestList = <const S extends v.GenericSchema>(item: S) =>
+  v.pipe(v.array(v.unknown()), v.minLength(1), v.maxLength(limits.batchItems), v.array(item));
+
+/** One write. `base` is the revision it builds on, 0 for a new record; a deletion is a write as well. */
+export const WriteItem = v.strictObject({
+  collection: recordId,
+  id: recordId,
+  base: revisionOrNone,
+  rev: revision,
+  deleted: v.boolean(),
+  envelope,
+  body: binary,
+});
+export type WriteItem = v.InferOutput<typeof WriteItem>;
+
+/** `POST /api/v1/records/batch`: all of it is written, or nothing. */
+export const BatchRequest = v.strictObject({ items: requestList(WriteItem) });
+export type BatchRequest = v.InferOutput<typeof BatchRequest>;
+
+export const StoredRecord = v.object({
+  collection: recordId,
+  id: recordId,
+  rev: revision,
+  seq: revision,
+  deleted: v.boolean(),
+  envelope,
+  body: binary,
+});
+export type StoredRecord = v.InferOutput<typeof StoredRecord>;
+
+/** `current` is null if the server does not have the record. */
+export const WriteResult = v.variant('status', [
+  v.object({ status: v.literal('ok'), seq: revision }),
+  v.object({ status: v.literal('conflict'), current: v.nullable(StoredRecord) }),
+  v.object({ status: v.literal('not_written') }),
+]);
+export type WriteResult = v.InferOutput<typeof WriteResult>;
+
+/** One result per item, in their order: status 200 if all are `ok`, else 409 and none is. */
+export const BatchResponse = v.object({ epoch: v.string(), results: v.array(WriteResult) });
+export type BatchResponse = v.InferOutput<typeof BatchResponse>;
+
+/** `POST /api/v1/records/get` */
+export const GetRequest = v.strictObject({
+  records: requestList(v.strictObject({ collection: recordId, id: recordId })),
+});
+export type GetRequest = v.InferOutput<typeof GetRequest>;
+
+/** The records in the order asked, null for those the server does not have. */
+export const GetResponse = v.object({
+  epoch: v.string(),
+  records: v.array(v.nullable(StoredRecord)),
+});
+export type GetResponse = v.InferOutput<typeof GetResponse>;

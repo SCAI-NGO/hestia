@@ -1,0 +1,72 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+@import "tailwindcss";
+@import "@fontsource/ibm-plex-sans/400.css";
+@import "@fontsource/ibm-plex-sans/500.css";
+@import "@fontsource/ibm-plex-sans/700.css";
+@import "@fontsource/ibm-plex-mono/400.css";
+
+/* Kumbukumbu's tokens under their own names (web/src/index.css, commit 6f81632): its default schemes, "kumbu" for dark
+   systems and "catppuccin-latte" for light ones. */
+:root {
+  color-scheme: dark;
+  --bg: #111113;
+  --surface: #1a1a1e;
+  --surface-2: #232328;
+  --line: #2e2e34;
+  --text: #eceae4;
+  --text-body: #d9d6cf;
+  --muted: #a09d96;
+  --dim: #8f8c86;
+  --accent: #f0a848;
+  --accent-text: #f0a848;
+  --on-accent: #17110a;
+  --warning: #ff9466;
+  --success: #6cc070;
+  --flag-red: #ff6b6b;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+    --bg: #eff1f5;
+    --surface: #e6e9ef;
+    --surface-2: #dce0e8;
+    --line: #ccd0da;
+    --text: #3c3f58;
+    --text-body: #4c4f69;
+    --muted: #555870;
+    --dim: #5f6278;
+    --accent: #8839ef;
+    --accent-text: #7a2fd6;
+    --on-accent: #ffffff;
+    --warning: #a64107;
+    --success: #3a9027;
+    --flag-red: #d20f39;
+  }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--line);
+  --color-text: var(--text);
+  --color-text-body: var(--text-body);
+  --color-muted: var(--muted);
+  --color-dim: var(--dim);
+  --color-accent: var(--accent);
+  --color-accent-text: var(--accent-text);
+  --color-on-accent: var(--on-accent);
+  --color-warning: var(--warning);
+  --color-success: var(--success);
+  --color-danger: var(--flag-red);
+  --font-sans: "IBM Plex Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+
+html {
+  background: var(--bg);
+  color: var(--text-body);
+  font-family: var(--font-sans);
+  line-height: 1.6;
+}

@@ -2,4 +2,5 @@
 # spikes/ is deliberately not part of the workspace: throwaway code with lockfiles of its own.
 packages:
   - apps/*
+  - apps/core/web
   - packages/*

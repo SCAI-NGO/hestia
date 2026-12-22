@@ -49,7 +49,7 @@ export function normaliseUsername(raw: string): string {
 
 /** Setting up, signing in and out, under `/auth`. */
 export function authRoutes(
-  { config, control, tenants, now }: Required<AppDeps>,
+  { config, control, tenants, now }: Required<Omit<AppDeps, 'pagesDir'>>,
   limiter: Limiter,
 ): Hono<AppEnv> {
   const keys = opaqueKeys(control);
@@ -211,7 +211,7 @@ export function authRoutes(
     if (!flow) throw flowGone();
     const { userId, serverLoginState } = flow;
     if (!attempt(() => server.finishLogin({ serverLoginState, finishLoginRequest }))) {
-      throw new ApiError(401, 'login_failed', 'The username or the password is wrong.');
+      throw new ApiError(401, 'login_failed', 'Username or password is wrong.');
     }
     signIn(c, createSession(control, userId, now));
     return c.body(null, 204);

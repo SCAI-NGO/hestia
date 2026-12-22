@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type { Database } from 'bun:sqlite';
+import { join } from 'node:path';
 import { Hono } from 'hono';
 import { authRoutes } from './auth/routes.ts';
 import type { Config } from './config.ts';
 import type { TenantPool } from './db/pool.ts';
 import { ApiError, onError } from './http/errors.ts';
 import { Limiter, networkOf } from './http/limiter.ts';
+import { pages } from './http/pages.ts';
 import { sameOrigin, securityHeaders } from './http/security.ts';
 
 export interface AppDeps {
@@ -14,6 +16,8 @@ export interface AppDeps {
   readonly tenants: TenantPool;
   /** The time in milliseconds. */
   readonly now?: () => number;
+  /** The folder with the built pages. */
+  readonly pagesDir?: string | undefined;
 }
 
 export interface AppEnv {
@@ -24,7 +28,13 @@ export interface AppEnv {
 }
 
 /** The core's HTTP interface, without a listening socket, so tests can call it directly. */
-export function createApp({ config, control, tenants, now = Date.now }: AppDeps): Hono<AppEnv> {
+export function createApp({
+  config,
+  control,
+  tenants,
+  now = Date.now,
+  pagesDir = join(import.meta.dir, '../web/dist'),
+}: AppDeps): Hono<AppEnv> {
   const limiter = new Limiter(now);
   const app = new Hono<AppEnv>();
   app.onError(onError);
@@ -45,5 +55,6 @@ export function createApp({ config, control, tenants, now = Date.now }: AppDeps)
 
   app.get('/healthz', (c) => c.json({ status: 'ok', version: config.version }));
   app.route('/auth', authRoutes({ config, control, tenants, now }, limiter));
+  app.route('/', pages(pagesDir));
   return app;
 }

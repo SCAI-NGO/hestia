@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+// The browser's half of OPAQUE: the password never leaves this file, not even hashed.
+import {
+  type LoginFinishRequest,
+  type LoginStartRequest,
+  LoginStartResponse,
+  type SetupFinishRequest,
+  type SetupStartRequest,
+  SetupStartResponse,
+} from 'hestia-protocol';
+import * as v from 'valibot';
+import { Failure, post } from './api.ts';
+
+/** Loads the library, half a megabyte of WebAssembly, apart from the page. The forms call it early, to have it ready. */
+export async function loadOpaque() {
+  const { client, ready } = await import('@serenity-kit/opaque');
+  await ready;
+  return client;
+}
+
+/** Claims the server and signs in. */
+export async function createAccount(
+  setupToken: string,
+  username: string,
+  password: string,
+): Promise<void> {
+  const client = await loadOpaque();
+  const { registrationRequest, clientRegistrationState } = client.startRegistration({ password });
+  const start: SetupStartRequest = { setupToken, username, registrationRequest };
+  const started = await post('/auth/setup/start', start);
+  const { flowId, registrationResponse } = v.parse(SetupStartResponse, await started.json());
+  const { registrationRecord } = client.finishRegistration({
+    password,
+    clientRegistrationState,
+    registrationResponse,
+  });
+  const finish: SetupFinishRequest = { flowId, registrationRecord };
+  await post('/auth/setup/finish', finish);
+}
+
+export async function signIn(username: string, password: string): Promise<void> {
+  const client = await loadOpaque();
+  const { startLoginRequest, clientLoginState } = client.startLogin({ password });
+  const start: LoginStartRequest = { username, startLoginRequest };
+  const started = await post('/auth/login/start', start);
+  const { flowId, loginResponse } = v.parse(LoginStartResponse, await started.json());
+  const finished = client.finishLogin({ password, clientLoginState, loginResponse });
+  // The browser notices a wrong password first: there is nothing it could send then.
+  if (!finished) throw new Failure('login_failed', 'Username or password is wrong.');
+  const finish: LoginFinishRequest = { flowId, finishLoginRequest: finished.finishLoginRequest };
+  await post('/auth/login/finish', finish);
+}

@@ -50,3 +50,83 @@ export type LoginStartResponse = v.InferOutput<typeof LoginStartResponse>;
 /** `POST /auth/login/finish` */
 export const LoginFinishRequest = v.object({ flowId, finishLoginRequest: opaqueMessage });
 export type LoginFinishRequest = v.InferOutput<typeof LoginFinishRequest>;
+
+/** What an app may be allowed to do. */
+export const Scope = v.picklist(['records', 'blobs', 'proxy', 'link']);
+export type Scope = v.InferOutput<typeof Scope>;
+
+/** What one request to the records may hold. Sizes are in bytes. */
+export const limits = {
+  batchItems: 100,
+  batchBytes: 4 * 1024 * 1024,
+  recordBytes: 2 * 1024 * 1024,
+} as const;
+
+/** `GET /.well-known/hestia` */
+export const Discovery = v.object({
+  service: v.literal('hestia'),
+  version: v.string(),
+  mode: v.picklist(['easy', 'pro']),
+  api: v.string(),
+  limits: v.object({ batchItems: v.number(), batchBytes: v.number(), recordBytes: v.number() }),
+  features: v.array(v.string()),
+});
+export type Discovery = v.InferOutput<typeof Discovery>;
+
+/** Errors of `POST /oauth/register` and `POST /oauth/token`, in the form RFC 6749 and RFC 7591 give them. */
+export const OAuthErrorBody = v.object({ error: v.string(), error_description: v.string() });
+export type OAuthErrorBody = v.InferOutput<typeof OAuthErrorBody>;
+
+/** The answer of `POST /oauth/register` (RFC 7591), with `app_domain` as our own field. */
+export const RegistrationResponse = v.object({
+  client_id: v.string(),
+  client_id_issued_at: v.number(),
+  client_name: v.string(),
+  app_domain: v.string(),
+  redirect_uris: v.array(v.string()),
+  token_endpoint_auth_method: v.literal('none'),
+  grant_types: v.array(v.string()),
+  response_types: v.array(v.string()),
+  scope: v.string(),
+});
+export type RegistrationResponse = v.InferOutput<typeof RegistrationResponse>;
+
+/** What an app sends a person to `/oauth/authorize` with. The page passes it on to the two endpoints below. */
+export const AuthorizationRequest = v.object({
+  response_type: v.literal('code'),
+  client_id: v.string(),
+  redirect_uri: v.string(),
+  scope: v.string(),
+  state: v.pipe(v.string(), v.minLength(1), v.maxLength(1024)),
+  code_challenge: v.pipe(v.string(), v.regex(/^[\w-]{43}$/)),
+  code_challenge_method: v.literal('S256'),
+});
+export type AuthorizationRequest = v.InferOutput<typeof AuthorizationRequest>;
+
+/** `GET /oauth/request?…`: what the person decides about. `appName` is the app's own claim. */
+export const ApprovalDetails = v.object({
+  appName: v.string(),
+  origin: v.string(),
+  domain: v.string(),
+  scopes: v.array(Scope),
+  /** Other origins this person has let into the same domain. */
+  otherOrigins: v.array(v.string()),
+});
+export type ApprovalDetails = v.InferOutput<typeof ApprovalDetails>;
+
+/** `POST /oauth/approve` */
+export const ApproveRequest = v.object({ ...AuthorizationRequest.entries, approve: v.boolean() });
+export type ApproveRequest = v.InferOutput<typeof ApproveRequest>;
+
+export const ApproveResponse = v.object({ redirect: v.string() });
+export type ApproveResponse = v.InferOutput<typeof ApproveResponse>;
+
+/** The answer of `POST /oauth/token`. */
+export const TokenResponse = v.object({
+  access_token: v.string(),
+  token_type: v.literal('Bearer'),
+  expires_in: v.number(),
+  refresh_token: v.string(),
+  scope: v.string(),
+});
+export type TokenResponse = v.InferOutput<typeof TokenResponse>;

@@ -44,9 +44,12 @@ export class TestServer {
       now: () => this.time,
       pagesDir: this.#pagesDir,
     });
-    return { control, tenants, setupToken, app };
+    return { config, control, tenants, setupToken, app };
   }
 
+  get config() {
+    return this.#running.config;
+  }
   get control() {
     return this.#running.control;
   }
@@ -91,8 +94,12 @@ export class TestServer {
     return this.#running.app.request(path, { method: 'POST', headers: all, body }, { address });
   }
 
-  async postWithoutOrigin(path: string) {
-    return this.#running.app.request(path, { method: 'POST', body: '{}' });
+  async postWithoutOrigin(path: string, body: unknown = {}) {
+    return this.request(path, { method: 'POST', body: JSON.stringify(body) });
+  }
+
+  async request(path: string, init: RequestInit) {
+    return this.#running.app.request(path, init);
   }
 
   startSetup(setupToken = this.setupToken, username = 'chris') {

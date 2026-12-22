@@ -1,5 +1,6 @@
 # Keeps what the build pulls in up to date, each pinned where it is used: the actions to commit hashes in the
-# workflows, the base images to digests in the Dockerfiles, the npm packages of the workspace to pnpm-lock.yaml.
+# workflows, the images to digests in the Dockerfiles and compose.yaml, the npm packages of the workspace to
+# pnpm-lock.yaml.
 #
 # Node only on its LTS lines, the even majors. Bun not at all: it is pinned exactly and moved on purpose (mise.toml).
 #
@@ -13,13 +14,18 @@ updates:
       interval: weekly
 
   - package-ecosystem: docker
-    directory: /apps/core
+    directories: [/apps/core, /examples/notes]
     schedule:
       interval: weekly
     ignore:
       - dependency-name: node
         versions: ["27.x", "29.x", "31.x", "33.x"]
       - dependency-name: oven/bun
+
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
 
   # Minor and patch updates come as one pull request a week, a major one on its own.
   - package-ecosystem: npm

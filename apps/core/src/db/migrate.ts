@@ -3,7 +3,7 @@
 // What the control database and the organisations' databases have in common.
 import { Database } from 'bun:sqlite';
 import { randomBytes } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
+import { chmodSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 /** A random 128-bit ID in base64url. */
@@ -29,9 +29,11 @@ export function migrate(db: Database, steps: readonly string[]): void {
   }).immediate();
 }
 
-/** Opens `file` in `folder`, creating both if need be, with durable commits. */
+/** Opens `file` in `folder`, creating both if need be, for the owner only and with durable commits. */
 export function openDatabase(folder: string, file: string, steps: readonly string[]): Database {
   mkdirSync(folder, { recursive: true, mode: 0o700 });
+  // The mode above is for new folders only, and a volume may exist already.
+  chmodSync(folder, 0o700);
   const db = new Database(join(folder, file));
   try {
     // First, since switching to WAL already needs a lock.

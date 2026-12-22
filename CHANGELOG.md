@@ -8,10 +8,11 @@ Nothing released yet. The first version is the walking skeleton: one server, one
 
 ### New
 
+- **Hestia starts with one command,** `docker compose up`, and you need nothing but Docker. At home it answers your own computer only; on a server with a domain, two lines in `.env` open it to the network with an https certificate it gets by itself. The example app can start along with it.
 - **Pages to set up and sign in,** on phones and large screens, light or dark as your system is. Password managers can fill them in. They show the name set in `HESTIA_BRAND_NAME`.
 - **Claim a new server:** it prints a setup token at its start, and whoever has it creates the one account. The page says where to find the token.
 - **Sign in without showing the server your password** (OPAQUE), for 30 days. Unknown usernames get answers like known ones, and ten attempts a minute are the limit.
-- **`HESTIA_PUBLIC_URL` is now required;** the server refuses to start without it. The README lists all settings.
+- **`HESTIA_PUBLIC_URL` is now required;** the server refuses to start without it, or if the address ends with a slash. Docker Compose sets it for you. The README lists all settings.
 - **You decide which app gets in:** a page shows its exact address, where its data goes and what it may do, and says that nobody has checked its name. If another address already stores data there, it warns that the new one will be able to read and change it. Declining is as easy as allowing.
 - **Passwords with accents work from every system,** however it writes them.
 - **A browser that refuses cookies** gets told that signing in needs them.
@@ -19,3 +20,4 @@ Nothing released yet. The first version is the walking skeleton: one server, one
 - **Apps can store records:** up to 100 in one batch, which is written whole or not at all. If another device was faster, the app gets the current record back and nothing is overwritten. A record may have 2 MiB, a batch 4 MiB, and one answer holds at most 16 MiB. The server stores what the app sends without looking inside, and keeps no time for it, except the day of a deletion.
 - **A client library for web apps,** `hestia-client`: it connects an app, renews its access without anyone noticing, also with several tabs open, and writes and reads records. Encrypting stays the app's job.
 - **An example app,** `examples/notes`: it encrypts one note in the browser and keeps it on your server. When two tabs or a restored backup disagree it asks and overwrites nothing by itself. Its encryption format is a proposal awaiting review, published with test vectors: for made-up text only.
+- **The server's files are closed to other users of the machine,** also in a data folder that was open before.

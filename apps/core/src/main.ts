@@ -5,6 +5,9 @@ import { loadConfig } from './config.ts';
 import { openControl } from './db/control.ts';
 import { TenantPool } from './db/pool.ts';
 
+// The databases hold login and signing keys, and SQLite makes its files as readable as this allows.
+process.umask(0o077);
+
 const config = loadConfig(process.env);
 const control = openControl(config.dataDir);
 const tenants = new TenantPool(config.dataDir);

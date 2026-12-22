@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
+# On top of compose.yaml, for a server with a domain: Caddy gets a certificate by itself and answers the network.
+# COMPOSE_FILE in .env names both files (see .env.example), so every `docker compose` command uses them.
+services:
+  caddy:
+    ports: !override # Only for getting the certificate and for sending people on to https.
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      HESTIA_PUBLIC_URL: ${HESTIA_PUBLIC_URL:?set HESTIA_PUBLIC_URL=https://your.domain in .env}

@@ -13,6 +13,9 @@ describe('the public URL', () => {
   test.each(['http://localhost:8080', 'http://127.0.0.1'])('allows %s', (value) =>
     expect(loadConfig({ HESTIA_PUBLIC_URL: value }).publicUrl.protocol).toBe('http:'),
   );
+  // Caddy takes the same value as its address and would then answer that one path only, everything else with nothing.
+  test('refuses a slash at the end', () =>
+    expect(() => loadConfig({ HESTIA_PUBLIC_URL: 'https://hestia.example/' })).toThrow('slash'));
   test('refuses a public URL with a path', () =>
     expect(() => loadConfig({ HESTIA_PUBLIC_URL: 'https://hestia.example/x' })).toThrow('path'));
   test.each([

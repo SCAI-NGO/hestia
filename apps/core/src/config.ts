@@ -41,6 +41,9 @@ function publicUrl(value: string | undefined): URL {
   if (url.protocol !== 'https:' && !(url.protocol === 'http:' && local)) {
     throw new Error('HESTIA_PUBLIC_URL must use https (http only for localhost and 127.0.0.1)');
   }
+  if (value?.endsWith('/') && url.pathname === '/') {
+    throw new Error('HESTIA_PUBLIC_URL must not end with a slash');
+  }
   if (url.pathname !== '/') throw new Error('HESTIA_PUBLIC_URL must not have a path');
   // Compared as a whole, since a bare "?" or "#" leaves `search` and `hash` empty.
   if (url.href !== `${url.origin}/`) {

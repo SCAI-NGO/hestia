@@ -25,3 +25,4 @@ To add one: copy [`template.md`](template.md) to `NNNN-short-title.md` with the 
 | [0017](0017-which-origins-may-call.md) | Let every origin find and register, only approved ones use the rest | Accepted |
 | [0018](0018-how-passwords-are-normalised.md) | Normalise passwords in the client before OPAQUE | Accepted |
 | [0019](0019-one-answer-holds-16-mib.md) | An answer carries at most 16 MiB of record bodies | Accepted |
+| [0020](0020-local-by-default-server-by-second-file.md) | Answer this computer only, and the network through a second Compose file | Accepted |

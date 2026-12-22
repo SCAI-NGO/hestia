@@ -7,9 +7,10 @@ on:
   push:
     branches: [master]
     tags: ["v*.*.*"]
-  # Into every line of the branch model: development, fixes, maintenance and master.
+  # Into every line of the branch model: development, fixes, maintenance and master. And into claude/**, since work
+  # comes in stacked pull requests, each into the branch of the one before it.
   pull_request:
-    branches: [master, "development/**", "fixes/**", "maintenance/**"]
+    branches: [master, "development/**", "fixes/**", "maintenance/**", "claude/**"]
     paths-ignore:
       - docs/**
       - spikes/**
@@ -114,18 +115,14 @@ jobs:
           cache-from: type=gha,scope=hestia-${{ matrix.name }}
           cache-to: type=gha,mode=max,scope=hestia-${{ matrix.name }}
 
-      - name: The image starts and names its version
+      # As the README has people do it, with the image just built.
+      - name: The whole stack starts and does its work
         env:
-          IMAGE: hestia-${{ matrix.name }}:try
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          docker run -d --name try -p 127.0.0.1:8080:8080 -e HESTIA_PUBLIC_URL=http://localhost:8080 "$IMAGE"
-          for _ in $(seq 20); do
-            curl -fsS http://127.0.0.1:8080/healthz | grep -qF "\"version\":\"$VERSION\"" && exit 0
-            sleep 1
-          done
-          docker logs try
-          exit 1
+          docker tag hestia-${{ matrix.name }}:try hestia-core
+          docker compose --profile example build example
+          tools/compose-check.sh --no-build
 
       - name: Push
         id: push

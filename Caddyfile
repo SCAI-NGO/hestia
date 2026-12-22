@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+{
+	# Nothing changes the configuration while Caddy runs, and nothing needs to be written for it.
+	admin off
+	persist_config off
+
+	# Caddy keeps no access log unless told to, but reports failed requests with their address and query string.
+	log default {
+		exclude http.log http.handlers
+	}
+}
+
+# An https address gets its certificate by itself.
+{$HESTIA_PUBLIC_URL} {
+	encode zstd gzip
+
+	# The largest the API takes: apps/core/src/records/routes.ts.
+	request_body {
+		max_size 6MiB
+	}
+
+	# Replaces whatever X-Forwarded-For the client sent with the client's address.
+	reverse_proxy core:8080
+}
+
+# http://127.0.0.1:8080 and the like. Hestia works at one address only, and Caddy would show an empty page.
+http://:{$HESTIA_LOCAL_PORT} {
+	redir {$HESTIA_PUBLIC_URL}
+}

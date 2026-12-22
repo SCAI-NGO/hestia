@@ -1,0 +1,176 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
+
+# Starts the whole stack as the README does, in a project of its own on free ports, and checks what people rely on.
+#
+#   tools/compose-check.sh              builds the images first
+#   tools/compose-check.sh --no-build   takes hestia-core and hestia-example-notes as they are
+#
+# With VERSION set, the server must name that version.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+build=--build
+if [ "${1:-}" = --no-build ]; then build=--no-build; fi
+
+# Settings of whoever runs this must not change what is checked; .env is left out below.
+unset COMPOSE_FILE COMPOSE_PROFILES COMPOSE_PROJECT_NAME
+unset HESTIA_PUBLIC_URL HESTIA_LOCAL_PORT HESTIA_BRAND_NAME
+
+free_port() {
+  local port
+  while port=$((RANDOM % 20000 + 20000)); do
+    if ! (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then echo "$port" && return; fi
+  done
+}
+
+work=$(mktemp -d)
+project="hestia-check-$$"
+port=$(free_port)
+example_port=$(free_port)
+url="http://localhost:$port"
+export HESTIA_LOCAL_PORT=$port
+
+# The example's port is fixed, since its address is its identity; only this check moves it.
+cat > "$work/ports.yaml" <<YAML
+services:
+  example:
+    ports: !override ["127.0.0.1:$example_port:5173"]
+YAML
+
+compose() {
+  docker compose -p "$project" --env-file /dev/null -f compose.yaml -f "$work/ports.yaml" --profile example "$@"
+}
+
+step() { echo "- $*"; }
+fail() {
+  echo "FAILED: $*" >&2
+  exit 1
+}
+
+clean_up() {
+  local result=$?
+  trap - EXIT
+  if [ "$result" -ne 0 ]; then
+    echo "The check failed. The end of the log:" >&2
+    compose logs --tail 40 >&2 || true
+  fi
+  docker rm -f "$project-stand-in" >/dev/null 2>&1 || true
+  compose down --volumes --timeout 5 >"$work/down.log" 2>&1 || { cat "$work/down.log" >&2; result=1; }
+  rm -rf "$work"
+  if [ "$result" -eq 0 ]; then echo "Everything passed."; fi
+  exit "$result"
+}
+trap clean_up EXIT
+trap 'exit 130' INT TERM
+
+up() { compose up -d "$@" >"$work/up.log" 2>&1 || { cat "$work/up.log" >&2; fail "docker compose up"; }; }
+
+# Caddy starts once core is healthy and needs a moment to listen.
+wait_for() {
+  for _ in $(seq 30); do
+    if curl -fsS -o "$work/answer" "$1" 2>/dev/null; then return; fi
+    sleep 1
+  done
+  fail "$1 does not answer"
+}
+
+# expect_page <address> <what its Content-Security-Policy must hold>
+expect_page() {
+  local status
+  status=$(curl -sS -D "$work/headers" -o "$work/answer" -w '%{http_code}' "$1")
+  [ "$status" = 200 ] || fail "$1 answers $status"
+  grep -qi '<div id="root">' "$work/answer" || fail "$1 is not one of our pages"
+  [ "$(grep -ci '^content-security-policy:' "$work/headers")" = 1 ] || fail "$1 needs exactly one policy"
+  grep -i '^content-security-policy:' "$work/headers" | grep -qF "$2" || fail "$1 lacks $2"
+}
+
+setup_tokens() { compose logs --no-log-prefix core | grep '^Setup token: ' || true; }
+
+# A browser's side, run in Caddy's network, where the server has the address people use.
+in_browser() {
+  docker run --rm --network "container:$(compose ps -q caddy)" \
+    -v "$PWD/apps/core/src/compose-check.ts:/app/src/compose-check.ts:ro" \
+    hestia-core bun src/compose-check.ts "$1" "$url" "${2:-}" || fail "$1"
+}
+
+step "the stack starts at $url"
+up "$build"
+wait_for "$url/healthz"
+if [ -n "${VERSION:-}" ]; then
+  grep -qF "\"version\":\"$VERSION\"" "$work/answer" || fail "not version $VERSION: $(cat "$work/answer")"
+fi
+
+step "the log shows one setup token"
+[ "$(setup_tokens | wc -l)" -eq 1 ] || fail "expected one line 'Setup token: …', got: $(setup_tokens)"
+token=$(setup_tokens | cut -d' ' -f3)
+
+step "the pages of Hestia and of the example app answer, with their security policy"
+expect_page "$url/" "default-src 'none'"
+expect_page "$url/setup" "default-src 'none'"
+status=$(curl -sS -D "$work/headers" -H 'Host: localhost:5173' -o "$work/answer" -w '%{http_code}' "http://localhost:$example_port/")
+[ "$status" = 200 ] || fail "the example app answers $status"
+grep -qi "^content-security-policy: frame-ancestors 'none'" "$work/headers" || fail "the example app can be framed"
+
+step "large answers are compressed, other addresses lead to the right one"
+script=$(curl -fsS "$url/" | grep -o '/assets/[^"]*\.js' | head -1)
+curl -fsS -H 'Accept-Encoding: zstd' -D "$work/headers" -o "$work/answer" "$url$script"
+grep -qi '^content-encoding: zstd' "$work/headers" || fail "$script is not compressed"
+curl -sS -o "$work/answer" -w '%{redirect_url}' "http://127.0.0.1:$port/setup" | grep -q "^$url" || fail "127.0.0.1 does not lead to $url"
+
+step "core has no port on this machine, is no root, and cannot write outside its data"
+core=$(compose ps -q core)
+[ -z "$(docker port "$core")" ] || fail "core is published: $(docker port "$core")"
+[ "$(compose exec -T core id -u)" != 0 ] || fail "core runs as root"
+if compose exec -T core sh -c 'echo x > /app/x' 2>/dev/null; then fail "core can change its own code"; fi
+
+step "the data is readable for the server's user only"
+[ "$(compose exec -T core stat -c %a /data)" = 700 ] || fail "/data is open to others"
+open=$(compose exec -T core find /data -perm /077)
+[ -z "$open" ] || fail "open to others: $open"
+
+step "someone creates the account"
+in_browser setUp "$token"
+
+step "the account outlives the containers, and a volume with open permissions is closed again"
+compose exec -T core chmod 755 /data
+compose down --timeout 20 >"$work/down.log" 2>&1 || { cat "$work/down.log" >&2; fail "docker compose down"; }
+up --no-build
+wait_for "$url/healthz"
+[ "$(compose exec -T core stat -c %a /data)" = 700 ] || fail "/data stayed open to others"
+[ -z "$(setup_tokens)" ] || fail "a claimed server still offers a setup token"
+in_browser signIn
+
+step "a forged X-Forwarded-For does not lift the limit on attempts"
+in_browser forgeAddresses
+# This machine is another client than the one just refused. If core counted Caddy's address, it would be refused too.
+status=$(curl -sS -o "$work/answer" -w '%{http_code}' -H "Origin: $url" -d '{}' "$url/auth/login/start")
+[ "$status" = 400 ] || fail "one client's attempts count for another: $status"
+
+step "a failed request leaves neither its address nor its query string in the log"
+compose stop core >/dev/null 2>&1
+status=$(curl -sS -o "$work/answer" -w '%{http_code}' "$url/oauth/authorize?state=never-in-the-log")
+[ "$status" = 502 ] || fail "expected 502 without core, got $status"
+if compose logs | grep -E 'never-in-the-log|/oauth/authorize'; then fail "the log names a request"; fi
+
+# Core has limits of its own. Something that takes everything shows that Caddy's holds.
+step "Caddy lets 6 MiB through and nothing above, with the length announced and without"
+docker run -d --rm --name "$project-stand-in" --network "${project}_default" --network-alias core hestia-core \
+  bun -e 'Bun.serve({ port: 8080, fetch: async (r) => new Response(`${(await r.blob()).size}`) })' >/dev/null
+wait_for "$url/"
+head -c $((6 * 1024 * 1024)) /dev/zero > "$work/largest"
+{ cat "$work/largest"; echo; } > "$work/too-large"
+expect_status() {
+  local status
+  status=$(curl -sS -o "$work/answer" -w '%{http_code}' --data-binary "@$2" "${@:3}" "$url/")
+  [ "$status" = "$1" ] || fail "$(basename "$2"): expected $1, got $status"
+}
+expect_status 200 "$work/largest"
+expect_status 413 "$work/too-large"
+expect_status 413 "$work/too-large" -H 'Transfer-Encoding: chunked'
+
+step "on a server, only 80 and 443 are published, and an address is required"
+server() { docker compose --env-file /dev/null -f compose.yaml -f compose.server.yaml config "$@"; }
+published=$(HESTIA_PUBLIC_URL=https://hestia.example.org server | grep 'published:' | tr -dc '0-9\n' | sort -u | xargs)
+[ "$published" = "443 80" ] || fail "published: $published"
+if server >/dev/null 2>&1; then fail "a server starts without HESTIA_PUBLIC_URL"; fi

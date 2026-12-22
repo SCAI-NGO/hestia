@@ -8,3 +8,9 @@ docs/
 spikes/
 data/
 .env
+
+# Tests and their helpers: they build nothing and have no place in an image.
+**/*.test.ts
+**/*.test.tsx
+**/testing.ts
+apps/core/src/compose-check.ts

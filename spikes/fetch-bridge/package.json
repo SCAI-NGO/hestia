@@ -1,0 +1,18 @@
+{
+  "name": "spike-fetch-bridge",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Throwaway spike: can a custom fetch carry the official OpenAI, Ollama and MCP clients?",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": { "bun": "bun run.ts bun", "browsers": "bun run.ts browsers" },
+  "dependencies": {
+    "@modelcontextprotocol/client": "2.6.0",
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "@modelcontextprotocol/server": "2.6.0",
+    "ollama": "0.6.4",
+    "openai": "7.80.0",
+    "playwright": "1.66.1",
+    "zod": "4.6.7"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "classes": [
+    { "id": "hestia::storage", "service": "Records and blobs" },
+    { "id": "hestia::proxy", "service": "CORS proxy" },
+    { "id": "llm::ollama", "service": "Ollama API" },
+    { "id": "llm::openai", "service": "OpenAI-compatible API, for example vLLM" },
+    { "id": "mcp::http", "service": "MCP server over HTTP" }
+  ],
+  "customNamespace": "x"
+}

@@ -1,0 +1,16 @@
+{
+  "name": "hestia-core",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Hestia's core: login, OAuth, records, blobs and administration.",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "start": "bun src/main.ts",
+    "typecheck": "tsc",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "hono": "^5.0.5"
+  }
+}

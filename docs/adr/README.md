@@ -1,0 +1,24 @@
+# Architecture decision records
+
+Each file records one decision that shapes Hestia's architecture, security model, data format or a lasting behaviour. [0001](0001-record-architecture-decisions.md) says why we keep them.
+
+To add one: copy [`template.md`](template.md) to `NNNN-short-title.md` with the next free number, fill it in while the decision is fresh, and list it below in the same pull request. A decision that changes an earlier one is a new record: mark the earlier one `Superseded by [NNNN](…)` and leave its text as it was.
+
+| # | Decision | Status |
+|---|---|---|
+| [0001](0001-record-architecture-decisions.md) | Record architecture decisions | Accepted |
+| [0002](0002-sqlite-per-organisation-single-core-process.md) | One SQLite database per organisation, one core process | Accepted |
+| [0003](0003-record-revision-and-server-sequence.md) | Give each record a revision of its own beside the server's sequence | Accepted |
+| [0004](0004-content-neutral-server.md) | Keep the server neutral; the encryption format belongs to the app | Accepted |
+| [0005](0005-deletion-markers-expire.md) | Expire deletion markers after 180 days | Accepted |
+| [0006](0006-app-keys-independent-of-login.md) | Keep app keys independent of the login | Accepted |
+| [0007](0007-thin-client-separate-sync-core.md) | Keep the client SDK thin; the sync core is separate | Accepted |
+| [0008](0008-user-approved-proxy-targets.md) | Let users approve their own proxy targets | Accepted |
+| [0009](0009-spaces-own-data.md) | Let spaces own the data | Accepted |
+| [0010](0010-white-label-through-configuration.md) | White-label through configuration | Accepted |
+| [0011](0011-hybrid-post-quantum-for-recovery-only.md) | Hybrid post-quantum wrapping for organisation recovery only | Accepted |
+| [0012](0012-home-link-always-encrypted.md) | Home link: always end-to-end encrypted, one link key per app | Accepted |
+| [0013](0013-access-through-sdk-discovery-by-class.md) | Access only through the SDK, services found by class | Accepted |
+| [0014](0014-licences-by-folder.md) | AGPL for server and sidecar, Apache-2.0 for what apps build on | Accepted |
+| [0015](0015-versions-and-branches-as-in-kumbukumbu.md) | Versions and branches as in Kumbukumbu | Accepted |
+| [0016](0016-interfaces-follow-kumbukumbu.md) | Interfaces follow Kumbukumbu's design | Accepted |

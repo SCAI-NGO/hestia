@@ -1,0 +1,125 @@
+{
+ "source": "cacophony, as in snow v0.10.3 tests/vectors/cacophony.txt",
+ "vectors": [
+  {
+   "protocol_name": "Noise_NNpsk0_25519_ChaChaPoly_BLAKE2b",
+   "init_prologue": "4a6f686e2047616c74",
+   "init_psks": [
+    "54686973206973206d7920417573747269616e20706572737065637469766521"
+   ],
+   "init_ephemeral": "893e28b9dc6ca8d611ab664754b8ceb7bac5117349a4439a6b0569da977c464a",
+   "resp_prologue": "4a6f686e2047616c74",
+   "resp_psks": [
+    "54686973206973206d7920417573747269616e20706572737065637469766521"
+   ],
+   "resp_ephemeral": "bbdb4cdbd309f1a1f2e1456967fe288cadd6f712d65dc7b7793d5e63da6b375b",
+   "handshake_hash": "ed5e9692d0ab507b6c2beec3f584fd5b127817a9d20b26cd50aa72c507260fa31aa7d88dd3723316338af37ce0b4cfb2923aeb848bbf2b934911306f01ffc963",
+   "messages": [
+    {
+     "payload": "4c756477696720766f6e204d69736573",
+     "ciphertext": "ca35def5ae56cec33dc2036731ab14896bc4c75dbb07a61f879f8e3afa4c7944ed63df2f5a12aee1185ee9c50305f2ecf12421dcb53c047a63b784cf7c54a105"
+    },
+    {
+     "payload": "4d757272617920526f746862617264",
+     "ciphertext": "95ebc60d2b1fa672c1f46a8aa265ef51bfe38e7ccb39ec5be34069f1448088430e0fe7d5c0c9b92f7478716c8852f1b4f389edb75e3ebe546fafafd5b6f0f7"
+    },
+    {
+     "payload": "462e20412e20486179656b",
+     "ciphertext": "0fe04b26dcfbb69f8a6a94c61f1a26ef88769218d32f5d17c068a6"
+    },
+    {
+     "payload": "4361726c204d656e676572",
+     "ciphertext": "2239e0c540c01f09eb1f4cc5258fd5acfefff18a5a3773f21b7bfe"
+    },
+    {
+     "payload": "4a65616e2d426170746973746520536179",
+     "ciphertext": "f216cb03d30fb8af1e561fe02a07552d09b416e27a75e62c77d193718b0bdaae9f"
+    },
+    {
+     "payload": "457567656e2042f6686d20766f6e2042617765726b",
+     "ciphertext": "6e8baf98b944184dd7dc5ef14d8108cbeca626de118a5460f3308e294d61e17238bce29bd9"
+    }
+   ]
+  },
+  {
+   "protocol_name": "Noise_NNpsk0_25519_ChaChaPoly_BLAKE2s",
+   "init_prologue": "4a6f686e2047616c74",
+   "init_psks": [
+    "54686973206973206d7920417573747269616e20706572737065637469766521"
+   ],
+   "init_ephemeral": "893e28b9dc6ca8d611ab664754b8ceb7bac5117349a4439a6b0569da977c464a",
+   "resp_prologue": "4a6f686e2047616c74",
+   "resp_psks": [
+    "54686973206973206d7920417573747269616e20706572737065637469766521"
+   ],
+   "resp_ephemeral": "bbdb4cdbd309f1a1f2e1456967fe288cadd6f712d65dc7b7793d5e63da6b375b",
+   "handshake_hash": "b3e9c846d264120a4211e18307da91157a21e92e69b639c50f027f101db3e1a6",
+   "messages": [
+    {
+     "payload": "4c756477696720766f6e204d69736573",
+     "ciphertext": "ca35def5ae56cec33dc2036731ab14896bc4c75dbb07a61f879f8e3afa4c7944fda936bec35a8adfdff198386f7d5475880897edaaf7495314c99095a2e4d66a"
+    },
+    {
+     "payload": "4d757272617920526f746862617264",
+     "ciphertext": "95ebc60d2b1fa672c1f46a8aa265ef51bfe38e7ccb39ec5be34069f1448088434cd2a371993ba41ea11448024fca32766b169183c9e691a7a433279da7e729"
+    },
+    {
+     "payload": "462e20412e20486179656b",
+     "ciphertext": "bc44da303ae0beb08075fc4eb4e58235c67c2d1f53a4f2fff0bca7"
+    },
+    {
+     "payload": "4361726c204d656e676572",
+     "ciphertext": "416d1af83e9fa6966ce4e871156b131aa9bd7e9a1d6f8794f4872a"
+    },
+    {
+     "payload": "4a65616e2d426170746973746520536179",
+     "ciphertext": "8a7d81b77bcc6c072f2b807da066efba6b5fab9edf71a7faceb2c8454b0cfef608"
+    },
+    {
+     "payload": "457567656e2042f6686d20766f6e2042617765726b",
+     "ciphertext": "1e2ee010f72894824a25a867664ff298f2548a145dc4e9d27b1cad83f32fa7c54d69dc3279"
+    }
+   ]
+  },
+  {
+   "protocol_name": "Noise_NNpsk0_25519_ChaChaPoly_SHA256",
+   "init_prologue": "4a6f686e2047616c74",
+   "init_psks": [
+    "54686973206973206d7920417573747269616e20706572737065637469766521"
+   ],
+   "init_ephemeral": "893e28b9dc6ca8d611ab664754b8ceb7bac5117349a4439a6b0569da977c464a",
+   "resp_prologue": "4a6f686e2047616c74",
+   "resp_psks": [
+    "54686973206973206d7920417573747269616e20706572737065637469766521"
+   ],
+   "resp_ephemeral": "bbdb4cdbd309f1a1f2e1456967fe288cadd6f712d65dc7b7793d5e63da6b375b",
+   "handshake_hash": "f4d03dc34495c95729ea6de9e1b59004b59733102488b3e24bc441e0be208eaf",
+   "messages": [
+    {
+     "payload": "4c756477696720766f6e204d69736573",
+     "ciphertext": "ca35def5ae56cec33dc2036731ab14896bc4c75dbb07a61f879f8e3afa4c794479b962b8aff8485742ac32f905ba45369e2465fb59e138a93d67a0d1266b6a54"
+    },
+    {
+     "payload": "4d757272617920526f746862617264",
+     "ciphertext": "95ebc60d2b1fa672c1f46a8aa265ef51bfe38e7ccb39ec5be34069f144808843d6062704d5a9c422a8e834423f8c1feada7e8d0d910a1a2cd030fb584221e3"
+    },
+    {
+     "payload": "462e20412e20486179656b",
+     "ciphertext": "e632c3763d7669067383433197a3baddf146e9e70ad4b4e9e59e0f"
+    },
+    {
+     "payload": "4361726c204d656e676572",
+     "ciphertext": "64c6bee32ea91c8474bb4c21d7a700109ad45af77b29764ba5eb1e"
+    },
+    {
+     "payload": "4a65616e2d426170746973746520536179",
+     "ciphertext": "e2fa0bed0603b62d3ccac2ecabbf3fe33f3e86514909b323361626266cb2471cc8"
+    },
+    {
+     "payload": "457567656e2042f6686d20766f6e2042617765726b",
+     "ciphertext": "0c01dc9cec1fe4ddd692e8dd32188aa351088dc91183639a53b57aa4692b5ebdef8b8ca111"
+    }
+   ]
+  }
+ ]
+}

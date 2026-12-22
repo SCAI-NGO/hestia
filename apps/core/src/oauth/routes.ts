@@ -25,7 +25,7 @@ import {
   registerClient,
 } from './clients.ts';
 import { approve, redeemCode } from './codes.ts';
-import { publicKey, signingKey } from './keys.ts';
+import { signingKey } from './keys.ts';
 import { accessTokenSeconds, rotateRefreshToken, signAccessToken } from './tokens.ts';
 
 const registrationsPerMinute = 10;
@@ -125,7 +125,7 @@ export function oauthRoutes(
     app.use(path, limitBody(new OAuthError(413, 'invalid_request', tooLarge)));
   }
 
-  app.get('/jwks', (c) => c.json({ keys: [publicKey(key)] }));
+  app.get('/jwks', (c) => c.json({ keys: [key.publicKey] }));
 
   app.post('/register', async (c) => {
     if (!limiter.allow(`register:${c.var.address}`, registrationsPerMinute)) {
@@ -166,8 +166,8 @@ export function oauthRoutes(
     const { client, scopes } = checkRequest(request);
     const redirect = new URL(client.redirectUri);
     if (request.approve) {
-      const challenge = request.code_challenge;
-      const code = approve(control, client, session, { scopes, challenge }, now);
+      const { code_challenge: challenge, otherOrigins: shown } = request;
+      const code = approve(control, client, session, { scopes, challenge, shown }, now);
       redirect.searchParams.set('code', code);
     } else {
       redirect.searchParams.set('error', 'access_denied');

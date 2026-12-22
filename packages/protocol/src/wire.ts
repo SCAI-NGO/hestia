@@ -114,8 +114,12 @@ export const ApprovalDetails = v.object({
 });
 export type ApprovalDetails = v.InferOutput<typeof ApprovalDetails>;
 
-/** `POST /oauth/approve` */
-export const ApproveRequest = v.object({ ...AuthorizationRequest.entries, approve: v.boolean() });
+/** `POST /oauth/approve`. `otherOrigins` is what the person was shown; if it is out of date, nothing is approved. */
+export const ApproveRequest = v.object({
+  ...AuthorizationRequest.entries,
+  approve: v.boolean(),
+  otherOrigins: v.array(v.string()),
+});
 export type ApproveRequest = v.InferOutput<typeof ApproveRequest>;
 
 export const ApproveResponse = v.object({ redirect: v.string() });

@@ -50,6 +50,14 @@ test('has the tables of the plan, all strict', () => {
   expect(tables.every((t) => t.strict === 1)).toBe(true);
 });
 
+test.each([
+  ['DELETE FROM clients WHERE approved_at IS NULL AND created_at <= 1', 'clients_pending'],
+  ['SELECT 1 FROM refresh_tokens WHERE grant_id = 1', 'refresh_tokens_grant'],
+])('%s uses the index %s', (sql, index) => {
+  const plan = db.query<{ detail: string }, []>(`EXPLAIN QUERY PLAN ${sql}`).all();
+  expect(plan.map(({ detail }) => detail).join()).toMatch(new RegExp(`USING .*INDEX ${index} `));
+});
+
 test('a user needs an organisation that exists', () => {
   expect(() =>
     db.run("INSERT INTO users VALUES ('u', 'nobody', 'chris', 'r', 'admin', 'active', 0)"),

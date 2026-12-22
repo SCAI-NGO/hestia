@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type { Database } from 'bun:sqlite';
 import { createHash, randomBytes } from 'node:crypto';
-import { type JWK, jwtVerify, SignJWT } from 'jose';
+import { jwtVerify, SignJWT } from 'jose';
 import * as v from 'valibot';
-import { publicKey } from './keys.ts';
+import type { SigningKey } from './keys.ts';
 
 export const accessTokenSeconds = 600;
 const audience = 'hestia-core';
@@ -99,7 +99,7 @@ export type Claims = v.InferOutput<typeof Claims>;
 
 /** Signs an access token for the grant. `nowMs` is in milliseconds. */
 export function signAccessToken(
-  key: JWK,
+  { privateKey }: SigningKey,
   issuer: string,
   grant: Grant,
   nowMs: number,
@@ -113,23 +113,23 @@ export function signAccessToken(
     client_id: grant.clientId,
     grant: grant.id,
   })
-    .setProtectedHeader({ alg: 'ES256', kid: key.kid ?? '' })
+    .setProtectedHeader({ alg: 'ES256', kid: privateKey.kid ?? '' })
     .setIssuer(issuer)
     .setAudience(audience)
     .setSubject(grant.userId)
     .setIssuedAt(seconds)
     .setExpirationTime(seconds + accessTokenSeconds)
-    .sign(key);
+    .sign(privateKey);
 }
 
 /** What the token says, or null if it is not ours, not for us or expired. The grant is for the caller to check. */
 export async function verifyAccessToken(
-  key: JWK,
+  { publicKey }: SigningKey,
   issuer: string,
   token: string,
   nowMs: number,
 ): Promise<Claims | null> {
-  const verified = await jwtVerify(token, publicKey(key), {
+  const verified = await jwtVerify(token, publicKey, {
     issuer,
     audience,
     algorithms: ['ES256'],

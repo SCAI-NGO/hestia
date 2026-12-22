@@ -3,7 +3,8 @@ import type { Database } from 'bun:sqlite';
 import type { Scope } from 'hestia-protocol';
 import type { Session } from '../auth/sessions.ts';
 import { newId } from '../db/migrate.ts';
-import type { Client } from './clients.ts';
+import { ApiError } from '../http/errors.ts';
+import { type Client, otherOrigins } from './clients.ts';
 import {
   addRefreshToken,
   endGrant,
@@ -15,12 +16,19 @@ import {
 
 const codeSeconds = 60;
 
-/** Lets the app into the person's data and returns the code it can fetch its tokens with. */
+/**
+ * Lets the app into the person's data and returns the code it can fetch its tokens with. `shown` are the other origins
+ * the person was warned about: if there are others by now, they have not agreed to this.
+ */
 export function approve(
   control: Database,
   client: Client,
   { userId, orgId, spaceId }: Session,
-  request: { readonly scopes: readonly Scope[]; readonly challenge: string },
+  request: {
+    readonly scopes: readonly Scope[];
+    readonly challenge: string;
+    readonly shown: readonly string[];
+  },
   now: () => number,
 ): string {
   const code = newSecret();
@@ -28,6 +36,14 @@ export function approve(
   const seconds = Math.floor(now() / 1000);
   control
     .transaction(() => {
+      const current = otherOrigins(control, client, userId);
+      if (current.toSorted().join(' ') !== request.shown.toSorted().join(' ')) {
+        throw new ApiError(
+          409,
+          'request_changed',
+          'Something has changed since this page was opened. Load it again.',
+        );
+      }
       control
         .query('UPDATE clients SET approved_at = ? WHERE id = ? AND approved_at IS NULL')
         .run(seconds, client.id);

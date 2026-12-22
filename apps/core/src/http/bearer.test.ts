@@ -4,9 +4,10 @@
 // on issuer, expiry, garbage and algorithm from apps/sync-service/tests/verify-token.test.ts (commit 0fab153). Its
 // deny list by token and by time does not exist here: the grant itself is looked up at each request.
 import { afterEach, beforeEach, expect, test } from 'bun:test';
+import { createPublicKey } from 'node:crypto';
 import { ErrorBody } from 'hestia-protocol';
 import { Hono } from 'hono';
-import { exportJWK, generateKeyPair, SignJWT } from 'jose';
+import { generateKeyPair, SignJWT } from 'jose';
 import * as v from 'valibot';
 import { signingKey } from '../oauth/keys.ts';
 import { decode, signedIn, TestApp } from '../oauth/testing.ts';
@@ -41,7 +42,7 @@ const use = async (authorization?: string, path = '/records') =>
 async function forge(
   changes: Record<string, unknown>,
   alg = 'ES256',
-  key: Parameters<SignJWT['sign']>[0] = signingKey(server.control),
+  key: Parameters<SignJWT['sign']>[0] = signingKey(server.control).privateKey,
 ) {
   return new SignJWT({ ...decode(token), ...changes }).setProtectedHeader({ alg }).sign(key);
 }
@@ -109,11 +110,32 @@ test('only our own key and algorithm count', async () => {
   await refused(await use(`Bearer ${await forge({}, 'ES256', other.privateKey)}`));
   const rsa = await generateKeyPair('RS256');
   await refused(await use(`Bearer ${await forge({}, 'RS256', rsa.privateKey)}`));
-  // The public key taken for a shared secret, and no signature at all.
-  const { x } = await exportJWK(other.publicKey);
-  await refused(await use(`Bearer ${await forge({}, 'HS256', Buffer.from(`${x}`.repeat(2)))}`));
   const none = Buffer.from('{"alg":"none"}').toString('base64url');
   await refused(await use(`Bearer ${none}.${token.split('.')[1]}.`));
+});
+
+test('our public key is no shared secret', async () => {
+  const published = await (await server.get('/oauth/jwks')).text();
+  const jwk = (
+    JSON.parse(published) as { keys: [{ kty: string; crv: string; x: string; y: string }] }
+  ).keys[0];
+  const point = Buffer.concat([jwk.x, jwk.y].map((part) => Buffer.from(part, 'base64url')));
+  const secrets = {
+    'the key set': Buffer.from(published),
+    'the JWK': Buffer.from(JSON.stringify(jwk)),
+    'x and y as text': Buffer.from(jwk.x + jwk.y),
+    'x and y': point,
+    'the uncompressed point': Buffer.concat([Buffer.of(4), point]),
+    x: Buffer.from(jwk.x, 'base64url'),
+    PEM: Buffer.from(
+      createPublicKey({ key: jwk, format: 'jwk' }).export({ format: 'pem', type: 'spki' }),
+    ),
+  };
+  const kid = decode(token, 0).kid;
+  for (const secret of Object.values(secrets)) {
+    const forged = new SignJWT(decode(token)).setProtectedHeader({ alg: 'HS256', kid: `${kid}` });
+    await refused(await use(`Bearer ${await forged.sign(secret)}`));
+  }
 });
 
 test('a token without the scope is refused', async () => {

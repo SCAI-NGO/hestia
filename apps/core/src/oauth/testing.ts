@@ -2,7 +2,12 @@
 
 // For tests only: an app in a browser that connects to a TestServer.
 import { createHash, randomBytes } from 'node:crypto';
-import { ApproveResponse, RegistrationResponse, TokenResponse } from 'hestia-protocol';
+import {
+  ApprovalDetails,
+  ApproveResponse,
+  RegistrationResponse,
+  TokenResponse,
+} from 'hestia-protocol';
 import * as v from 'valibot';
 import { cookieFrom, type TestServer } from '../testing.ts';
 
@@ -60,10 +65,24 @@ export class TestApp {
     };
   }
 
-  /** What the approval page sends when the person has decided. */
-  decide(cookie: string, approve = true, changes: Record<string, string> = {}) {
-    const body = { ...this.request(changes), approve };
+  /** What the approval page sends when the person has decided, with the other origins it has shown them. */
+  async decide(
+    cookie: string,
+    approve = true,
+    changes: Record<string, string> = {},
+    shown?: string[],
+  ) {
+    const request = this.request(changes);
+    const body = { ...request, approve, otherOrigins: shown ?? (await this.otherOrigins(cookie)) };
     return this.server.post('/oauth/approve', body, { Cookie: cookie });
+  }
+
+  /** What the approval page warns about; nothing if the request is not good. */
+  async otherOrigins(cookie: string): Promise<string[]> {
+    const query = new URLSearchParams(this.request());
+    const response = await this.server.get(`/oauth/request?${query}`, { Cookie: cookie });
+    const details = v.safeParse(ApprovalDetails, await response.json());
+    return details.success ? details.output.otherOrigins : [];
   }
 
   /** Approves and returns the code. */

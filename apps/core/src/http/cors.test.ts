@@ -59,8 +59,14 @@ test('CORS: discovery and registration for all; tokens and API only for approved
   const exchanged = await app.exchange(code);
   expect(exchanged.headers.get('Access-Control-Allow-Origin')).toBe(appOrigin);
 
+  // Still open after its access has ended, or the browser would hide from the app that it has (docs/adr/0017).
   server.control.run('UPDATE grants SET revoked_at = 1');
-  for (const path of guarded) expect(corsHeaders(await preflight(path))).toEqual([]);
+  for (const path of guarded) {
+    expect((await preflight(path)).headers.get('Access-Control-Allow-Origin')).toBe(appOrigin);
+  }
+  const ended = await app.exchange(code);
+  expect(ended.status).toBe(400);
+  expect(ended.headers.get('Access-Control-Allow-Origin')).toBe(appOrigin);
 });
 
 test('an app can read errors too, and why its token was refused', async () => {

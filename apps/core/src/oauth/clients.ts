@@ -10,6 +10,7 @@ export const offeredScopes: readonly Scope[] = ['records'];
 export const grantTypes = ['authorization_code', 'refresh_token'];
 
 const pendingSeconds = 15 * 60;
+const maxPending = 10_000;
 
 export interface Client {
   readonly id: string;
@@ -30,13 +31,14 @@ export function parseScopes(text: string, allowed: readonly Scope[]): Scope[] | 
 
 // Invisible characters could hide or turn round what the approval page shows.
 const unprintable = /[\p{Cc}\p{Bidi_Control}\p{Zl}\p{Zp}]/u;
+// These may stand in a name, as joiners do in emoji and in Persian, but not be all of it. U+2800 is an empty Braille
+// cell, which counts as a symbol.
+const unseen = /[\p{Default_Ignorable_Code_Point}\p{Cc}\p{Cf}\p{Co}\p{Cs}\p{M}\p{Z}\u2800]/gu;
+const isAppName = (name: string) =>
+  [...name].length <= 60 && !unprintable.test(name) && name.replace(unseen, '') !== '';
 
 const Metadata = v.object({
-  client_name: v.pipe(
-    v.string(),
-    v.trim(),
-    v.check((name) => name !== '' && [...name].length <= 60 && !unprintable.test(name)),
-  ),
+  client_name: v.pipe(v.string(), v.trim(), v.check(isAppName)),
   app_domain: v.pipe(v.string(), v.maxLength(100), v.regex(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/)),
   // Without a secret there is nothing to authenticate with. Unnamed counts as none, and the answer says so.
   token_endpoint_auth_method: v.optional(v.literal('none')),
@@ -48,7 +50,8 @@ const Metadata = v.object({
 });
 
 const metadataProblems: Record<string, string> = {
-  client_name: 'client_name must have 1 to 60 characters, without control characters.',
+  client_name:
+    'client_name must have 1 to 60 characters, a visible one among them and no control characters.',
   app_domain: 'app_domain must be like "example.notes": lower case, digits, hyphens and dots.',
   token_endpoint_auth_method: 'token_endpoint_auth_method must be "none".',
   grant_types: 'grant_types must be authorization_code, with refresh_token if you like.',
@@ -97,6 +100,17 @@ export function registerClient(
   control
     .query('DELETE FROM clients WHERE approved_at IS NULL AND created_at <= ?')
     .run(seconds - pendingSeconds);
+  const pending = control
+    .query<{ n: number }, []>('SELECT count(*) AS n FROM clients WHERE approved_at IS NULL')
+    .get();
+  if ((pending?.n ?? 0) >= maxPending) {
+    throw new OAuthError(
+      429,
+      'temporarily_unavailable',
+      'Too many apps are waiting for approval. Try again later.',
+      { 'Retry-After': '60' },
+    );
+  }
   control
     .query(
       `INSERT INTO clients (id, name, domain, origin, redirect_uri, scopes, created_at)
@@ -120,19 +134,26 @@ const RedirectUris = v.object({
   redirect_uris: v.strictTuple([v.pipe(v.string(), v.maxLength(2000))]),
 });
 
+// Printable ASCII without the backslash, and exactly two slashes: what every parser reads alike.
+const plainAddress = /^https?:\/\/(?!\/)[!-[\]-~]+$/i;
+/** What our answer adds to the address. */
+const answerFields = ['code', 'state', 'error', 'error_description', 'iss'];
+
 function redirectAddress(body: unknown): { redirectUri: string; origin: string } {
+  const refuse = (message: string) => new OAuthError(400, 'invalid_redirect_uri', message);
   const parsed = v.safeParse(RedirectUris, body);
   const redirectUri = parsed.success ? parsed.output.redirect_uris[0] : '';
-  const url = URL.parse(redirectUri);
+  const url = plainAddress.test(redirectUri) ? URL.parse(redirectUri) : null;
   const local = url?.hostname === 'localhost' || url?.hostname === '127.0.0.1';
-  const secure = url?.protocol === 'https:' || (url?.protocol === 'http:' && local);
+  const secure = url?.protocol === 'https:' || local;
   // Looked for in the text, since a bare "#" leaves `hash` empty.
   if (!url || !secure || redirectUri.includes('#') || url.username || url.password) {
-    throw new OAuthError(
-      400,
-      'invalid_redirect_uri',
-      'redirect_uris must hold exactly one address with https (http only for localhost and 127.0.0.1), without a fragment.',
+    throw refuse(
+      'redirect_uris must hold exactly one address with https:// (http:// only for localhost and 127.0.0.1), in plain ASCII, without a fragment.',
     );
+  }
+  if (answerFields.some((name) => url.searchParams.has(name))) {
+    throw refuse(`The query of the redirect address must not have ${answerFields.join(', ')}.`);
   }
   return { redirectUri, origin: url.origin };
 }
@@ -148,14 +169,11 @@ export function findClient(control: Database, id: string, now: () => number): Cl
   return row && { ...row, scopes: row.scopes.split(' ') as Scope[] };
 }
 
-/** Whether someone has let an app at this origin in, and it still is. */
+/** Whether anyone has ever let an app at this origin in. See docs/adr/0017 for why ended access counts. */
 export function isApprovedOrigin(control: Database, origin: string): boolean {
   return (
     control
-      .query(
-        `SELECT 1 FROM clients JOIN grants ON grants.client_id = clients.id
-         WHERE origin = ? AND approved_at IS NOT NULL AND revoked_at IS NULL LIMIT 1`,
-      )
+      .query('SELECT 1 FROM clients WHERE origin = ? AND approved_at IS NOT NULL LIMIT 1')
       .get(origin) !== null
   );
 }

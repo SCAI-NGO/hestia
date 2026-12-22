@@ -22,3 +22,4 @@ To add one: copy [`template.md`](template.md) to `NNNN-short-title.md` with the 
 | [0014](0014-licences-by-folder.md) | AGPL for server and sidecar, Apache-2.0 for what apps build on | Accepted |
 | [0015](0015-versions-and-branches-as-in-kumbukumbu.md) | Versions and branches as in Kumbukumbu | Accepted |
 | [0016](0016-interfaces-follow-kumbukumbu.md) | Interfaces follow Kumbukumbu's design | Accepted |
+| [0017](0017-which-origins-may-call.md) | Let every origin find and register, only approved ones use the rest | Accepted |

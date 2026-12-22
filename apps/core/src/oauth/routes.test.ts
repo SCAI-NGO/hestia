@@ -185,6 +185,45 @@ test('a second origin for a domain is named as such', async () => {
   expect(await originsFor(second)).toEqual(['https://notes.example']);
 });
 
+test('an approval counts only for the other origins the person was shown', async () => {
+  const first = await TestApp.register(server);
+  const second = await TestApp.register(server, 'http://localhost:5174');
+  const third = await TestApp.register(server, 'https://third.example');
+  const changed = async (shown: string[]) => {
+    const before = [count('grants'), count('codes'), count('audit_log')];
+    const response = await third.decide(cookie, true, {}, shown);
+    expect(response.status).toBe(409);
+    expect(await codeOf(response)).toBe('request_changed');
+    expect([count('grants'), count('codes'), count('audit_log')]).toEqual(before);
+    expect(
+      server.control.query('SELECT approved_at FROM clients WHERE id = ?').get(third.clientId),
+    ).toEqual({ approved_at: null });
+  };
+  await changed(['https://notes.example']);
+  // Approved while the page for the third was open.
+  await first.code(cookie);
+  await changed([]);
+  await second.code(cookie);
+  await changed(['https://notes.example']);
+  await changed(['https://notes.example', 'https://evil.example']);
+  const declined = await third.decide(cookie, false, {}, []);
+  expect(declined.status).toBe(200);
+  for (const shown of [
+    ['https://notes.example', 'http://localhost:5174'],
+    ['http://localhost:5174', 'https://notes.example'],
+  ]) {
+    expect((await third.decide(cookie, true, {}, shown)).status).toBe(200);
+  }
+});
+
+test('an approval must say which other origins were shown', async () => {
+  const app = await TestApp.register(server);
+  const body = { ...app.request(), approve: true };
+  const response = await server.post('/oauth/approve', body, { Cookie: cookie });
+  expect(await codeOf(response)).toBe('bad_request');
+  expect(count('grants')).toBe(0);
+});
+
 describe('discovery', () => {
   test('names the server and its limits', async () =>
     expect(await (await server.get('/.well-known/hestia')).json()).toEqual({

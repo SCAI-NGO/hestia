@@ -87,19 +87,38 @@ test.each([
   '/relative',
   '',
   `https://a.example/${'x'.repeat(2000)}`,
+  // An answer of ours must not meet one that is there already.
+  'https://a.example/?code=1',
+  'https://a.example/?x=1&state=',
+  'https://a.example/?error',
+  'https://a.example/?error_description=x',
+  'https://a.example/?%69ss=x',
+  // What parsers read differently.
+  'https:a.example/',
+  'https:/a.example/',
+  'https:///a.example/',
+  'https:\\\\a.example/',
+  'https://a.example\\@b.example/',
+  ' https://a.example/',
+  'https://a.example/a b',
+  'https://a.example/a\nb',
+  'https://a.example/\u007f',
+  'https://ä.example/',
+  'https://a.example/ä',
 ])('refuses the redirect address %p', async (uri) => {
   // From the address's own origin, so that nothing but the address itself can be the reason.
   const origin = URL.parse(uri)?.origin ?? appOrigin;
   await refused(await register({ redirect_uris: [uri] }, origin), 'invalid_redirect_uri');
 });
 
-test.each(['http://localhost:5173/', 'http://127.0.0.1:5173/app', 'https://a.example/x?y=1'])(
-  'accepts the redirect address %p',
-  async (uri) => {
-    const response = await register({ redirect_uris: [uri] }, new URL(uri).origin);
-    expect(response.status).toBe(201);
-  },
-);
+test.each([
+  'http://localhost:5173/',
+  'http://127.0.0.1:5173/app',
+  'https://a.example/x?y=1&codes=2',
+])('accepts the redirect address %p', async (uri) => {
+  const response = await register({ redirect_uris: [uri] }, new URL(uri).origin);
+  expect(response.status).toBe(201);
+});
 
 test.each([[[]], [[`${appOrigin}/`, `${appOrigin}/b`]], [undefined], ['https://notes.example/']])(
   'needs exactly one redirect address, not %p',
@@ -114,6 +133,25 @@ test.each(['notes', 'net..x', 'NET.Example', 'a.b/../c', '', 'a.b\n', `a.${'b'.r
 test.each(['', '   ', 'x'.repeat(61), 'No\ntes', 'No\u0000tes', 'No\u202etes', 7, undefined])(
   'refuses the app name %j',
   async (client_name) => refused(await register({ client_name }), 'invalid_client_metadata'),
+);
+
+test.each([
+  '\u200b',
+  '\u200d\ufe0f',
+  '\u00ad \u2060',
+  '\u3164',
+  '\u115f\uffa0',
+  '\u2800\u2800',
+  '\u3000\u00a0\u3000',
+  '\u{e0041}',
+  '\u0301',
+])('an app name nobody can see is refused: %j', async (client_name) =>
+  refused(await register({ client_name }), 'invalid_client_metadata'),
+);
+
+test.each(['👩‍💻', 'می‌خواهم', '-', 'é', '\u200bNotes'])(
+  'accepts the app name %j',
+  async (client_name) => expect((await register({ client_name })).status).toBe(201),
 );
 
 test('an app name may have 60 characters of any script', async () =>
@@ -147,6 +185,29 @@ test('ten registrations a minute for each address', async () => {
   expect((await register({}, appOrigin, '192.0.2.2')).status).toBe(201);
   server.time += 60_000;
   expect((await register({}, appOrigin, '192.0.2.1')).status).toBe(201);
+});
+
+test('at most 10,000 registrations wait for approval', async () => {
+  const cookie = await signedIn(server);
+  const app = await TestApp.register(server);
+  const fill = server.control.query(
+    `WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 9999)
+     INSERT INTO clients (id, name, domain, origin, redirect_uri, scopes, created_at)
+     SELECT 'n' || i, 'N', 'a.b', 'https://a.example', 'https://a.example/', 'records', ? FROM n`,
+  );
+  fill.run(server.time / 1000);
+  const refusedOne = await register();
+  expect(refusedOne.status).toBe(429);
+  expect(refusedOne.headers.get('Retry-After')).toBe('60');
+  expect(await errorOf(refusedOne)).toBe('temporarily_unavailable');
+  expect(clients()).toHaveLength(10_000);
+  // An approved app no longer waits, so there is room for one.
+  expect((await app.decide(cookie)).status).toBe(200);
+  expect((await register()).status).toBe(201);
+  expect((await register()).status).toBe(429);
+  server.time += 15 * 60_000;
+  expect((await register()).status).toBe(201);
+  expect(clients()).toHaveLength(2);
 });
 
 test('a registration has at most 16 KiB', async () => {

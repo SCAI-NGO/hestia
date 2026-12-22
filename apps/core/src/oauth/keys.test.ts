@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { createLocalJWKSet, type JSONWebKeySet, jwtVerify } from 'jose';
 import { TestServer } from '../testing.ts';
+import { signingKey } from './keys.ts';
 import { signedIn, TestApp } from './testing.ts';
 
 let server: TestServer;
@@ -16,6 +17,12 @@ test('the signing key survives a restart', async () => {
   const before = await jwks();
   server.restart();
   expect(await jwks()).toEqual(before);
+});
+
+test('a stored key is only read', () => {
+  const stored = signingKey(server.control);
+  server.control.run('PRAGMA query_only = ON');
+  expect(signingKey(server.control)).toEqual(stored);
 });
 
 test('each server has a key of its own', async () => {

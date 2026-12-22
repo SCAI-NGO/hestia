@@ -186,11 +186,12 @@ export class OAuth {
       if (!known) return 'nothing-to-do';
       putBack = removeAnswer();
     }
-    // Before the sign-in is used up: as long as the server cannot be reached, another attempt can still succeed.
+    // Before the sign-in is used up: as long as the server cannot be reached, another attempt can still succeed. After
+    // a refusal it could not, and the code has no business in the address.
     const server =
       known &&
       (await this.server().catch((error) => {
-        putBack?.();
+        if (error instanceof HestiaError && error.code === 'unreachable') putBack?.();
         throw error;
       }));
     // From here on it is gone, whatever happens. Another tab with the same answer may have been faster.

@@ -29,7 +29,11 @@ if (setupToken) console.log(`Setup token: ${setupToken}`);
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, async () => {
+    // Whoever is being served gets a moment. A request that hangs would hold this up for as long as idleTimeout, and
+    // Docker kills after ten seconds, before the databases are closed.
+    const patience = setTimeout(() => server.stop(true), 3000);
     await server.stop();
+    clearTimeout(patience);
     tenants.close();
     control.close();
     process.exit(0);

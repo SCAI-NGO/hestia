@@ -391,6 +391,14 @@ describe('coming back from Hestia', () => {
     expect(count('/oauth/token')).toBe(1);
   });
 
+  test('after a refusal, which another attempt would not change, the address stays clean', async () => {
+    await open().signIn();
+    page.url = await decide();
+    intercept = () => Response.json({ service: 'other' });
+    expect((await failure(open().completeSignIn())).code).toBe('refused');
+    expect(page.url.href).toBe(appUrl);
+  });
+
   test('the answer does not come back into an address the app has changed meanwhile', async () => {
     await open().signIn();
     page.url = await decide();

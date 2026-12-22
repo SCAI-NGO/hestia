@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type { Page } from '@playwright/test';
-import { appDomain } from './stack.ts';
+import { appDomain, holds } from './stack.ts';
 import {
   askToConnect,
   connect,
@@ -87,7 +87,7 @@ test('the server never saw the note', async ({ page, stack, sent }) => {
   for (const text of [first, second]) {
     const [, marker = ''] = text.split(' ');
     expect(stack.find(marker)).toEqual([]);
-    expect(sent.filter((request) => request.includes(marker))).toEqual([]);
+    expect(sent.filter((request) => holds(Buffer.from(request), marker))).toEqual([]);
   }
 });
 
@@ -106,7 +106,7 @@ test('nor the password', async ({ page, stack, sent }) => {
   expect(stack.find(username)).toContainEqual(expect.stringMatching(/^control\.sqlite/));
   expect(sent.join('\n')).toContain(`"username":"${username}"`);
   expect(stack.find(marker)).toEqual([]);
-  expect(sent.filter((request) => request.includes(marker))).toEqual([]);
+  expect(sent.filter((request) => holds(Buffer.from(request), marker))).toEqual([]);
 });
 
 test('a second origin on the same domain meets the warning', async ({ page, stack }) => {

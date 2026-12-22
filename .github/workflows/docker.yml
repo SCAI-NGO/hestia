@@ -29,6 +29,8 @@ jobs:
       contents: read
       packages: write
       id-token: write
+      # For the provenance below.
+      attestations: write
     # Every image is tagged alike and released from one tag. Each job runs to its end whatever the others' fate.
     strategy:
       fail-fast: false
@@ -146,3 +148,13 @@ jobs:
           TAGS: ${{ steps.meta.outputs.tags }}
           DIGEST: ${{ steps.push.outputs.digest }}
         run: echo "${TAGS}" | xargs -I {} cosign sign --yes {}@${DIGEST}
+
+      # Which commit and which run the image comes from. `docker push` leaves out what build-push-action would have added.
+      # `gh attestation verify oci://… --repo SCAI-NGO/hestia` checks it. GitHub offers this for public repositories only,
+      # or with an Enterprise plan.
+      - name: Attest where the published image comes from
+        if: env.PUBLISH == 'true'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ matrix.image }}
+          subject-digest: ${{ steps.push.outputs.digest }}

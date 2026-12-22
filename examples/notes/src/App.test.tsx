@@ -74,10 +74,33 @@ describe('connecting', () => {
     await user.type(address, 'https://hestia.example');
     await press('Connect');
     expect(hestia.left).toBe(1);
+    // Not before the person is back and signed in.
+    expect(keeper.entries.server).toBeUndefined();
+    hestia.completed = 'signed-in';
+    await open();
+    hestia.completed = 'nothing-to-do';
+    expect(keeper.entries.server).toBe('https://hestia.example');
     await open();
     expect(servers.at(-1)).toBe('https://hestia.example');
+  });
+
+  test.each<[string, FakeHestia['completed']]>([
+    ['declining', 'declined'],
+    ['a refusal', new HestiaError('refused', 'No.')],
+    ['coming back without an answer', 'nothing-to-do'],
+  ])('%s leaves the address from before in place', async (_, completed) => {
+    keeper.entries.server = 'https://old.example';
+    await open();
+    await user.clear(screen.getByLabelText('Your server'));
+    await user.type(screen.getByLabelText('Your server'), 'https://new.example');
+    await press('Connect');
+    hestia.completed = completed;
+    await open();
+    expect(keeper.entries.server).toBe('https://old.example');
+    expect(servers.at(-1)).toBe('https://old.example');
+    // To try again without typing it anew.
     expect(screen.getByLabelText<HTMLInputElement>('Your server').value).toBe(
-      'https://hestia.example',
+      'https://new.example',
     );
   });
 
@@ -219,13 +242,13 @@ test('an older revision is not applied, but shown, and can be built on', async (
   hestia.stored = old;
   await press('Load');
   expect([field().value, other().value]).toEqual(['two', 'one']);
-  expect(alert()).toMatch(/revision 1.*revision 2/);
+  expect(alert()).toMatch(/revision 1.*revision 2.*different server/);
   await press('Save my note on top of it');
   expect(hestia.written.at(-1)).toMatchObject({ base: 1, rev: 3 });
 
   hestia.stored = null;
   await press('Load');
-  expect(alert()).toMatch(/no longer has your note/);
+  expect(alert()).toMatch(/no longer has your note.*different server/);
   await press('Save my note again');
   expect(hestia.written.at(-1)).toMatchObject({ base: 0, rev: 4 });
 });
@@ -243,6 +266,126 @@ test('when the access ends, what was typed survives connecting again', async () 
   hestia.connected = true;
   await open();
   expect([field().value, other().value]).toEqual(['typed since', 'one']);
+});
+
+describe('the only copy of a note is never lost', () => {
+  /** Away to the server and back. */
+  const reconnect = async () => {
+    await press('Connect');
+    hestia.connected = true;
+    await open();
+  };
+  let first: FakeHestia['stored'];
+  beforeEach(async () => {
+    await open();
+    await write('one');
+    await press('Save');
+    first = hestia.stored;
+    await write('two');
+    await press('Save');
+  });
+
+  test('when the server loses it and the access ends', async () => {
+    hestia.stored = null;
+    hestia.connected = false;
+    await press('Load');
+    expect(alert()).toMatch(/what you typed is kept/);
+    expect(field().value).toBe('two');
+    await reconnect();
+    expect(field().value).toBe('two');
+    expect(alert()).toMatch(/no longer has your note/);
+  });
+
+  test.each(['gone', 'older', 'unreadable'])(
+    'when it is %s and the person disconnects and connects again',
+    async (kind) => {
+      if (kind === 'gone') hestia.stored = null;
+      if (kind === 'older') hestia.stored = first;
+      if (kind === 'unreadable') hestia.spoil();
+      await press('Load');
+      await press('Disconnect');
+      expect(field().value).toBe('two');
+      await reconnect();
+      expect(field().value).toBe('two');
+      expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    },
+  );
+
+  test('when it is gone, and only connecting again shows it', async () => {
+    hestia.stored = null;
+    await press('Disconnect');
+    await reconnect();
+    expect(field().value).toBe('two');
+  });
+
+  test('when the page opens twice before it is saved again', async () => {
+    hestia.connected = false;
+    await press('Load');
+    await press('Connect');
+    hestia.stored = null;
+    await open();
+    expect(field().value).toBe('two');
+    hestia.connected = true;
+    await open();
+    expect(field().value).toBe('two');
+    await press('Save my note again');
+    expect(sessionStorage.getItem('draft')).toBeNull();
+  });
+
+  test('and the draft goes once the person takes the other text', async () => {
+    await write('three');
+    hestia.connected = false;
+    await press('Load');
+    await reconnect();
+    expect(sessionStorage.getItem('draft')).toBe('three');
+    await press('Keep theirs');
+    expect(sessionStorage.getItem('draft')).toBeNull();
+  });
+});
+
+describe('leaving the page', () => {
+  const leave = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+
+  test('warns while there is unsaved text, and only then', async () => {
+    await open();
+    expect(leave()).toBe(false);
+    await write('one');
+    expect(leave()).toBe(true);
+    await press('Save');
+    expect(leave()).toBe(false);
+    hestia.stored = null;
+    await press('Load');
+    expect(leave()).toBe(true);
+  });
+
+  test('does not warn on the way to the server, but again if that fails', async () => {
+    await open();
+    await write('one');
+    hestia.connected = false;
+    await press('Save');
+    hestia.reachable = false;
+    await press('Connect');
+    expect(leave()).toBe(true);
+    hestia.reachable = true;
+    await press('Connect');
+    expect(leave()).toBe(false);
+    // Back, to the page as the browser has kept it.
+    window.dispatchEvent(new Event('pageshow'));
+    expect(leave()).toBe(true);
+  });
+});
+
+test('an older note that does not open either is called lost if replaced', async () => {
+  await open();
+  await write('one');
+  await press('Save');
+  await write('two');
+  await press('Save');
+  if (hestia.stored) hestia.stored = { ...hestia.stored, rev: 1 };
+  await press('Load');
+  expect(alert()).toMatch(/revision 1.*revision 2.*cannot be opened.*lost for good/);
+  expect(screen.queryByLabelText(/^On the server/)).toBeNull();
+  expect(button('Replace it with my note').className).toBe('danger');
 });
 
 test('a note that is too long is refused before it is sent', async () => {

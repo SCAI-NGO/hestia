@@ -45,8 +45,7 @@ export class NoteStore {
 
   /** Writes on top of revision `base`. If the server has another one, nothing is written and that one comes back. */
   async save(text: string, base: number): Promise<Found | Saved> {
-    // One more than ever seen, not than `base`: after a restore the server may be behind.
-    const rev = Math.max((await this.#keeper.get('seen')) ?? 0, base) + 1;
+    const rev = await this.#issue(base);
     const body = encode(await this.#vault.seal(collection, key, rev, { text }));
     const names = await this.#names();
     const { results } = await this.#records.write([
@@ -65,6 +64,22 @@ export class NoteStore {
     // Our own write from before, whose answer was lost. Or someone had the same thought: it makes no difference.
     if (found.kind === 'note' && found.text === text) return { kind: 'saved', rev: found.rev };
     return found;
+  }
+
+  /**
+   * A revision no text was ever sealed under: one more than any seen, and than any sent. A write whose answer was lost
+   * may have arrived, and with two texts under one revision the server could swap them unnoticed. It does not count as
+   * seen, though: if it never arrived, the server would look as if it had gone back.
+   */
+  async #issue(base: number): Promise<number> {
+    const seen = (await this.#keeper.get('seen')) ?? 0;
+    return this.#keeper.update('issued', (issued = 0) => {
+      const rev = Math.max(issued, seen, base) + 1;
+      if (!Number.isSafeInteger(rev)) {
+        throw new HestiaError('refused', 'This note has used up its last revision.');
+      }
+      return rev;
+    });
   }
 
   async #judge(record: StoredRecord | null): Promise<Found> {

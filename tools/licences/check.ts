@@ -4,7 +4,13 @@
 // when an Apache-2.0 package depends on something it can't ship with (design section 15).
 import { dirname, join } from 'node:path';
 import { $ } from 'bun';
-import { expectedLicence, headerLicence, isApacheCompatible, needsHeader } from './rules.ts';
+import {
+  checksDependencies,
+  expectedLicence,
+  headerLicence,
+  isApacheCompatible,
+  needsHeader,
+} from './rules.ts';
 
 const root = join(import.meta.dir, '../..');
 const listed = await $`git ls-files --cached --others --exclude-standard`.cwd(root).text();
@@ -35,7 +41,7 @@ for (const path of files.filter((f) => /(?:^|\/)package\.json$/.test(f))) {
   if (!text.includes(titles[expected]))
     problems.push(`${folder}/LICENSE: not the ${expected} text`);
 
-  if (folder.startsWith('packages/')) {
+  if (checksDependencies(folder)) {
     // By filter, not by folder: run inside a package, pnpm lists the whole workspace.
     const out = await $`pnpm --filter ${manifest.name} licenses list --prod --json`
       .cwd(root)

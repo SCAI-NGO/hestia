@@ -10,7 +10,7 @@ type Question = Exclude<Found, { kind: 'none' }>;
 export function App(app: Started) {
   const [connected, setConnected] = useState(app.connected);
   const [text, setText] = useState(app.draft);
-  /** The text last known to be the server's, and its revision: 0 for none. The next write builds on it. */
+  /** The text the server is known to hold, '' for none, and the revision the next write builds on. */
   const [synced, setSynced] = useState({ text: '', rev: 0 });
   const [question, setQuestion] = useState<Question | null>(null);
   const [message, setMessage] = useState<Message | null>(app.message);
@@ -18,6 +18,8 @@ export function App(app: Started) {
   const field = useRef<HTMLTextAreaElement>(null);
   const unsaved = text !== synced.text;
 
+  /** The text on the page may be the only copy from now on: it counts as unsaved. */
+  const doubt = () => setSynced(({ rev }) => ({ text: '', rev }));
   const say = (words: string) => setMessage({ tone: 'status', text: words });
   const run = async (work: () => Promise<void>) => {
     setBusy(true);
@@ -25,7 +27,11 @@ export function App(app: Started) {
     try {
       await work();
     } catch (error) {
-      if (error instanceof HestiaError && error.code === 'signed_out') setConnected(false);
+      if (error instanceof HestiaError && error.code === 'signed_out') {
+        setConnected(false);
+        // Nobody can ask the server any more, so the text stays on the page.
+        doubt();
+      }
       setMessage({ tone: 'alert', text: inWords(error) });
     }
     setBusy(false);
@@ -35,6 +41,7 @@ export function App(app: Started) {
     setText(found.text);
     setSynced(found);
     setQuestion(null);
+    app.forgetDraft();
   };
   const show = (found: Found | Saved) => {
     if (found.kind === 'saved') {
@@ -48,6 +55,7 @@ export function App(app: Started) {
       take(found);
       say(`Loaded revision ${found.rev}.`);
     } else {
+      doubt();
       setQuestion(found);
     }
   };
@@ -59,6 +67,35 @@ export function App(app: Started) {
   useEffect(() => {
     if (app.connected) load();
   }, []);
+
+  /** On the way to the server, with the text handed over. */
+  const leaving = useRef(false);
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => {
+      if (unsaved && !leaving.current) event.preventDefault();
+    };
+    // Back from there, the browser may show the page as it was.
+    const back = () => {
+      leaving.current = false;
+    };
+    addEventListener('beforeunload', warn);
+    addEventListener('pageshow', back);
+    return () => {
+      removeEventListener('beforeunload', warn);
+      removeEventListener('pageshow', back);
+    };
+  }, [unsaved]);
+  const connect = (address: string) =>
+    run(async () => {
+      leaving.current = true;
+      try {
+        // Also a text that seemed saved: the server may have lost it since.
+        await app.connect(address, text);
+      } catch (error) {
+        leaving.current = false;
+        throw error;
+      }
+    });
 
   // A decision takes its buttons with it, and the focus would be nowhere.
   const asked = useRef(false);
@@ -95,11 +132,7 @@ export function App(app: Started) {
           </button>
         </section>
       ) : (
-        <Connect
-          server={app.server}
-          busy={busy}
-          onConnect={(address) => run(() => app.connect(address, unsaved ? text : ''))}
-        />
+        <Connect suggestion={app.suggestion} busy={busy} onConnect={connect} />
       )}
 
       {/* Also without a connection, as long as there is something to lose. */}
@@ -160,16 +193,16 @@ export function App(app: Started) {
 }
 
 function Connect({
-  server,
+  suggestion,
   busy,
   onConnect,
 }: {
-  server: string;
+  suggestion: string;
   busy: boolean;
   onConnect: (address: string) => void;
 }) {
   const id = useId();
-  const [address, setAddress] = useState(server);
+  const [address, setAddress] = useState(suggestion);
   return (
     <form
       noValidate
@@ -248,7 +281,14 @@ function Decision({
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
 
-  const parts = ((): { title: string; words: string; action: string; theirs?: ReactNode } => {
+  const parts = ((): {
+    title: string;
+    words: string;
+    action: string;
+    /** Replacing destroys something nobody here has seen. */
+    danger?: true;
+    theirs?: ReactNode;
+  } => {
     switch (question.kind) {
       case 'note':
         return {
@@ -258,20 +298,28 @@ function Decision({
           action: 'Keep mine',
           theirs: <TextField label="On the server" value={question.text} />,
         };
-      case 'older':
+      case 'older': {
+        const words = `The server sent revision ${question.rev}, but this browser has already seen revision ${question.seen}. It may have been restored from a backup, you may be connected to a different server, or it holds the newer note back.`;
+        if (question.text === null) {
+          return {
+            title: 'An older note this browser cannot read',
+            words: `${words} What it sent cannot be opened either. It is still there. If you replace it, it is lost for good.`,
+            action: 'Replace it with my note',
+            danger: true,
+          };
+        }
         return {
           title: 'An older note on the server',
-          words: `The server sent revision ${question.rev}, but this browser has already seen revision ${question.seen}. The server may have been restored from a backup, or it holds the newer note back. The older note was not applied.`,
+          words: `${words} The older note was not applied.`,
           action: 'Save my note on top of it',
-          theirs: question.text !== null && (
-            <TextField label="On the server, older" value={question.text} />
-          ),
+          theirs: <TextField label="On the server, older" value={question.text} />,
         };
+      }
       case 'gone':
         return {
           title: 'Nothing on the server',
           words:
-            'The server no longer has your note, though it was there before. It may have been set up anew or restored from a backup, or it holds the note back.',
+            'The server no longer has your note, though it was there before. It may have been set up anew or restored from a backup, you may be connected to a different server, or it holds the note back.',
           action: 'Save my note again',
         };
       case 'unreadable':
@@ -280,6 +328,7 @@ function Decision({
           words:
             "The note on the server cannot be opened: someone changed it, or it was not written with this browser's key. It is still there. If you replace it, it is lost for good.",
           action: 'Replace it with my note',
+          danger: true,
         };
     }
   })();
@@ -294,7 +343,7 @@ function Decision({
       <div className="buttons">
         <button
           type="button"
-          className={question.kind === 'unreadable' ? 'danger' : ''}
+          className={parts.danger && 'danger'}
           disabled={busy || (empty && question.kind !== 'note')}
           onClick={onSave}
         >

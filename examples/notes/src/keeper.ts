@@ -8,11 +8,13 @@ export interface Kept {
   vault: { id: Uint8Array<ArrayBuffer>; key: CryptoKey };
   /** The highest revision of the note this browser has ever seen. */
   seen: number;
+  /** The highest revision this browser has ever sealed a text under, whether or not it reached the server. */
+  issued: number;
 }
 
 export interface Keeper {
   get<K extends keyof Kept>(key: K): Promise<Kept[K] | undefined>;
-  /** Reads and writes in one step, so that two tabs cannot undo each other's change. Returns the new value. */
+  /** Reads and writes in one step, so that two tabs cannot undo each other's change. Returns the new value. If `change` throws, nothing changes. */
   update<K extends keyof Kept>(
     key: K,
     change: (old: Kept[K] | undefined) => Kept[K],
@@ -23,7 +25,7 @@ const table = 'entries';
 
 async function run(
   mode: IDBTransactionMode,
-  work: (entries: IDBObjectStore) => void,
+  work: (entries: IDBObjectStore, giveUp: (error: unknown) => void) => void,
 ): Promise<void> {
   const opening = indexedDB.open('notes-example', 1);
   opening.onupgradeneeded = () => opening.result.createObjectStore(table);
@@ -37,7 +39,10 @@ async function run(
       const transaction = db.transaction(table, mode, { durability: 'strict' });
       transaction.oncomplete = () => resolve();
       transaction.onabort = () => reject(transaction.error);
-      work(transaction.objectStore(table));
+      work(transaction.objectStore(table), (error) => {
+        reject(error);
+        transaction.abort();
+      });
     });
   } finally {
     db.close();
@@ -58,11 +63,15 @@ export const browserKeeper: Keeper = {
   },
   async update<K extends keyof Kept>(key: K, change: (old: Kept[K] | undefined) => Kept[K]) {
     let value: Kept[K] | undefined;
-    await run('readwrite', (entries) => {
+    await run('readwrite', (entries, giveUp) => {
       const reading = entries.get(key);
       reading.onsuccess = () => {
-        value = change(reading.result);
-        entries.put(value, key);
+        try {
+          value = change(reading.result);
+          entries.put(value, key);
+        } catch (error) {
+          giveUp(error);
+        }
       };
     });
     return value as Kept[K];

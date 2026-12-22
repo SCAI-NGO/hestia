@@ -60,7 +60,76 @@ describe('a conflict', () => {
     hestia.loseAnswer = true;
     await expect(mine.save('one', 0)).rejects.toMatchObject({ code: 'unreachable' });
     expect(await mine.save('one', 0)).toEqual({ kind: 'saved', rev: 1 });
-    expect(await mine.save('two', 1)).toEqual({ kind: 'saved', rev: 2 });
+    expect(await mine.save('two', 1)).toMatchObject({ kind: 'saved' });
+  });
+});
+
+describe('a revision is never used for two texts', () => {
+  const revisions = () => hestia.written.map((item) => item.rev);
+
+  test('also when the answer to a write was lost: the first text cannot return unnoticed', async () => {
+    await mine.save('start', 0);
+    hestia.loseAnswer = true;
+    await expect(mine.save('A', 1)).rejects.toMatchObject({ code: 'unreachable' });
+    const lost = hestia.stored;
+    // Built on revision 1, as the page still believes. The server has A, so it asks.
+    expect(await mine.save('B', 1)).toEqual({ kind: 'note', rev: 2, text: 'A' });
+    expect(await mine.save('B', 2)).toEqual({ kind: 'saved', rev: 4 });
+    hestia.stored = lost;
+    expect(await mine.load()).toMatchObject({ kind: 'older', rev: 2, seen: 4 });
+  });
+
+  test('a server that hides the first write and brings it back later is found out', async () => {
+    await mine.save('start', 0);
+    const start = hestia.stored;
+    hestia.loseAnswer = true;
+    await expect(mine.save('A', 1)).rejects.toMatchObject({ code: 'unreachable' });
+    const hidden = hestia.stored;
+    hestia.stored = start;
+    expect(await mine.save('B', 1)).toEqual({ kind: 'saved', rev: 3 });
+    hestia.stored = hidden;
+    expect(await mine.load()).toMatchObject({ kind: 'older', rev: 2, seen: 3 });
+  });
+
+  test('a write that never arrived does not look like a server gone back', async () => {
+    await mine.save('start', 0);
+    hestia.loseWrite = true;
+    await expect(mine.save('A', 1)).rejects.toMatchObject({ code: 'unreachable' });
+    expect(await mine.load()).toEqual({ kind: 'note', rev: 1, text: 'start' });
+  });
+
+  test('two tabs at once issue two, and a reload forgets none', async () => {
+    const tab = new NoteStore(vault, keeper, hestia.records);
+    await Promise.all([mine.save('A', 0), tab.save('B', 0)]);
+    hestia.loseWrite = true;
+    await tab.save('C', 1).catch(() => {});
+    await new NoteStore(vault, keeper, hestia.records).save('D', 1);
+    expect(new Set(revisions()).size).toBe(4);
+  });
+
+  test('is stored before anything is sent', async () => {
+    const write = hestia.records.write;
+    let issued: number | undefined;
+    const watched = {
+      ...hestia.records,
+      write: (items: Parameters<typeof write>[0]) => {
+        issued = keeper.entries.issued;
+        return write(items);
+      },
+    };
+    await new NoteStore(vault, keeper, watched).save('A', 0);
+    expect(issued).toBe(1);
+  });
+
+  test('beyond the last possible one nothing is written, and the count stays', async () => {
+    keeper.entries.issued = Number.MAX_SAFE_INTEGER - 1;
+    await mine.save('last', 0);
+    await expect(mine.save('more', Number.MAX_SAFE_INTEGER)).rejects.toMatchObject({
+      code: 'refused',
+      message: expect.stringContaining('revision'),
+    });
+    expect(keeper.entries.issued).toBe(Number.MAX_SAFE_INTEGER);
+    expect(revisions()).toEqual([Number.MAX_SAFE_INTEGER]);
   });
 });
 
@@ -75,7 +144,7 @@ describe('an older revision than the last seen', () => {
     expect(await mine.save('two', 2)).toEqual(older);
     // Even if the text is the same: it is still a server that has gone back.
     expect(await mine.save('one', 2)).toEqual(older);
-    expect(await mine.save('two', 1)).toEqual({ kind: 'saved', rev: 3 });
+    expect(await mine.save('two', 1)).toEqual({ kind: 'saved', rev: 5 });
   });
 
   test('a note that is gone is reported as well', async () => {
@@ -83,7 +152,7 @@ describe('an older revision than the last seen', () => {
     hestia.stored = null;
     expect(await mine.load()).toEqual({ kind: 'gone', rev: 0 });
     expect(await mine.save('two', 1)).toEqual({ kind: 'gone', rev: 0 });
-    expect(await mine.save('two', 0)).toEqual({ kind: 'saved', rev: 2 });
+    expect(await mine.save('two', 0)).toEqual({ kind: 'saved', rev: 3 });
   });
 });
 
@@ -104,7 +173,7 @@ describe('a record that does not open', () => {
     hestia.stored = null;
     expect(await mine.save('mine', 1)).toEqual({ kind: 'gone', rev: 0 });
     hestia.stored = stored;
-    expect(await mine.save('mine', 1)).toEqual({ kind: 'saved', rev: 2 });
+    expect(await mine.save('mine', 1)).toEqual({ kind: 'saved', rev: 3 });
   });
 
   test('its revision does not count as seen, since anyone can claim one', async () => {

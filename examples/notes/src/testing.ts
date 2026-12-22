@@ -12,6 +12,8 @@ export class FakeHestia implements Hestia {
   reachable = true;
   /** The next write arrives, but its answer does not. */
   loseAnswer = false;
+  /** The next write does not even arrive. */
+  loseWrite = false;
   readonly written: WriteItem[] = [];
   left = 0;
   completed: Awaited<ReturnType<Hestia['completeSignIn']>> | HestiaError = 'nothing-to-do';
@@ -37,6 +39,10 @@ export class FakeHestia implements Hestia {
       this.#answer(true);
       if (!item) throw new Error('Nothing to write.');
       this.written.push(item);
+      if (this.loseWrite) {
+        this.loseWrite = false;
+        throw new HestiaError('unreachable', 'The server cannot be reached.');
+      }
       const current = this.#find(item);
       if (item.base !== (current?.rev ?? 0)) {
         return { epoch: 'synthetic', results: [{ status: 'conflict', current }] };

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { describe, expect, test } from 'bun:test';
 import {
+  checksDependencies,
   expectedLicence,
   headerLicence,
   isApacheCompatible,
@@ -52,12 +53,23 @@ describe('reading a header', () => {
   });
 });
 
+describe('packages whose dependencies are checked', () => {
+  test.each(['packages/client', 'examples/notes'])('%s is', (folder) => {
+    expect(checksDependencies(folder)).toBe(true);
+  });
+  // The AGPL parts may use more, and the spikes ship nothing.
+  test.each(['.', 'apps/core', 'spikes/noise-psk', 'tools'])('%s is not', (folder) => {
+    expect(checksDependencies(folder)).toBe(false);
+  });
+});
+
 describe('what an Apache-2.0 package may depend on', () => {
   test.each([
     'MIT',
     'ISC',
     '0BSD',
     'Apache-2.0',
+    'OFL-1.1',
     'MIT OR GPL-3.0',
     '(LGPL-3.0-or-later OR Apache-2.0)',
   ])('%s is fine', (licence) => {

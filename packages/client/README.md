@@ -47,7 +47,10 @@ const { records } = await hestia.records.get([{ collection: 'notes', key: 'shopp
 
 `await hestia.space()` names the space the app reaches: 22 characters, the same on all devices of a person, another one for anybody else, `undefined` without an access. The name is for your app's `domain` only and says nothing about the account.
 
-**An app that keeps data on the device should store it, and compare after each sign-in.** On a server for several people somebody else may sign in, in the same browser. Their space is empty, and looks to the app like a new server: it would upload one person's data into the other's account.
+On a server for several people somebody else may sign in, in the same browser. Their space is empty, and looks like a new server.
+
+- **The key is guarded:** the vault remembers the space it was made for. In another one `records` and `blobs` throw `other_vault`, and nothing is sent. A server set up anew looks just the same, so ask the person. If the vault is theirs, `vault.moveHere(proof)` takes it there; it throws `other_vault` again if there is data of another vault.
+- **What your app keeps on the device itself is yours to guard:** store the name with it, compare after each sign-in, and upload nothing if it differs.
 
 ## The key
 
@@ -62,6 +65,7 @@ const { records } = await hestia.records.get([{ collection: 'notes', key: 'shopp
 | Another device | here `createDeviceCode(proof)`, best shown as a QR code; there, once signed in, `join(code, passphrase)`. The code works once, for ten minutes. |
 | A way back when every device is lost | `createRecoveryKey(proof)`, to be written down. If it throws `unreachable`, the one before may have ended all the same: tell the person, and make another. Later `restore(recoveryKey, passphrase)` |
 | A lost device | `removeOtherDevices(proof)` signs out all others and changes the key. It also signs the person out of Hestia's own page in every browser, so that a lost device cannot let itself in again. The recovery key ends with it, so make a new one right away. |
+| A server set up anew, or another one | after `other_vault`, and only if the person says the vault is theirs: `moveHere(proof)` |
 | Leaving a borrowed device | `signOut()` and `forget()` |
 
 `proof` is `{ passphrase }` or `{ passkey: true }`: whatever changes who can get at the data asks again. The passphrase is each device's own and has at least `shortestPassphrase` characters. With a passkey it is still asked for every seven days (`passphrase_needed`), so that nobody forgets it.
@@ -237,7 +241,8 @@ Everything the package throws on purpose is a `HestiaError`; `message` can be sh
 | `passkey_failed` | The person declined, or this passkey cannot protect a key | Offer the passphrase |
 | `vault_exists` | The app has data already, from another device | `join` or `restore` |
 | `bad_code` | A code or recovery key that is mistyped, used up, too old or no longer valid | Ask for a new one |
-| `key_changed`, `other_vault` | This device was removed; or its key belongs to other data than the server has | `join` or `restore` |
+| `key_changed` | This device was removed | `join` or `restore` |
+| `other_vault` | The key here is for other data: somebody else is signed in, or the server is a new one | Ask whose vault it is; see [Whose data it is](#whose-data-it-is) |
 | `home_offline` | The computer at home is off, or its program is not running | Say so; try again later |
 | `target_not_approved` | The person has not allowed this address yet | `proxy.ask`, and tell them where to allow it |
 | `not_linked` | The link was deleted at home, or this service was taken out of it | Offer to link again |

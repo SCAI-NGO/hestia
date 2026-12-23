@@ -11,6 +11,7 @@ import type { Hestia, Proof } from 'hestia-client';
 //   hestia.vault.createRecoveryKey(proof)     show it once, and make sure it is written down
 //   hestia.vault.restore(recoveryKey, passphrase)
 //   hestia.vault.join(code, passphrase)       on a new device, with the code of an old one
+//   hestia.vault.moveHere(proof)              after `other_vault`, if the person says that the vault is theirs
 //
 // Whatever passes the key on asks for a `proof`, also while the vault is open: someone may have picked up the phone.
 

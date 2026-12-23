@@ -16,6 +16,7 @@ Hestia's server cannot tell whether a client encrypts, or how it guards its key.
 4. **It reaches another device as a code** that one device shows and the other reads, best as a QR code. The code works once, for ten minutes.
 5. **A recovery key on paper** is the way back when every device is lost.
 6. **When a device is lost,** one step ends the access of all others, signs the person out of Hestia's own page everywhere, and changes the key.
+7. **On a device the key belongs to one space.** If somebody else signs in, it is not used.
 
 The exact bytes are in the [format of `hestia-vault`](../packages/vault/README.md), with [test vectors](../packages/vault/test-vectors.json) that a second, independent implementation has written.
 
@@ -62,7 +63,7 @@ The exact bytes are in the [format of `hestia-vault`](../packages/vault/README.m
 - [ ] A new device never creates a second key silently: `vault` on the server says that there is one.
 - [ ] Codes go from screen to camera. Don't send them by mail or chat, and don't log what the camera reads. They are deleted on the server once used.
 - [ ] After every unlock *and every new sign-in* you check whether the key has changed, before you write, and stop if it has. In between it cannot: changing the key ends every other access first.
-- [ ] The name of the space, `space` in the answer that brings the tokens, is kept with the data on the device. If it differs after a sign-in, somebody else has signed in: nothing on the device goes to them.
+- [ ] The name of the space, `space` in the answer that brings the tokens, is kept with the data on the device. If it differs after a sign-in, somebody else has signed in, or the server was set up anew: nothing on the device goes there, neither data nor marker, until the person has shown with passphrase or passkey that it is theirs. Never where there is data already.
 - [ ] The same check comes before anything that others depend on: a device code, a recovery key, signing out others. Otherwise a removed device replaces a good recovery key with one that opens nothing.
 - [ ] After changing the key the old recovery key is gone. Say so, and offer a new one at once. If making one fails half way, the old one may be gone as well: say that too.
 - [ ] Say honestly what cannot be undone: a removed device keeps what it has read.

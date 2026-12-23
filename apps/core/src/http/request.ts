@@ -13,6 +13,18 @@ export const sizeLimit = (maxSize: number): MiddlewareHandler =>
     },
   });
 
+/**
+ * Waits for the whole body and leaves it for whoever reads it next. Whoever sends it decides how long that takes: the
+ * server ends a line only when nothing at all moves on it.
+ */
+export async function receiveBody(c: Context, maxSize: number): Promise<void> {
+  if (!c.req.raw.body) return;
+  await sizeLimit(maxSize)(c, async () => {
+    const body = await c.req.arrayBuffer();
+    c.req.raw = new Request(c.req.raw, { body });
+  });
+}
+
 /** The checked body. The errors tell apart what a developer has to do about it, and never repeat what was sent. */
 export async function readRequest<const S extends v.GenericSchema>(
   c: Context,

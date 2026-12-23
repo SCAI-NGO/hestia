@@ -184,6 +184,8 @@ export class FakeDevice implements Hestia {
   connected = true;
   /** Another device has removed this one. */
   keyChanged = false;
+  /** Somebody else is signed in, or the server is a new one. */
+  otherData = false;
 
   constructor(server: FakeServer, state: VaultState) {
     this.#server = server;
@@ -332,6 +334,10 @@ export class FakeDevice implements Hestia {
       entry.used = true;
     },
     removeOtherDevices: async (proof) => this.#check(proof),
+    moveHere: async (proof) => {
+      this.#check(proof);
+      this.otherData = false;
+    },
     forget: async () => {
       this.#state = 'none';
     },
@@ -362,6 +368,7 @@ export class FakeDevice implements Hestia {
     if (!this.connected) throw fail('signed_out');
     if (this.#state !== 'unlocked') throw fail('locked');
     if (this.keyChanged) throw fail('key_changed');
+    if (this.otherData) throw fail('other_vault');
     return this.#server.answer(work);
   }
 }

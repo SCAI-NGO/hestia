@@ -29,7 +29,7 @@ An **admin** of a server for several people sees on its page: names, roles, who 
 | When the last backup was made | Until the next one |
 | Open invitations: a hash of the link, the role, a suggested username, who made it and until when it works | Until used or withdrawn, or within an hour after it has run out |
 | What admins did: who invited, suspended, removed and so on, and when. Accounts by their number, no names | A year |
-| Name, address and domain of each app that was let in, and when | Until the data is deleted; the access itself until it ends |
+| Name, address and domain of each app that was let in, and when | Until the data is deleted; the access itself until it ends. After an account is deleted, an entry without the person stays, so that the app can still be told that it is signed out ([why](adr/0017-which-origins-may-call.md)) |
 | For each record: a number for it and for its collection, its revision, its encrypted size, and which collection numbers belong together | Until it is replaced or deleted; a deleted one leaves a marker with the **day** |
 | Part of that: how far a revision is from the one before. It says roughly how often that device has written in this app so far, and so may tell devices apart. | Likewise |
 | For each file: a number, its size to the byte, a checksum of the encrypted file, the day it was stored | Until it is deleted |

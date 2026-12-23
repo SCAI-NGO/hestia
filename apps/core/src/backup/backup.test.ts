@@ -16,7 +16,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openControl } from '../db/control.ts';
 import { appOrigin, signedIn, TestApp } from '../oauth/testing.ts';
-import { TestServer } from '../testing.ts';
+import { cookieFrom, TestServer } from '../testing.ts';
 import { backUp, removeLeftovers } from './backup.ts';
 import { refuseHalfRestored, restore } from './restore.ts';
 import { ending, entriesOf, entry } from './tar.ts';
@@ -87,13 +87,14 @@ const bytes = randomBytes(5000);
 let server: TestServer;
 let cookie: string;
 let token: string;
+let space: string;
 let target: string;
 beforeEach(async () => {
   server = new TestServer();
   target = mkdtempSync(join(tmpdir(), 'hestia-restored-'));
   cookie = await signedIn(server);
   const app = await TestApp.register(server, appOrigin, 'example.notes', 'records blobs');
-  token = (await app.connect(cookie)).access_token;
+  ({ access_token: token, space } = await app.connect(cookie));
   await put('first');
   await api('POST', '/blobs', JSON.stringify({ id: blobId, size: bytes.length }));
   await api('PATCH', `/blobs/${blobId}`, bytes, { 'Upload-Offset': '0' });
@@ -246,6 +247,19 @@ describe('restoring', () => {
       expect((await restored.signIn()).status).toBe(204);
       const old = await restored.get('/api/v1/records', { Authorization: `Bearer ${token}` });
       expect(old.status).toBe(401);
+    } finally {
+      restored.stop();
+    }
+  });
+
+  test('calls a space what it was called before, or every device would ask whose key it has', async () => {
+    await bringBack((await made()).archive);
+    const restored = new TestServer({ HESTIA_DATA_DIR: target });
+    try {
+      restored.time = server.time;
+      const app = await TestApp.register(restored, appOrigin, 'example.notes', 'records blobs');
+      const again = await app.connect(cookieFrom(await restored.signIn()));
+      expect(again.space).toBe(space);
     } finally {
       restored.stop();
     }

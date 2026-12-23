@@ -12,6 +12,8 @@ const words: Partial<Record<HestiaErrorCode, string>> = {
     'You already have a vault on this server. Add this device from another one, or use your recovery key.',
   key_changed:
     'Another device has changed the key. Bring the new one here with a code or the new recovery key.',
+  other_vault:
+    'The key on this device is for other data than you are signed in to now. Nothing was read or written.',
 };
 
 /** What the app itself has to tell the person. */

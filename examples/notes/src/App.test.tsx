@@ -252,6 +252,26 @@ describe('the key', () => {
     expect(status()).toMatch(/Saved/);
   });
 
+  test('is not used for other data, unless the person takes it there', async () => {
+    await open();
+    await write('typed since');
+    hestia.otherData = true;
+    await press('Save');
+    expect(alert()).toMatch(/other data/);
+    expect(hestia.written).toEqual([]);
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    expect(document.body.textContent).toContain('not yours');
+    await type('Passphrase', 'wrong');
+    await press('Take my key there');
+    expect(alert()).toMatch(/not the passphrase/);
+    await user.clear(screen.getByLabelText('Passphrase'));
+    await type('Passphrase', passphrase);
+    await press('Take my key there');
+    expect(field().value).toBe('typed since');
+    await press('Save');
+    expect(status()).toMatch(/Saved/);
+  });
+
   test('was locked in another tab: what is typed stays', async () => {
     await open();
     await write('typed since');

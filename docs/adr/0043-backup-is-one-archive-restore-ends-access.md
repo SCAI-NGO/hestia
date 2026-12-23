@@ -26,6 +26,7 @@ Section 12 of the design asks for `backup`, `restore` and `verify`, and a new ep
 
 ## Consequences
 
+- Spaces keep their names ([0050](0050-the-vault-knows-whose-data-it-is-for.md)), so no device asks whose key it has.
 - After a restore, each person signs in and connects each app again.
 - Whoever has the archive has what the server's disk has, except for content that apps encrypt. The README says to encrypt it.
 - A removed device keeps its old key: what was signed out after the backup should be signed out again in the app, so that the vault's key changes.

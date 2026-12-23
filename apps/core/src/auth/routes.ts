@@ -220,8 +220,8 @@ export function authRoutes(
   });
 
   app.post('/apps/end', async (c) => {
-    const { userId } = requireSession(control, config, c.req.raw, now, { removed: true });
     const app = await readBody(c, AppRef);
+    const { userId } = requireSession(control, config, c.req.raw, now, { removed: true });
     control
       .transaction(() => {
         endApp(control, userId, app, Math.floor(now() / 1000));

@@ -39,12 +39,12 @@ export function App({ device, connection, create, activity, storage }: AppProps)
   const [vault, setVault] = useState<VaultState>(connection.vault);
   /** Why the notes and files have gone from the page without anyone having asked for it. */
   const [ended, setEnded] = useState<HestiaError | null>(null);
-  const keyChanged = ended?.code === 'key_changed' || ended?.code === 'other_vault';
   const refresh = async (error?: unknown) => {
     const isEnd = error instanceof HestiaError && ends.has(error.code);
-    setEnded(isEnd ? error : null);
-    // The old key still opens what lies on this device, so the SDK leaves the vault open. This app keeps next to
-    // nothing here, and can only ask for the new key.
+    // Another error, such as a mistyped passphrase, does not undo it.
+    setEnded((before) => (isEnd ? error : error === undefined ? null : before));
+    // The key still opens what lies on this device, so the SDK leaves the vault open. This app keeps next to nothing
+    // here, and can only ask for another key.
     if (isEnd && (error.code === 'key_changed' || error.code === 'other_vault'))
       hestia.vault.lock();
     setSignedIn(await hestia.signedIn());
@@ -75,9 +75,7 @@ export function App({ device, connection, create, activity, storage }: AppProps)
             {inWords(ended)}
           </p>
         )}
-        {signedIn && (
-          <Vault hestia={hestia} state={vault} device={device} keyChanged={keyChanged} />
-        )}
+        {signedIn && <Vault hestia={hestia} state={vault} device={device} ended={ended?.code} />}
         {signedIn && vault === 'unlocked' && (
           <Data hestia={hestia} storage={storage} onError={refresh} />
         )}

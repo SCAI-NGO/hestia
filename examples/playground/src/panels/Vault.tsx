@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { type Hestia, shortestPassphrase, type VaultState } from 'hestia-client';
+import {
+  type Hestia,
+  type HestiaErrorCode,
+  shortestPassphrase,
+  type VaultState,
+} from 'hestia-client';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { CarefulButton, Field, Panel, Refresh, type Task, useTask } from '../components.tsx';
 import { Told } from '../sdk/errors.ts';
@@ -17,13 +22,13 @@ export function Vault({
   hestia,
   state,
   device,
-  keyChanged,
+  ended,
 }: {
   hestia: Hestia;
   state: VaultState;
   device: number;
-  /** The passphrase opens only the old key now. */
-  keyChanged: boolean;
+  /** After `key_changed` the passphrase opens only the old key, after `other_vault` one for other data. */
+  ended: HestiaErrorCode | undefined;
 }) {
   const task = useTask();
   return (
@@ -33,7 +38,7 @@ export function Vault({
       sources={{ 'src/sdk/vault.ts': source }}
     >
       {state === 'none' && <Begin hestia={hestia} task={task} fresh />}
-      {state === 'locked' && <Locked hestia={hestia} task={task} keyChanged={keyChanged} />}
+      {state === 'locked' && <Locked hestia={hestia} task={task} ended={ended} />}
       {state === 'unlocked' && <Open hestia={hestia} task={task} device={device} />}
       {task.outcome}
     </Panel>
@@ -125,7 +130,7 @@ function Begin({ hestia, task, fresh }: Props & { fresh: boolean }) {
   );
 }
 
-function Locked({ hestia, task, keyChanged }: Props & { keyChanged: boolean }) {
+function Locked({ hestia, task, ended }: Props & { ended: HestiaErrorCode | undefined }) {
   const refresh = useContext(Refresh);
   const passkey = usePasskey(hestia);
   const [passphrase, setPassphrase] = useState('');
@@ -134,6 +139,13 @@ function Locked({ hestia, task, keyChanged }: Props & { keyChanged: boolean }) {
       await hestia.vault.unlock(proofOf(typed));
       await refresh();
       return undefined;
+    });
+  const move = () =>
+    task.run(async () => {
+      await hestia.vault.moveHere({ passphrase });
+      await hestia.vault.unlock({ passphrase });
+      await refresh();
+      return 'The vault belongs to this server and account now.';
     });
   return (
     <>
@@ -161,8 +173,20 @@ function Locked({ hestia, task, keyChanged }: Props & { keyChanged: boolean }) {
             </button>
           )}
         </div>
+        {ended === 'other_vault' && (
+          <div className="decision">
+            <p>
+              Either somebody else used this browser before you: then leave their vault alone, and
+              use a browser profile of your own. Or it is your vault, and the server was set up
+              anew: then type its passphrase above.
+            </p>
+            <button type="button" disabled={task.busy || !passphrase} onClick={move}>
+              It is mine: move my vault here
+            </button>
+          </div>
+        )}
       </form>
-      <details open={keyChanged}>
+      <details open={ended === 'key_changed'}>
         <summary>Passphrase forgotten, or the key changed?</summary>
         <div className="stack">
           <Begin hestia={hestia} task={task} fresh={false} />

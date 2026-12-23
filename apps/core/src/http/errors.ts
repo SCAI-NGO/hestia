@@ -36,9 +36,25 @@ export function onError(error: Error, c: Context): Response {
     const body: ErrorBody = { error: { code: error.code, message: error.message } };
     return c.json(body, error.status, error.headers);
   }
-  console.error(error);
+  console.error(described(error));
   const body: ErrorBody = { error: { code: 'internal', message: 'Something went wrong.' } };
   return c.json(body, 500);
+}
+
+/**
+ * An error for the log. Those of the file system are named by their code only: their message and their properties hold
+ * the path, and with it an organisation's and a file's ID.
+ */
+function described(error: unknown): string {
+  if (!(error instanceof Error)) return 'Something other than an error was thrown.';
+  const { code, syscall, path } = error as NodeJS.ErrnoException;
+  const what =
+    path === undefined && syscall === undefined
+      ? `${error.name}: ${error.message}`
+      : `${code ?? error.name} (${syscall ?? 'file system'})`;
+  const places = (error.stack ?? '').split('\n').filter((line) => /^\s+at /.test(line));
+  const cause = error.cause === undefined ? [] : [`caused by ${described(error.cause)}`];
+  return [what, ...places, ...cause].join('\n');
 }
 
 /** The JSON body of a request, checked. The error never repeats what was sent. */

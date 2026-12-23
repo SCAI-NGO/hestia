@@ -50,7 +50,7 @@ Someone who forces the person to unlock; a device that is taken over; malicious 
 | Encryption on the device, OPAQUE, key lifecycle (recovery, several devices, changing the key) | Built; [how](client-security.md) |
 | This page and the [plaintext declaration](plaintext-declaration.md) | Here |
 | AGPL-3.0 for everything that runs as a service | In place |
-| Pinned dependencies, signed images, list of components for each image | In place for published images |
+| Pinned dependencies, signed images, list of components for each image | Pinned: in place. Signature and list: built, switched on once the repository is public |
 | No content or identifiers in logs | In place, checked automatically |
 | **Security audit** | [Our own](audits/2026-12-23-before-0.1.0-pre.1.md), before 0.1.0-pre.1. An independent one is open. |
 | **Client integrity:** web app bundles that can be rebuilt and checked | Open |

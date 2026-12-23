@@ -26,6 +26,8 @@ export class MemoryBackend implements Backend {
   othersEnded = 0;
   /** Changes when a device signs in anew. */
   signedIn = 'first';
+  /** Another text for another person. */
+  whose = 'mine';
   /** Throws instead of answering, before or after the work is done. */
   fails: { on: string; when: 'before' | 'after' } | undefined;
   #rev = 0;
@@ -61,6 +63,9 @@ export class MemoryBackend implements Backend {
   }
   async session() {
     return this.signedIn;
+  }
+  async space() {
+    return this.whose;
   }
   endOthers() {
     return this.#answer('endOthers', () => void this.othersEnded++);

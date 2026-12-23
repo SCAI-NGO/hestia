@@ -3,6 +3,8 @@
 // Two people in two browsers on one server.
 import type { Page } from '@playwright/test';
 import {
+  allow,
+  askToConnect,
   connect,
   expect,
   expectLoaded,
@@ -14,6 +16,7 @@ import {
   note,
   save,
   setUp,
+  signIn,
   status,
   test,
   unlock,
@@ -119,6 +122,65 @@ test('an admin invites someone, who has a space of their own until they are shut
   await unlock(page);
   await expectLoaded(page, adminText);
   expectStatus(problems, 403);
+});
+
+test('someone else in the same browser does not get the first one’s key', async ({
+  page,
+  stack,
+  browser,
+}) => {
+  test.slow();
+  const [adminPassword, robinPassword] = [marked('synthetic admin'), marked('synthetic robin')];
+  await setUp(page, stack, adminPassword);
+  await page.goto(`${stack.url}/people`);
+  await page.getByRole('button', { name: 'Invite someone' }).click();
+  await page.getByLabel('Your own password').fill(adminPassword);
+  await page.getByRole('button', { name: 'Make a link' }).click();
+  const link = (await page.locator('code').textContent()) ?? '';
+  const text = marked('The admin’s note');
+  await connect(page, stack);
+  await save(page, text);
+  await expectSaved(page);
+
+  // The admin goes, robin comes.
+  await page.getByRole('button', { name: 'Disconnect' }).click();
+  await page.context().clearCookies();
+  await page.goto(link);
+  await page.getByLabel('Username').fill('robin');
+  await fillPassword(page, robinPassword);
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expectPage(page, 'You are signed in');
+  await askToConnect(page, stack);
+  await allow(page, stack);
+  await unlock(page);
+  await expect(page.getByRole('heading', { name: 'Whose key is this?' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Save' })).toHaveCount(0);
+
+  const other = await browser.newContext();
+  try {
+    // Nothing was planted in robin's space: in a browser of their own they can begin.
+    const theirs = await other.newPage();
+    await theirs.goto(stack.url);
+    await theirs.getByLabel('Username').fill('robin');
+    await theirs.getByLabel('Password').fill(robinPassword);
+    await theirs.getByRole('button', { name: 'Sign in' }).click();
+    await expectPage(theirs, 'You are signed in');
+    await connect(theirs, stack);
+  } finally {
+    await other.close();
+  }
+
+  // The admin comes back, and all is as it was.
+  await page.getByRole('button', { name: 'Disconnect' }).click();
+  await page.context().clearCookies();
+  await page.goto(stack.app);
+  await page.getByLabel('Your server').fill(stack.url);
+  await page.getByRole('button', { name: 'Connect', exact: true }).click();
+  await signIn(page, adminPassword);
+  await expectPage(page, 'Let this app in?');
+  await allow(page, stack);
+  await unlock(page);
+  await expectLoaded(page, text);
 });
 
 test('a new sign-in link replaces a forgotten password, and the note is still there', async ({

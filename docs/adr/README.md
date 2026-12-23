@@ -48,3 +48,4 @@ To add one: copy [`template.md`](template.md) to `NNNN-short-title.md` with the 
 | [0040](0040-tell-an-app-whose-space-it-is.md) | Tell an app whose space it reaches, by a name of its own | Accepted |
 | [0041](0041-an-app-may-stretch-the-passphrase-itself.md) | Let an app do the passphrase's Argon2id elsewhere | Accepted |
 | [0042](0042-suspending-ends-accesses-for-good.md) | End the accesses of a suspended person for good | Accepted |
+| [0050](0050-the-vault-knows-whose-data-it-is-for.md) | Bind the key on a device to the space it was made for | Accepted |

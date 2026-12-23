@@ -16,6 +16,7 @@ import type { Api } from './api.ts';
 import type { RawBlobs } from './blobs.ts';
 import type { Envelopes } from './envelopes.ts';
 import { HestiaError } from './http.ts';
+import { signedOut } from './oauth.ts';
 import type { RawRecords } from './raw-records.ts';
 
 /**
@@ -57,6 +58,12 @@ export interface Vault {
    * again. The recovery key ends as well: make a new one right away.
    */
   removeOtherDevices(proof: Proof): Promise<void>;
+  /**
+   * After `other_vault`: the vault is for the data of whoever used this device before, or of a server that has been set
+   * up anew. If the person says it is theirs, this takes it to the server and account they are signed in to now. Throws
+   * `other_vault` again if there is data already.
+   */
+  moveHere(proof: Proof): Promise<void>;
   /** Removes the vault from this device. What is on the server stays. */
   forget(): Promise<void>;
 
@@ -92,7 +99,7 @@ export function backendOf(
   envelopes: Envelopes,
   records: RawRecords,
   blobs: RawBlobs | undefined,
-  session: () => Promise<string>,
+  { session, space }: { session: () => Promise<string>; space: () => Promise<string | undefined> },
 ): Backend {
   return {
     address,
@@ -112,6 +119,11 @@ export function backendOf(
       (await records.changes({ since: 0, bodies: false })).records.length > 0 ||
       ((await blobs?.list())?.blobs.length ?? 0) > 0,
     session,
+    async space() {
+      const name = await space();
+      if (name === undefined) throw signedOut();
+      return name;
+    },
     async endOthers() {
       await api('/connections/end-others', { method: 'POST' }, [204]);
     },
@@ -138,6 +150,7 @@ export function vaultOf(options: KeyringOptions): { vault: Vault; format: () => 
     createDeviceCode: (proof) => translated(() => keyring.createDeviceCode(proof)),
     join: (code, passphrase) => translated(() => keyring.join(code, passphrase)),
     removeOtherDevices: (proof) => translated(() => keyring.removeOtherDevices(proof)),
+    moveHere: (proof) => translated(() => keyring.moveHere(proof)),
     forget: () => keyring.forget(),
     seal: (name, value) =>
       translated(async () => (await keyring.localFormat()).sealLocal(name, value)),

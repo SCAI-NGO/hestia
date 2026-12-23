@@ -65,7 +65,8 @@ type Entry = 'tokens' | 'pending' | 'registration';
 
 export type SignInResult = 'signed-in' | 'declined' | 'nothing-to-do';
 
-const signedOut = () => new HestiaError('signed_out', 'You are not connected. Connect again.');
+export const signedOut = () =>
+  new HestiaError('signed_out', 'You are not connected. Connect again.');
 
 /** Signs in and keeps the access alive. All tabs of the app work on the same store. */
 export class OAuth {

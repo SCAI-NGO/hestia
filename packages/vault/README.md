@@ -73,6 +73,7 @@ The marker lies on the server as well, label `vault`.
 - **After seven days the passphrase is asked for,** so that nobody forgets it. The app enforces this, not cryptography: whoever has the device *and* the passkey could get round it.
 - **Removing all other devices** first ends their access on the server, then makes a new key, deletes the recovery key and every open device code, and writes the new marker. What the other devices have read already stays readable to them. What is written afterwards does not.
 - **Whoever finds a marker with a higher number** has been removed, or was away meanwhile, and has to join again before writing.
+- **A device keeps the name of the space beside the wrapped keys.** If the server names another one, nothing is read or sent (`other_vault`), until the person takes the vault there with passphrase or passkey (`moveHere`). That works only where there is no data of another vault.
 - **Codes, recovery keys and signing out others** ask the server first whether this device has the present key.
 - **A file is read twice,** for its ID and for encrypting. If a piece has changed in between, it is not encrypted.
 - **A server can go back to an older state** that was valid once. Only the app can notice, by remembering the highest `rev` it has seen of each record.

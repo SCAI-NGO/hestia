@@ -94,6 +94,23 @@ test('a new device joins with a code, and the old one says so', async () => {
   expect(await two.vault.state()).toBe('none');
 });
 
+test('a vault for other data is locked, until the person moves it', async () => {
+  const hestia = await server.device();
+  hestia.otherData = true;
+  await open('unlocked', hestia);
+  expect(await screen.findByText(/for other data/)).toBeTruthy();
+  expect(screen.queryByRole('region', { name: 'Notes' })).toBeNull();
+  const field = screen.getByLabelText('Passphrase of this device');
+  await person.type(field, 'not the right one');
+  await press('It is mine: move my vault here');
+  expect(await screen.findByText('wrong_passphrase')).toBeTruthy();
+  await person.clear(field);
+  await person.type(field, passphrase);
+  await press('It is mine: move my vault here');
+  expect(await screen.findByLabelText('New note')).toBeTruthy();
+  expect(screen.queryByText(/for other data/)).toBeNull();
+});
+
 test('removing the other devices asks first and shows the new recovery key', async () => {
   await open();
   await person.click(screen.getByText('Manage the vault'));

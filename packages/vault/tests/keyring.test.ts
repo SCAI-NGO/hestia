@@ -181,6 +181,7 @@ describe('a new vault', () => {
       'format',
       'keys',
       'passphrase',
+      'space',
       'typedAt',
     ]);
   });
@@ -503,11 +504,101 @@ test('data of another vault is noticed before anything is read or written', asyn
   await fails(here.format(), 'other_vault');
 });
 
-test('a new, empty backend is told whose data it will hold', async () => {
-  const device = await created();
-  backend = new MemoryBackend();
-  const here = open(device.store);
-  await here.unlock({ passphrase });
-  await here.format();
-  expect(await backend.labels()).toEqual(['vault']);
+describe('whose data it is', () => {
+  /** A backend where somebody else is signed in, or the same person on a server set up anew: nobody can tell. */
+  const elsewhere = () => {
+    backend = new MemoryBackend();
+    backend.whose = 'other';
+  };
+  const unlocked = async (store: MemoryStore) => {
+    const device = open(store);
+    await device.unlock({ passphrase });
+    return device;
+  };
+
+  test('the key goes nowhere but where the vault was made, and leaves nothing there', async () => {
+    const { store } = await created();
+    elsewhere();
+    const here = await unlocked(store);
+    await fails(here.format(), 'other_vault');
+    await fails(here.createDeviceCode({ passphrase }), 'other_vault');
+    await fails(here.createRecoveryKey({ passphrase }), 'other_vault');
+    await fails(here.removeOtherDevices({ passphrase }), 'other_vault');
+    expect(await backend.labels()).toEqual([]);
+    expect(backend.othersEnded).toBe(0);
+    // So the other person can still begin.
+    await created();
+    // What lies on the device is still the first one's.
+    expect(await here.localFormat()).toBeDefined();
+  });
+
+  test('an open vault notices that somebody else has signed in', async () => {
+    const device = await created();
+    await device.format();
+    backend.whose = 'other';
+    backend.signedIn = 'second';
+    await fails(device.format(), 'other_vault');
+    backend.whose = 'mine';
+    backend.signedIn = 'third';
+    await device.format();
+  });
+
+  test('a device that has joined, or restored, is bound as well', async () => {
+    const first = await created();
+    const joined = open();
+    await joined.join((await first.createDeviceCode({ passphrase })).code, other);
+    const restored = open();
+    await restored.restore(await first.createRecoveryKey({ passphrase }), other);
+    elsewhere();
+    for (const { store } of [joined, restored]) {
+      const here = open(store);
+      await here.unlock({ passphrase: other });
+      await fails(here.format(), 'other_vault');
+    }
+  });
+
+  test('it stays bound whatever changes on the device', async () => {
+    const device = await created();
+    await device.changePassphrase({ passphrase }, passphrase);
+    await device.addPasskey({ passphrase }, 'synthetic');
+    await device.removePasskey();
+    await device.removeOtherDevices({ passphrase });
+    elsewhere();
+    await fails((await unlocked(device.store)).format(), 'other_vault');
+  });
+
+  test('a vault from before is bound where it is used next', async () => {
+    const { store } = await created();
+    const [place, kept] = [...store.entries][0] as [string, Record<string, unknown>];
+    const { space: _, ...older } = kept;
+    store.entries.set(place, older);
+    await (await unlocked(store)).format();
+    expect(store.entries.get(place)).toMatchObject({ space: 'mine' });
+    elsewhere();
+    await fails((await unlocked(store)).format(), 'other_vault');
+  });
+
+  test('the person can move it to a new, empty backend', async () => {
+    const { store } = await created();
+    elsewhere();
+    const here = await unlocked(store);
+    await fails(here.moveHere({ passphrase: other }), 'wrong_passphrase');
+    await fails(here.format(), 'other_vault');
+    await here.moveHere({ passphrase });
+    await here.format();
+    expect(await backend.labels()).toEqual(['vault']);
+    await (await unlocked(store)).format();
+  });
+
+  test('but not to where there is data already, or another vault', async () => {
+    const { store } = await created();
+    elsewhere();
+    backend.stored = true;
+    const here = await unlocked(store);
+    await fails(here.moveHere({ passphrase }), 'other_vault');
+    backend.stored = false;
+    await created();
+    await fails(here.moveHere({ passphrase }), 'other_vault');
+    await fails(here.format(), 'other_vault');
+  });
 });

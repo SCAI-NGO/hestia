@@ -37,6 +37,8 @@ export interface Backend {
   hasData(): Promise<boolean>;
   /** Another text each time this device was let in anew. Asks nobody. */
   session(): Promise<string>;
+  /** Names whose data it is: the same on all devices of a person, another text for anybody else. */
+  space(): Promise<string>;
   /** Ends the access of every other device. */
   endOthers(): Promise<void>;
 }
@@ -67,6 +69,8 @@ interface Kept {
   readonly passkey?: { id: string; salt: string; wrapped: string };
   /** When the passphrase was typed last, in milliseconds. */
   readonly typedAt: number;
+  /** Whose data the keys are for, as the backend names it. Missing in vaults from before it was kept. */
+  readonly space?: string;
 }
 
 export interface KeyringOptions {
@@ -135,10 +139,7 @@ export class Keyring {
     const format = await this.localFormat();
     const session = await this.#options.backend.session();
     if (this.#checked?.session !== session) {
-      const result = this.#compare(format).then(async ({ says }) => {
-        // Not beside a tab that is just making a recovery key: what has to be repaired is removed (#check).
-        if (says === 'outdated') await this.#alone(() => this.#check(format));
-      });
+      const result = this.#belongs(format);
       const checked = { session, result };
       this.#checked = checked;
       result.catch(() => {
@@ -154,6 +155,7 @@ export class Keyring {
     checkStrength(passphrase);
     return this.#alone(async () => {
       const { backend, store } = this.#options;
+      const space = await backend.space();
       if ((await this.#kept()) || (await backend.get(markerLabel)) || (await backend.hasData())) {
         throw vaultExists();
       }
@@ -162,6 +164,7 @@ export class Keyring {
         passphrase,
         vaultId,
         [await newKey(['encrypt'])],
+        space,
         this.#options.stretch,
       );
       // Kept before the backend hears of it: the other way round, a crash in between would leave a vault that nobody
@@ -336,10 +339,51 @@ export class Keyring {
     });
   }
 
+  /**
+   * Binds the vault to the data the backend has now: for a person whose backend was set up anew, or who goes to another
+   * one. Only the person knows that it is theirs, so ask them. Throws `other_vault` if there is data already.
+   */
+  async moveHere(proof: Proof): Promise<void> {
+    await this.#alone(async () => {
+      const { backend } = this.#options;
+      const { kept, lock } = await this.#opened(proof);
+      const space = await backend.space();
+      const format = await openWith(kept, lock);
+      const { marker } = await this.#compare(format);
+      if (!marker && (await backend.hasData())) throw otherVault();
+      await this.#check(format);
+      await this.#options.store.set(this.#place, { ...kept, space });
+    });
+  }
+
   /** Removes the vault from this device. Without another device or the recovery key, everything is lost. */
   async forget(): Promise<void> {
     await this.#alone(() => this.#options.store.delete(this.#place));
     this.lock();
+  }
+
+  /** Whether the vault may be used with the backend as it is now. Whatever is missing there or here is added. */
+  async #belongs(format: Format): Promise<void> {
+    const bound = await this.#isBound(await this.#needed());
+    const { says } = await this.#compare(format);
+    if (bound && says === 'same') return;
+    // Not beside a tab that is just making a recovery key: what has to be repaired is removed (#check).
+    await this.#alone(async () => {
+      const kept = await this.#needed();
+      const space = await this.#options.backend.space();
+      await this.#check(format);
+      if (kept.space === undefined) await this.#options.store.set(this.#place, { ...kept, space });
+    });
+  }
+
+  /**
+   * False for a vault from before spaces were kept. Throws if the backend's data is somebody else's: to a new person's
+   * empty space the vault would announce itself, and lock them out of their own.
+   */
+  async #isBound({ space }: Kept): Promise<boolean> {
+    if (space === undefined) return false;
+    if (space !== (await this.#options.backend.space())) throw otherVault();
+    return true;
   }
 
   /** Throws unless the backend's data is this vault's, and its key still the present one or an older one. */
@@ -350,7 +394,7 @@ export class Keyring {
       throw new VaultError('key_changed', 'Another device has changed the key. Join again.');
     }
     if (says === 'other_vault') {
-      throw new VaultError('other_vault', 'The data there belongs to another vault.');
+      throw otherVault();
     }
     return { marker, says };
   }
@@ -378,6 +422,7 @@ export class Keyring {
   #receive(secret: Bytes, label: string, purpose: Purpose, passphrase: string): Promise<void> {
     return this.#alone(async () => {
       const bad = () => new VaultError('bad_code', 'This code is wrong, or it was used or ended.');
+      const space = await this.#options.backend.space();
       const envelope = await this.#options.backend.get(label);
       if (!envelope) throw bad();
       const by = await wrappingKey(secret, purpose);
@@ -386,7 +431,7 @@ export class Keyring {
       });
       const before = await this.#kept();
       if (before && toHex(vaultIdOf(before)) !== toHex(vaultId)) throw vaultExists();
-      const kept = await lockedBy(passphrase, vaultId, keys, this.#options.stretch);
+      const kept = await lockedBy(passphrase, vaultId, keys, space, this.#options.stretch);
       const format = await openWith(kept, await this.#lockKey(kept, { passphrase }));
       // An envelope from before a change of the key would bring this device nothing.
       await this.#check(format);
@@ -428,6 +473,7 @@ export class Keyring {
    */
   async #carried(proof: Proof) {
     const opened = await this.#opened(proof);
+    await this.#isBound(opened.kept);
     await this.#check(await openWith(opened.kept, opened.lock));
     const { keys } = await unwrapKeys(
       fromBase64url(opened.kept.keys),
@@ -446,6 +492,12 @@ export class Keyring {
 const vaultExists = () =>
   new VaultError('vault_exists', 'This app has a vault already. Join it from another device.');
 
+const otherVault = () =>
+  new VaultError(
+    'other_vault',
+    'The key on this device is for other data. Perhaps somebody else is signed in, or the server is a new one.',
+  );
+
 const vaultIdOf = (kept: Kept): Bytes => fromBase64url(kept.keys).slice(0, 16);
 
 const isSame = (format: Format, kept: Kept) =>
@@ -457,6 +509,7 @@ async function lockedBy(
   passphrase: string,
   vaultId: Bytes,
   keys: readonly CryptoKey[],
+  space: string,
   by: Stretch | undefined,
 ): Promise<Kept> {
   const lock = await newKey(['wrapKey', 'unwrapKey']);
@@ -465,6 +518,7 @@ async function lockedBy(
     keys: toBase64url(await wrapKeys(vaultId, keys, lock, 'device')),
     passphrase: await wrapByPassphrase(lock, passphrase, vaultId, by),
     typedAt: Date.now(),
+    space,
   };
 }
 

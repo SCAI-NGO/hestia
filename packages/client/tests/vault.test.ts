@@ -129,7 +129,26 @@ test('a lost device is out, and what is written afterwards is closed to it', asy
   expect(await read(again)).toMatchObject({ value: 'after' });
 });
 
-test('a server set up anew learns whose data it gets', async () => {
+test('somebody else in the same browser gets nothing encrypted with the first one’s key', async () => {
+  await one.hestia.vault.create(passphrase);
+  await one.hestia.records.write([{ ...note, base: 0, value: 'synthetic' }]);
+  const other = new TestServer();
+  const second = await Device.connect(other, cookieFrom(await other.setUp()));
+  // They sign in where the first one's vault is still open.
+  const place = [...second.store.entries.keys()].find((key) => key.startsWith('tokens:')) ?? '';
+  const [mine, theirs] = [one.store.entries.get(place), second.store.entries.get(place)];
+  one.store.entries.set(place, theirs);
+  const before = one.calls.length;
+  await fails(one.hestia.records.write([{ ...note, base: 0, value: 'synthetic' }]), 'other_vault');
+  expect(one.calls.slice(before)).toEqual([]);
+  await second.hestia.vault.create(passphrase);
+  // And back.
+  one.store.entries.set(place, mine);
+  expect(await read(one)).toMatchObject({ value: 'synthetic' });
+  other.stop();
+});
+
+test('a server set up anew learns whose data it gets, once the person says so', async () => {
   await one.hestia.vault.create(passphrase);
   const other = new TestServer();
   const fresh = await Device.connect(other, cookieFrom(await other.setUp()));
@@ -137,6 +156,8 @@ test('a server set up anew learns whose data it gets', async () => {
     if (key.startsWith('vault:')) fresh.store.entries.set(key, value);
   }
   await fresh.hestia.vault.unlock({ passphrase });
+  await fails(read(fresh), 'other_vault');
+  await fresh.hestia.vault.moveHere({ passphrase });
   expect(await read(fresh)).toBeNull();
   expect((await fresh.raw.envelopes.list()).map(({ label }) => label)).toEqual(['vault']);
   other.stop();

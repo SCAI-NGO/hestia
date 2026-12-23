@@ -143,7 +143,7 @@ After that you can delete the folder.
 | `examples/notes` | An example app on an origin of its own: one note, encrypted, on several devices ([how it works](examples/notes/README.md)) | Apache-2.0 |
 | `compose.yaml`, `compose.server.yaml`, `caddy` | Starting it all: Hestia behind [Caddy](https://caddyserver.com), which does https | AGPL-3.0-only |
 | `compose.traefik.yaml` | Hestia behind a Traefik that runs already | AGPL-3.0-only |
-| `e2e` | Browser tests of the whole way, from setting up to a saved note | AGPL-3.0-only |
+| `e2e` | Browser tests of the whole way, from setting up to a saved note, and to a service at home | AGPL-3.0-only |
 | `tools` | Checks for the build | AGPL-3.0-only |
 | `spikes` | Throwaway experiments, not product code; results in [docs/spikes/](docs/spikes/) | Apache-2.0 |
 | `docs` | Design, decisions, spike results, plans | |
@@ -178,7 +178,7 @@ To see an app use it, run `pnpm --filter notes-example dev` beside it and open `
 
 CI runs all six on every pull request that changes code.
 
-**What is tested, and what is not.** In all three browsers: setting up, signing in, allowing and declining an app, saving and loading over a reload and over a restart of the server, several tabs at once, two devices with a code, signing the others out and coming back with the recovery key, two apps on one domain and on different ones, and that neither note nor password reaches the server. Passkeys only in Chromium, with a simulated one. Not tested:
+**What is tested, and what is not.** In all three browsers: setting up, signing in, allowing and declining an app, saving and loading over a reload and over a restart of the server, several tabs at once, two devices with a code, signing the others out and coming back with the recovery key, two apps on one domain and on different ones, and that neither note nor password reaches the server. The home link, with the official libraries of OpenAI, Ollama and MCP against made-up services, and that Hestia sees nothing of what they say. Passkeys only in Chromium, with a simulated one. Not tested:
 
 - **Real passkeys,** on a phone, a security key or in a password manager. Whether one can protect a key differs; the app says so when it cannot.
 

@@ -11,13 +11,13 @@ import { endGrant } from 'hestia-core/src/oauth/tokens.ts';
 import { cookieFrom, TestServer } from 'hestia-core/src/testing.ts';
 import { coreAt } from 'hestia-link/src/core.ts';
 import { Relay } from 'hestia-link/src/relay.ts';
-import { fromBase64Url, NewHomeResponse, writeLinkCode } from 'hestia-protocol';
+import { Frame, fromBase64Url, NewHomeResponse, writeLinkCode } from 'hestia-protocol';
 import { enrol, Line } from 'hestia-sidecar/src/line.ts';
 import { type LinkEntry, Store } from 'hestia-sidecar/src/store.ts';
 import { noise, service as startService } from 'hestia-sidecar/src/testing.ts';
 import * as v from 'valibot';
 import { HestiaError, type Service } from '../src/index.ts';
-import { linkTimes } from '../src/link/connection.ts';
+import { LinkConnection, linkTimes } from '../src/link/connection.ts';
 import { Device, passphrase } from './device.ts';
 
 const usual = { ...linkTimes };
@@ -469,6 +469,24 @@ describe('the connection', () => {
     later(50);
     expect((await fetch(url)).status).toBe(200);
     expect(opened).toBe(before + 1);
+  });
+
+  test('is of no use once the other side has said goodbye, even before the browser says so', () => {
+    const sent: unknown[] = [];
+    const socket = { readyState: 1, send: (data: unknown) => sent.push(data), close() {} };
+    const channel = { seal: (plain: Uint8Array) => plain, open: () => channel, free() {} };
+    const connection = new LinkConnection(
+      socket as unknown as WebSocket,
+      { finish: () => channel } as never,
+      { expiresAt: Date.now() + 1e6 } as never,
+      { onEnd() {} } as never,
+    );
+    connection.mux.post(Frame.SERVICES, 1);
+    expect([connection.usable, sent.length]).toEqual([true, 1]);
+    socket.readyState = 2;
+    connection.mux.post(Frame.SERVICES, 2);
+    expect([connection.usable, sent.length]).toEqual([false, 1]);
+    connection.end();
   });
 
   test('is replaced after an hour, and what runs may finish', async () => {

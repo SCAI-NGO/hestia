@@ -3,7 +3,11 @@ import { coreAt } from './core.ts';
 import { Relay } from './relay.ts';
 
 const relay = new Relay(coreAt(process.env.HESTIA_CORE_URL || 'http://core:8080'));
-const server = Bun.serve({ port: 8080, fetch: relay.fetch, websocket: relay.websocket });
+const server = Bun.serve({
+  port: Number(process.env.HESTIA_PORT || 8080),
+  fetch: relay.fetch,
+  websocket: relay.websocket,
+});
 
 setInterval(() => relay.tick(), 25_000);
 setInterval(() => void relay.check(), 30_000);

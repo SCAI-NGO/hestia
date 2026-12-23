@@ -63,7 +63,10 @@ export class LinkConnection {
     this.#onEnd = onEnd;
     this.mux = new Mux({
       channel: handshake.finish(),
-      send: (sealed) => socket.send(new Uint8Array(sealed)),
+      send: (sealed) => {
+        // Between the other side's goodbye and `onclose` a browser would only complain.
+        if (this.#open) socket.send(new Uint8Array(sealed));
+      },
       onEnd: () => this.#ended(),
     });
     socket.onmessage = ({ data }) => {
@@ -95,9 +98,14 @@ export class LinkConnection {
     const now = Date.now();
     return (
       !this.mux.ended &&
+      this.#open &&
       now - this.#heardAt < linkTimes.silence &&
       now - this.#openedAt < linkTimes.age
     );
+  }
+
+  get #open(): boolean {
+    return this.#socket.readyState === WebSocket.OPEN;
   }
 
   /** Gives the stream its number. */
@@ -140,7 +148,7 @@ export class LinkConnection {
     this.#renewal = setTimeout(async () => {
       try {
         const tokens = await this.#access();
-        if (this.mux.ended) return;
+        if (this.mux.ended || !this.#open) return;
         this.#socket.send(JSON.stringify({ token: tokens.accessToken }));
         this.#renewAfter(tokens);
       } catch {

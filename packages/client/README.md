@@ -161,6 +161,7 @@ Ask by class, never by name. What the person has entered as an address is the sa
 - **The link belongs to the vault:** all of the person's devices with this app have it, and locking the vault ends every connection. After `removeOtherDevices`, suggest a new link: the lost device has seen the old key.
 - **What the server still sees:** that someone is connected, when, and roughly how much is sent. Lengths are rounded up, times are not.
 - **`connect-src`** of your Content Security Policy needs the server with `wss:` as well as `https:`.
+- **The official libraries** of OpenAI, Ollama (`ollama/browser`) and MCP run unchanged this way, streaming and giving up included. Those of MCP bring Zod, which tries to make code from text; if your policy forbids that, load a module with `config({ jitless: true })` from `zod` before them, or the browser reports each try.
 - **The app can do whatever the service lets it do.** With Ollama this includes deleting models. The person decides at home which services an app gets.
 
 ## Limits

@@ -2,7 +2,7 @@
 
 A small self-hosted server that keeps encrypted data for any web app, handles login, relays API calls that browsers block, and lets people reach services on their own computers at home. It cannot read what it stores.
 
-> **Status: before the first release.** One person can claim a new server, sign in and let apps in, all in the browser. An app gets its tokens through OAuth, but the server cannot store anything for it yet. **No real data:** the security audit comes first.
+> **Status: before the first release.** One person can claim a new server, sign in and let apps in, all in the browser. An app gets its tokens through OAuth and can write and read its records; there is no client library and no example app yet. **No real data:** the security audit comes first.
 
 Hestia is a project of Second Circuit AI. It is not related to the Hestia Control Panel.
 
@@ -19,7 +19,7 @@ The approved design is [docs/hestia-v1-design.md](docs/hestia-v1-design.md), the
 
 | Folder | What | Licence |
 |---|---|---|
-| `apps/core` | The server: so far the account (`/auth/…`), connecting apps (`/.well-known/…`, `/oauth/…`) and `GET /healthz` | AGPL-3.0-only |
+| `apps/core` | The server: so far the account (`/auth/…`), connecting apps (`/.well-known/…`, `/oauth/…`), their records (`/api/v1/records/batch` and `/get`) and `GET /healthz` | AGPL-3.0-only |
 | `apps/core/web` | The server's own pages: set up, sign in and approve an app | AGPL-3.0-only |
 | `packages/protocol` | The list of service classes and the wire format, as far as it exists | Apache-2.0 |
 | `tools` | Checks for the build | AGPL-3.0-only |

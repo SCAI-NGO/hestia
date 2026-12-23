@@ -5,12 +5,14 @@ import { Hono } from 'hono';
 import { authRoutes } from './auth/routes.ts';
 import type { Config } from './config.ts';
 import type { TenantPool } from './db/pool.ts';
+import { bearer } from './http/bearer.ts';
 import { openToAll, openToApproved } from './http/cors.ts';
 import { ApiError, onError } from './http/errors.ts';
 import { Limiter, networkOf } from './http/limiter.ts';
 import { pages } from './http/pages.ts';
 import { sameOrigin, securityHeaders } from './http/security.ts';
 import { discoveryRoutes, oauthRoutes } from './oauth/routes.ts';
+import { recordRoutes } from './records/routes.ts';
 
 export interface AppDeps {
   readonly config: Config;
@@ -38,6 +40,7 @@ export function createApp({
   pagesDir = join(import.meta.dir, '../web/dist'),
 }: AppDeps): Hono<AppEnv> {
   const limiter = new Limiter(now);
+  const requireBearer = bearer({ config, control, now });
   const app = new Hono<AppEnv>();
   app.onError(onError);
   app.notFound((c) => onError(new ApiError(404, 'not_found', 'There is nothing here.'), c));
@@ -64,6 +67,7 @@ export function createApp({
   app.route('/auth', authRoutes({ config, control, tenants, now }, limiter));
   app.route('/.well-known', discoveryRoutes(config));
   app.route('/oauth', oauthRoutes({ config, control, now }, limiter));
+  app.route('/api/v1/records', recordRoutes({ tenants, now }, requireBearer('records')));
   app.route('/', pages(pagesDir));
   return app;
 }

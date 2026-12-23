@@ -22,7 +22,7 @@ beforeEach(async () => {
   server = new TestServer();
   const cookie = await signedIn(server);
   token = (await (await TestApp.register(server)).connect(cookie)).access_token;
-  // Nothing in the product uses `bearer` before the records do, so the test has a route of its own.
+  // Routes of its own, which show what `bearer` found out.
   const requireBearer = bearer({
     config: server.config,
     control: server.control,

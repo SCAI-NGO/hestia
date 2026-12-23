@@ -23,6 +23,13 @@ export class ApiError extends Error {
   }
 }
 
+export const diskFull = () =>
+  new ApiError(
+    507,
+    'disk_full',
+    'The disk of this server is full. Whoever runs it has to make room.',
+  );
+
 /** An error in the form OAuth clients expect; `code` is one of the OAuth standards' own. */
 export class OAuthError extends ApiError {}
 
@@ -35,6 +42,12 @@ export function onError(error: Error, c: Context): Response {
   if (error instanceof ApiError) {
     const body: ErrorBody = { error: { code: error.code, message: error.message } };
     return c.json(body, error.status, error.headers);
+  }
+  // The last bytes went in spite of the reserve, to whatever else lives on this disk.
+  if (/^(SQLITE_FULL|ENOSPC|EDQUOT)/.test((error as NodeJS.ErrnoException).code ?? '')) {
+    console.error('The disk is full.');
+    const { status, code, message } = diskFull();
+    return c.json({ error: { code, message } } satisfies ErrorBody, status);
   }
   console.error(described(error));
   const body: ErrorBody = { error: { code: 'internal', message: 'Something went wrong.' } };

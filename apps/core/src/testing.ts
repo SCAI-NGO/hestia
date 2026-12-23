@@ -29,7 +29,12 @@ export class TestServer {
 
   constructor(env: Record<string, string> = {}, pagesDir?: string) {
     this.#pagesDir = pagesDir;
-    this.#env = { HESTIA_PUBLIC_URL: origin, HESTIA_DATA_DIR: this.dir, ...env };
+    this.#env = {
+      HESTIA_PUBLIC_URL: origin,
+      HESTIA_DATA_DIR: this.dir,
+      HESTIA_DISK_RESERVE_BYTES: '0',
+      ...env,
+    };
     this.#origin = loadConfig(this.#env).publicUrl.origin;
     this.#running = this.start();
   }

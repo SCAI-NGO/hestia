@@ -128,6 +128,9 @@ const people = `
   ) STRICT;
 `;
 
+// How much this person may store. Null: what the server allows everybody.
+const limits = 'ALTER TABLE users ADD COLUMN limit_bytes INTEGER;';
+
 /** The database of the installation: who exists, which apps may do what. */
 export function openControl(dataDir: string): Database {
   return openDatabase(dataDir, 'control.sqlite', [
@@ -136,5 +139,6 @@ export function openControl(dataDir: string): Database {
     homes,
     proxyTargets,
     people,
+    limits,
   ]);
 }

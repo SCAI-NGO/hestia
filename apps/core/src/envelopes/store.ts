@@ -44,7 +44,10 @@ export function getEnvelope(
   return row && { ...row, body: Buffer.from(row.body).toString('base64url') };
 }
 
-/** Writes the envelope if `base` is its current revision, 0 meaning that there is none. */
+/**
+ * Writes the envelope if `base` is its current revision, 0 meaning that there is none. It counts as stored, but
+ * no limit refuses it: without its keys an app could not even shut out a lost device. There are few, and they are small.
+ */
 export function putEnvelope(
   db: Database,
   scope: RecordScope,
@@ -73,8 +76,10 @@ export function putEnvelope(
         )
         .get(space, domain) as { rev: number };
       db.query(
-        `INSERT OR REPLACE INTO envelopes (space, domain, label, body, expires_at, rev)
-         VALUES (?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO envelopes (space, domain, label, body, expires_at, rev)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT DO UPDATE SET body = excluded.body, expires_at = excluded.expires_at,
+           rev = excluded.rev`,
       ).run(space, domain, label, Buffer.from(body, 'base64url'), expiresAt, rev);
       return { status: 'ok', rev };
     })

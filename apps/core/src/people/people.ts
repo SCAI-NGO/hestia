@@ -96,11 +96,12 @@ export class People {
             since: number;
             removedAt: number | null;
             spaceId: string;
+            limit: number | null;
           },
           [string]
         >(
           `SELECT users.id, username, role, status AS state, created_at AS since,
-             removed_at AS removedAt, spaces.id AS spaceId
+             removed_at AS removedAt, spaces.id AS spaceId, limit_bytes AS "limit"
            FROM users JOIN spaces ON spaces.owner_user_id = users.id
            WHERE users.org_id = ? ORDER BY username`,
         )
@@ -144,7 +145,7 @@ export class People {
            ORDER BY at DESC, audit_log.rowid DESC LIMIT ?`,
         )
         .all(orgId, logLength);
-      return { people, invitations, log };
+      return { people, invitations, log, defaultLimit: this.#deps.config.spaceLimitBytes ?? null };
     });
   }
 
@@ -189,6 +190,17 @@ export class People {
         control.query('DELETE FROM invitations WHERE user_id = ? OR created_by = ?').run(id, id);
       }
       this.#log(admin, event, id);
+    });
+  }
+
+  /** How much someone may store, the admin's own account included. Null: what the server allows everybody. */
+  limit(adminId: string, id: string, bytes: number | null): void {
+    this.#asAdmin(adminId, (admin) => {
+      const { changes: found } = this.#deps.control
+        .query('UPDATE users SET limit_bytes = ? WHERE id = ? AND org_id = ?')
+        .run(bytes, id, admin.orgId);
+      if (found === 0) throw notFound();
+      this.#log(admin, 'person.limited', id);
     });
   }
 
@@ -351,16 +363,11 @@ export class People {
     return control.query('SELECT 1 FROM users WHERE username = ?').get(username) !== null;
   }
 
-  /** Only the sizes are read, not what is in there. */
   #bytesBySpace(orgId: string): Map<string, number> {
     const rows = this.#deps.tenants.use(orgId, (db) =>
       db
         .query<{ space: string; bytes: number }, []>(
-          `SELECT space, sum(bytes) AS bytes FROM (
-             SELECT space, sum(length(body)) AS bytes FROM records GROUP BY space
-             UNION ALL SELECT space, sum(length(body)) FROM envelopes GROUP BY space
-             UNION ALL SELECT space, sum(size) FROM blobs GROUP BY space
-           ) GROUP BY space`,
+          'SELECT space, sum(bytes) AS bytes FROM usage GROUP BY space',
         )
         .all(),
     );

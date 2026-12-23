@@ -131,6 +131,7 @@ function makeNew(folder: string, now: () => number): void {
       try {
         db.transaction(() => {
           db.query('UPDATE meta SET epoch = ?').run(newId());
+          db.run('UPDATE sequences SET epoch = NULL');
           db.run('DELETE FROM uploads');
           // Of somebody who was deleted at the moment the backup was made.
           const known = JSON.stringify(spaces.map(({ id }) => id));

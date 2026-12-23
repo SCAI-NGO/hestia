@@ -133,7 +133,9 @@ export async function unlock(page: Page) {
 /** Presses a button under “Your devices and keys”, which want the passphrase each time. */
 export async function manage(page: Page, button: string) {
   const field = page.getByLabel('Your passphrase');
-  if (!(await field.isVisible())) await page.getByText('Your devices and keys').click();
+  const closed = page.getByText('Your devices and keys');
+  await expect(closed).toBeVisible();
+  if (!(await field.isVisible())) await closed.click();
   await field.fill(passphrase);
   await page.getByRole('button', { name: button }).click();
 }
@@ -141,9 +143,9 @@ export async function manage(page: Page, button: string) {
 /** Brings the key to a browser that is connected already. */
 export async function join(page: Page, code: string) {
   const field = page.getByLabel('Code or recovery key');
-  if (!(await field.isVisible())) {
-    await page.getByRole('button', { name: 'I have a note on another device' }).click();
-  }
+  const other = page.getByRole('button', { name: 'I have a note on another device' });
+  await expect(field.or(other)).toBeVisible();
+  if (await other.isVisible()) await other.click();
   await field.fill(code);
   await page.getByLabel('Passphrase for this browser').fill(passphrase);
   await page.getByRole('button', { name: 'Join' }).click();

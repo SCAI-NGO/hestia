@@ -97,7 +97,7 @@ After that you can delete the folder.
 
 | Folder | What | Licence |
 |---|---|---|
-| `apps/core` | The server: so far the account (`/auth/…`), connecting apps (`/.well-known/…`, `/oauth/…`), their records (`/api/v1/records/batch`, `/get` and `/changes`), a live signal when they change (`/api/v1/events`) and `GET /healthz` | AGPL-3.0-only |
+| `apps/core` | The server: so far the account (`/auth/…`), connecting apps (`/.well-known/…`, `/oauth/…`), their records (`/api/v1/records/batch`, `/get` and `/changes`), a live signal when they change (`/api/v1/events`), key envelopes (`/api/v1/envelopes`) and `GET /healthz` | AGPL-3.0-only |
 | `apps/core/web` | The server's own pages: set up, sign in and approve an app | AGPL-3.0-only |
 | `packages/protocol` | The list of service classes and the wire format, as far as it exists | Apache-2.0 |
 | `packages/client` | The client library for web apps, `hestia-client`: signing in and records so far ([how to use it](packages/client/README.md)) | Apache-2.0 |

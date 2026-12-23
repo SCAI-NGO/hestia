@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { Scope } from 'hestia-protocol';
 import { apiOf } from './api.ts';
+import { type Envelopes, envelopesOf } from './envelopes.ts';
 import { type OnChange, onChangeOf } from './events.ts';
 import { HestiaError, sender } from './http.ts';
 import { OAuth, type SignInResult } from './oauth.ts';
@@ -32,6 +33,7 @@ export interface Hestia {
   /** Forgets the access on this device. */
   signOut(): Promise<void>;
   readonly records: Records;
+  readonly envelopes: Envelopes;
   /**
    * Calls the listener whenever something may have changed on the server: at the start, after a write of any device,
    * this one included, and when the page or the network comes back. Then ask `records.changes`. Returns what ends it. It
@@ -60,6 +62,7 @@ export function createHestia(options: HestiaOptions): Hestia {
     signedIn: async () => (await oauth.tokens()) !== undefined,
     signOut: () => oauth.signOut(),
     records: recordsOf(api),
+    envelopes: envelopesOf(api),
     onChange: onChangeOf(oauth, fetchWith),
   };
 }

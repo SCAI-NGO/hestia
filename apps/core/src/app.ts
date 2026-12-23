@@ -5,6 +5,7 @@ import { Hono } from 'hono';
 import { authRoutes } from './auth/routes.ts';
 import type { Config } from './config.ts';
 import type { TenantPool } from './db/pool.ts';
+import { envelopeRoutes } from './envelopes/routes.ts';
 import { eventRoutes } from './events/routes.ts';
 import type { Signals } from './events/signals.ts';
 import { bearer } from './http/bearer.ts';
@@ -77,6 +78,7 @@ export function createApp({
     '/api/v1/events',
     eventRoutes({ control, tenants, signals, now }, requireBearer('records')),
   );
+  app.route('/api/v1/envelopes', envelopeRoutes({ tenants, now }, requireBearer('records')));
   app.route('/', pages(pagesDir));
   return app;
 }

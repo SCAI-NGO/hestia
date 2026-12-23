@@ -258,3 +258,42 @@ export const pageBytes = 8 * 1024 * 1024;
 /** What an event of `GET /api/v1/events` says: where the feed stands now. The first one comes at once. */
 export const FeedState = v.object({ epoch: v.string(), seq: revisionOrNone });
 export type FeedState = v.InferOutput<typeof FeedState>;
+
+/** What an app may keep in key envelopes. `bodyBytes` is before base64url. */
+export const envelopeLimits = { count: 100, bodyBytes: 64 * 1024 } as const;
+
+/** The server can read it, so it should not say anything about the person. `.` and `..` mean something in an address. */
+export const EnvelopeLabel = v.pipe(v.string(), v.regex(/^(?!\.{1,2}$)[a-z0-9._-]{1,64}$/));
+/** In seconds since 1970. */
+const expiry = v.nullable(revision);
+
+/** `GET /api/v1/envelopes/{label}` */
+export const KeyEnvelope = v.object({
+  label: EnvelopeLabel,
+  /** Grows with every change. Not by one, and not from 1. */
+  rev: revision,
+  expiresAt: expiry,
+  body: binary,
+});
+export type KeyEnvelope = v.InferOutput<typeof KeyEnvelope>;
+
+/** `GET /api/v1/envelopes`, by label. */
+export const EnvelopesResponse = v.object({
+  envelopes: v.array(v.object({ label: EnvelopeLabel, rev: revision, expiresAt: expiry })),
+});
+export type EnvelopesResponse = v.InferOutput<typeof EnvelopesResponse>;
+
+/** `PUT /api/v1/envelopes/{label}`. `base` is the revision it replaces, 0 if there is none yet. */
+export const EnvelopeRequest = v.strictObject({
+  base: revisionOrNone,
+  body: binary,
+  expiresAt: v.optional(expiry, null),
+});
+export type EnvelopeRequest = v.InferInput<typeof EnvelopeRequest>;
+
+/** With status 409 it is a conflict and nothing was written. `current` is null if there is no such envelope. */
+export const EnvelopeResult = v.variant('status', [
+  v.object({ status: v.literal('ok'), rev: revision }),
+  v.object({ status: v.literal('conflict'), current: v.nullable(KeyEnvelope) }),
+]);
+export type EnvelopeResult = v.InferOutput<typeof EnvelopeResult>;

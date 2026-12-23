@@ -35,6 +35,7 @@ export class FakeHestia implements Hestia {
     this.connected = false;
   };
   readonly onChange = unused;
+  readonly envelopes = { list: unused, get: unused, put: unused, delete: unused };
   readonly records: Hestia['records'] = {
     changes: unused,
     get: async (refs) => {

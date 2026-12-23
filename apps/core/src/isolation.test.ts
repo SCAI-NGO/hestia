@@ -15,26 +15,45 @@ const item = { ...names, base: 0, rev: 1, deleted: false, envelope: 1 };
 /** The body of the record that nobody else may see. */
 const secret = bytes(3, 100);
 
+const epoch = expect.any(String);
+/** Likewise, in the key envelope `key`. */
+const wrapped = bytes(5);
+const missing = { error: { code: 'not_found', message: expect.any(String) } };
+
+interface Attempt {
+  readonly body?: unknown;
+  readonly query?: string;
+  readonly shows?: string;
+  /** What a stranger gets; 200 unless given. */
+  readonly status?: number;
+  readonly stranger: object;
+}
+
 /**
  * How to try each route: a request that shows the owner their record, so that it would show it to a stranger, too, if
- * the route forgot to ask whose it is (`shows` where that is not the record's body). And what a stranger gets, beside the epoch: the answer to someone who is the
+ * the route forgot to ask whose it is (`shows` where that is not the record's body). And what a stranger gets: the answer to someone who is the
  * first ever to name this record, whole, so that not even its existence or its revision shows.
  */
-const attempts: Record<
-  string,
-  { body?: unknown; query?: string; shows?: string; stranger: object }
-> = {
+const attempts: Record<string, Attempt> = {
   'GET /api/v1/records/changes': {
     query: '?since=0',
-    stranger: { records: [], next: 0, more: false, oldest: 0 },
+    stranger: { epoch, records: [], next: 0, more: false, oldest: 0 },
   },
+  'GET /api/v1/envelopes': { shows: '"label":"key"', stranger: { envelopes: [] } },
+  'GET /api/v1/envelopes/:label': { shows: wrapped, status: 404, stranger: missing },
+  'PUT /api/v1/envelopes/:label': {
+    body: { base: 0, body: bytes(6) },
+    shows: wrapped,
+    stranger: { status: 'ok', rev: 1 },
+  },
+  'DELETE /api/v1/envelopes/:label': { shows: '', status: 204, stranger: {} },
   // Of the live signal, the first event.
-  'GET /api/v1/events': { shows: '"seq":1', stranger: { seq: 0 } },
-  'POST /api/v1/records/get': { body: { records: [names] }, stranger: { records: [null] } },
+  'GET /api/v1/events': { shows: '"seq":1', stranger: { epoch, seq: 0 } },
+  'POST /api/v1/records/get': { body: { records: [names] }, stranger: { epoch, records: [null] } },
   // The record exists, so its owner gets a conflict with it.
   'POST /api/v1/records/batch': {
     body: { items: [{ ...item, body: bytes(4, 100) }] },
-    stranger: { results: [{ status: 'ok', seq: 1 }] },
+    stranger: { epoch, results: [{ status: 'ok', seq: 1 }] },
   },
 };
 
@@ -49,6 +68,8 @@ const middleware = [
   // The token.
   'ALL /api/v1/events/*',
   // The token and the size of the request.
+  'ALL /api/v1/envelopes/*',
+  'ALL /api/v1/envelopes/*',
   'ALL /api/v1/records/*',
   'ALL /api/v1/records/*',
 ];
@@ -133,18 +154,35 @@ test('a new route would be noticed, however it is added', () => {
   ]);
 });
 
-for (const [route, { body, query, shows, stranger }] of Object.entries(attempts)) {
-  test.each(Object.keys(strangers))(`${route} shows and changes nothing for %s`, async (who) => {
-    await send('POST /api/v1/records/batch', { items: [{ ...item, body: secret }] }, token);
-    expect((await send(route, body, token, query)).text).toContain(shows ?? secret);
-    const owned = await send('POST /api/v1/records/get', { records: [names] }, token);
+/** Whatever is missing of the owner's data. */
+async function fill() {
+  await send('POST /api/v1/records/batch', { items: [{ ...item, body: secret }] }, token);
+  await send('PUT /api/v1/envelopes/key', { base: 0, body: wrapped }, token);
+}
+/** All of the owner's data. */
+const owned = () =>
+  Promise.all([
+    send('POST /api/v1/records/get', { records: [names] }, token),
+    send('GET /api/v1/envelopes/key', undefined, token),
+  ]);
 
-    const answer = await send(route, body, await strangers[who]?.(), query);
-    expect(answer.status).toBe(200);
-    expect(JSON.parse(answer.text)).toEqual({ epoch: expect.any(String), ...stranger });
-    expect(await send('POST /api/v1/records/get', { records: [names] }, token)).toEqual(owned);
+for (const [route, attempt] of Object.entries(attempts)) {
+  const { body, query, shows = secret, status = 200, stranger } = attempt;
+  const real = route.replace(':label', 'key');
+
+  test.each(Object.keys(strangers))(`${route} shows and changes nothing for %s`, async (who) => {
+    await fill();
+    expect((await send(real, body, token, query)).text).toContain(shows);
+    await fill();
+    const before = await owned();
+    expect(before.map(({ status }) => status)).toEqual([200, 200]);
+
+    const answer = await send(real, body, await strangers[who]?.(), query);
+    expect(answer.status).toBe(status);
+    expect(JSON.parse(answer.text || '{}')).toEqual(stranger);
+    expect(await owned()).toEqual(before);
   });
 
   test(`${route} answers nobody without a token`, async () =>
-    expect((await send(route, body, undefined, query)).status).toBe(401));
+    expect((await send(real, body, undefined, query)).status).toBe(401));
 }

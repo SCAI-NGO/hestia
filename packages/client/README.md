@@ -77,6 +77,20 @@ It says *that* something changed, not what, also for this device's own writes. I
 - For the first upload of a device, `write(items, { mode: 'each' })` writes everything that is not in conflict and reports the rest. The default, `all`, is for changes that belong together.
 - **Repeating a write is safe.** If the first attempt did arrive, you get a conflict whose `current` is exactly what you sent.
 
+## Key envelopes
+
+`hestia.envelopes` keeps up to 100 small packages of at most 64 KiB (`envelopeLimits`), meant for keys that your app has wrapped itself:
+
+```ts
+const result = await hestia.envelopes.put('device.abc', { base: 0, body: wrappedKey, expiresAt });
+if (result.status === 'conflict') {
+  // Another device was faster. `current` is what is there now: look at it before you replace it.
+}
+const envelope = await hestia.envelopes.get('device.abc'); // null if there is none or it has expired
+```
+
+`base` is the `rev` you have read, 0 for a new one. The server sees the labels, so don't put names into them.
+
 ## Limits
 
 `limits`, `requestBytes` and `answerBytes` are exported, so that an app can split its work before it writes:

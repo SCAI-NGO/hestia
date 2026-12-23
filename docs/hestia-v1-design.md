@@ -109,6 +109,7 @@ Base path `/api/v1`. All endpoints except login and discovery need a token.
 | `GET /events` | Live signal: "sequence is now N" |
 | `POST /blobs`, `PATCH /blobs/{id}`, `POST /blobs/{id}/commit` | Resumable upload |
 | `GET /blobs/{id}`, `DELETE /blobs/{id}`, `GET /blobs` | Download whole or in part, delete, list with size and day |
+| `GET /envelopes`, `GET`, `PUT`, `DELETE /envelopes/{label}` | Key envelopes: list, fetch, replace if unchanged, delete |
 | `GET /usage` | Usage and limits |
 | `GET /export` | All stored bytes and key envelopes of a domain |
 
@@ -177,6 +178,7 @@ Offline queue, storage encryption, conflict handling and device setup live in a 
 - Hestia stores small, labelled, opaque packages for each app domain. An app uses them for wrapped keys.
 - Hestia never creates, derives or sees an app's key. **Nothing is derived from the login password or OPAQUE.** Signing in gives access to ciphertext only.
 - Packages can carry an expiry time. This supports one-time device setup.
+- Replacing one names the revision it replaces, so that of two devices doing it at once the second is told. At most 100 per app domain, 64 KiB each.
 - Each app domain has its own key, so one compromised app cannot unlock another.
 
 ### 7.3 Organisation recovery

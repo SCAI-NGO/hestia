@@ -4,7 +4,7 @@ How a web app uses a Hestia server from the browser. Apache-2.0, no framework ne
 
 > **The encryption has not been reviewed yet.** Made-up data only, until it has.
 
-It is not published yet. Inside this repository, add `"hestia-client": "workspace:*"`; it ships its TypeScript source as an ES module.
+It is not on npm yet. Inside this repository, add `"hestia-client": "workspace:*"`. For any other, `pnpm --filter hestia-client pack-file` makes one file, `dist/hestia-client-….tgz`, with JavaScript and types: `pnpm add ./hestia-client-….tgz`.
 
 ## Example
 
@@ -78,6 +78,8 @@ A record is any JSON value of at most 1 MiB (`largestValue`), in one of your `co
 
 ## Several devices
 
+A whole app that works offline and syncs, in a hundred lines, is `Notebook` in [`devices.test.ts`](tests/devices.test.ts). It is tried with three devices, lost answers and restarts.
+
 `changes` says what other devices have written, a page at a time:
 
 ```ts
@@ -109,6 +111,14 @@ It says *that* something changed, not what, also for this device's own writes. I
 - If your cursor is above 0 and below `oldest`, deletions may be missing: start at 0 and drop what no longer appears. It is 0 for now, as the server keeps every deletion marker.
 - For the first upload of a device, `write(items, { mode: 'each' })` writes everything that is not in conflict and reports the rest. The default, `all`, is for changes that belong together.
 - **`key_changed`** means that this device was removed, or away while the key was changed. It has to `join` again, or `restore`.
+
+### Writing little
+
+A phone's battery and a small server's disk both count writes, not bytes. Three rules:
+
+- **Collect.** Write a few seconds after the last keystroke, and everything that has changed in one `write`. Five records in one batch cost less than five batches of one: about 42 kB on the disk each instead of 63 kB, measured with records of 1 kB.
+- **Keep a record to what changes together.** A text and its ten old versions in one record write everything again with each letter. Old versions belong in records of their own.
+- **Give things a random key,** not their path or title. Then renaming changes one record, not all below it.
 
 ## Files
 

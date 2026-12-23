@@ -22,7 +22,7 @@ const closingMs = 5000;
 export class Socket implements StreamHandler {
   readonly #mux: Mux;
   readonly #stream: number;
-  readonly #socket: WebSocket | undefined;
+  readonly #socket: ServiceSocket | undefined;
   #parts: Uint8Array[] = [];
   #size = 0;
   /** Messages to the app, one after the other. */
@@ -144,11 +144,9 @@ export class Socket implements StreamHandler {
 }
 
 /** Bun's own WebSocket: it can send headers and be paused, which the standard one cannot. */
-function connect(
-  url: URL,
-  protocols: string[],
-  header: ServiceEntry['header'],
-): WebSocket & { pause(): void; resume(): void; terminate(): void } {
+type ServiceSocket = WebSocket & { pause(): void; resume(): void; terminate(): void };
+
+function connect(url: URL, protocols: string[], header: ServiceEntry['header']): ServiceSocket {
   const options = {
     protocols,
     headers: header ? { [header.name]: header.value } : {},

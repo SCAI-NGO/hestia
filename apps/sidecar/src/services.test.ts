@@ -89,13 +89,27 @@ test('a service hears nothing of the browser, and gets its own key', () => {
   });
 });
 
+const asked = new URL('http://h:1/v1/mcp');
+
+test.each([
+  ['http://h:1/v1/mcp/?a=1', '/mcp/?a=1'],
+  ['/v1/mcp/', '/mcp/'],
+  ['mcp/', '/mcp/'],
+  ['/other', 'http://h:1/other'],
+  ['//evil/v1/x', 'http://evil/v1/x'],
+  ['https://h:1/v1/x', 'https://h:1/v1/x'],
+])('a redirect to %s is one to %s for the app', (location, place) => {
+  const headers = new Headers({ Location: location });
+  expect(answerHeaders(headers, asked, 'http://h:1/v1')).toEqual([['location', place]]);
+});
+
 test('an app gets the answer without cookies and what is between neighbours', () => {
   const plain = new Headers({ 'Content-Length': '5', 'X-A': 'b', 'Set-Cookie': 'a=b' });
   plain.set('Keep-Alive', '5');
-  expect(answerHeaders(plain)).toEqual([
+  expect(answerHeaders(plain, asked, 'http://h:1/v1')).toEqual([
     ['content-length', '5'],
     ['x-a', 'b'],
   ]);
   const packed = new Headers({ 'Content-Encoding': 'gzip', 'Content-Length': '25', 'X-A': 'b' });
-  expect(answerHeaders(packed)).toEqual([['x-a', 'b']]);
+  expect(answerHeaders(packed, asked, 'http://h:1/v1')).toEqual([['x-a', 'b']]);
 });

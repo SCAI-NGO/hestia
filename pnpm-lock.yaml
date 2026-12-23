@@ -176,6 +176,9 @@ importers:
       hash-wasm:
         specifier: 4.13.0
         version: 4.13.0
+      hestia-noise:
+        specifier: workspace:*
+        version: link:../noise
       hestia-protocol:
         specifier: workspace:*
         version: link:../protocol
@@ -192,6 +195,12 @@ importers:
       hestia-core:
         specifier: workspace:*
         version: link:../../apps/core
+      hestia-link:
+        specifier: workspace:*
+        version: link:../../apps/link
+      hestia-sidecar:
+        specifier: workspace:*
+        version: link:../../apps/sidecar
 
   packages/noise: {}
 

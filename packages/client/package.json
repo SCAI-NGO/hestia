@@ -20,12 +20,15 @@
   },
   "dependencies": {
     "hash-wasm": "4.13.0",
+    "hestia-noise": "workspace:*",
     "hestia-protocol": "workspace:*",
     "hestia-vault": "workspace:*",
     "oauth4webapi": "3.8.9",
     "valibot": "1.6.0"
   },
   "devDependencies": {
-    "hestia-core": "workspace:*"
+    "hestia-core": "workspace:*",
+    "hestia-link": "workspace:*",
+    "hestia-sidecar": "workspace:*"
   }
 }

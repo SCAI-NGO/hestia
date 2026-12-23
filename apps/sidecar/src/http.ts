@@ -81,8 +81,12 @@ export class Request implements StreamHandler {
     const { method, path, headers } = this.#open;
     const url = resolveIn(this.#service.address, path);
     let request: RequestInit;
+    if (!url) {
+      this.#release();
+      return fail(this.#mux, this.#stream, 'bad_request');
+    }
     try {
-      if (!url || method === 'CONNECT' || method === 'TRACE') throw new Error();
+      if (method === 'CONNECT' || method === 'TRACE') throw new Error();
       const hasBody = method !== 'GET' && method !== 'HEAD' && this.#size > 0;
       request = {
         method,
@@ -101,7 +105,10 @@ export class Request implements StreamHandler {
     try {
       const answer = await fetch(url, request);
       this.#release();
-      const head = writeJson({ status: answer.status, headers: answerHeaders(answer.headers) });
+      const head = writeJson({
+        status: answer.status,
+        headers: answerHeaders(answer.headers, url, this.#service.address),
+      });
       if (head.length > Math.min(linkLimits.headBytes, framePayloadBytes)) {
         this.#abort.abort();
         return fail(this.#mux, this.#stream, 'too_large');

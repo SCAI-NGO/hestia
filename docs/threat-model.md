@@ -1,6 +1,6 @@
 # Threat model
 
-Against whom Hestia protects, with what, and where that ends. It goes with each release and refines section 11 of the [design](hestia-v1-design.md). It covers version 0.1: one person, one server, records, files and the browser library.
+Against whom Hestia protects, with what, and where that ends. It goes with each release and refines section 11 of the [design](hestia-v1-design.md). It covers version 0.1: one person, one server, records, files, the browser library and the home link.
 
 **The target is "C2Zero"** of Tidesson's protocol: the server's operator, whoever breaks into the server, the hosting company, and anyone who orders them to hand something over get no content, because they cannot, not because they promise not to.
 
@@ -24,8 +24,10 @@ Against whom Hestia protects, with what, and where that ends. It goes with each 
 | **Another website, or a malicious app** | An app gets in only after the person agrees, sees its own domain only, and never the login | What is in the domain the person has agreed to |
 | **A thief with a device that is off or locked** | Content and keys, behind passphrase or passkey | A weak passphrase. Overwriting and deleting on the server, with the tokens on the device, until the other devices sign it out. |
 | **A device that was signed out** | Whatever is written afterwards | What it has already read |
+| **The operator, or someone who has taken over the server, and the home link** | What an app and the computer at home say to each other. Changed, repeated, dropped or swapped messages end the connection. The server alone cannot reach a service at home. | Cutting the line. Watching when, for how long and roughly how much. |
+| **An app with a home link** | Services it was not given, other addresses at home, what the service's own key is | Everything the services it was given can do |
 | **Someone who guesses passwords from outside** | Ten attempts a minute from one address, a hundred for one name; unknown names look like known ones | Many addresses against a weak password. IPv6 is counted as a whole address, not by network. |
-| **Someone with a quantum computer, later** | Stored content, device codes, recovery keys, recorded connections as above | Login records taken from the server (OPAQUE): these lead to the account, not to the content |
+| **Someone with a quantum computer, later** | Stored content, device codes, recovery keys, recorded connections as above, also those of the home link: its random key goes into every handshake | Login records taken from the server (OPAQUE): these lead to the account, not to the content |
 
 ## Where trust is needed
 

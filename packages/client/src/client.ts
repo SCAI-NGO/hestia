@@ -6,9 +6,10 @@ import { type Blobs, blobsOf, rawBlobsOf } from './blobs.ts';
 import { envelopesOf } from './envelopes.ts';
 import { type OnChange, onChangeOf } from './events.ts';
 import { HestiaError, sender } from './http.ts';
+import { type Link, linkOf, type Service } from './link/links.ts';
 import { OAuth, type SignInResult } from './oauth.ts';
 import { rawRecordsOf } from './raw-records.ts';
-import { type Records, recordsOf, stepsOf } from './records.ts';
+import { linkCollection, type Records, recordsOf, stepsOf } from './records.ts';
 import { indexedDbStore, type Locks, pageLocks, type TokenStore } from './store.ts';
 import { backendOf, type Vault, vaultOf } from './vault.ts';
 
@@ -17,7 +18,7 @@ export interface HestiaOptions {
   server: string;
   /** `name` is what the person reads when they decide, `domain` where the data lives, such as `example.notes`. */
   app: { name: string; domain: string };
-  /** `records` is always needed, `blobs` for files. */
+  /** `records` is always needed, `blobs` for files, `link` for services at the person's home. */
   scopes: Scope[];
   /** Every collection of records the app uses, by name. The server sees no names, so it cannot list them. */
   collections: readonly string[];
@@ -47,6 +48,13 @@ export interface Hestia {
   readonly vault: Vault;
   readonly records: Records;
   readonly blobs: Blobs;
+  /** The person's computers at home, with the right `link`. */
+  readonly link: Link;
+  /**
+   * What this app may use there, of the classes named, such as `llm::ollama`; without any, everything. Homes that are
+   * away are left out: `link.homes` tells which.
+   */
+  services(classes?: readonly string[]): Promise<Service[]>;
   /**
    * Calls the listener whenever something may have changed on the server: at the start, after a write of any device,
    * this one included, and when the page or the network comes back. Then ask `records.changes`. Returns what ends it. It
@@ -77,6 +85,7 @@ export function connectionOf(options: Omit<HestiaOptions, 'collections' | 'passk
     store,
     locks,
     api,
+    oauth,
     signIn: () => oauth.signIn(),
     completeSignIn: () => oauth.completeSignIn(),
     signedIn: async () => (await oauth.tokens()) !== undefined,
@@ -91,8 +100,12 @@ export function connectionOf(options: Omit<HestiaOptions, 'collections' | 'passk
 /** Connects an app to one server. Throws a HestiaError if the address cannot be one. */
 export function createHestia(options: HestiaOptions): Hestia {
   const { app, scopes, collections, passkeys } = options;
+  if (collections.some((name) => name.startsWith('hestia.'))) {
+    throw new HestiaError('refused', 'Names of collections cannot begin with "hestia.".');
+  }
   const connection = connectionOf(options);
-  const { server, store, locks, api, envelopes, records, blobs } = connection;
+  const { server, store, locks, api, oauth, envelopes, records, blobs } = connection;
+  let homes: { link: Link; services: Hestia['services']; end: () => void } | undefined;
   const withBlobs = scopes.includes('blobs') ? blobs : undefined;
   const { vault, format } = vaultOf({
     // By the app's data, not by the server: the same vault can move to another one.
@@ -102,15 +115,23 @@ export function createHestia(options: HestiaOptions): Hestia {
     backend: backendOf(server, api, envelopes, records, withBlobs),
     locks,
     ...(passkeys && { passkeys }),
+    onLock: () => homes?.end(),
   });
+  const nextStep = stepsOf(store, locks, app.domain);
+  homes = linkOf(api, oauth, recordsOf(records, [linkCollection], format, nextStep));
   return {
     signIn: connection.signIn,
     completeSignIn: connection.completeSignIn,
     signedIn: connection.signedIn,
-    signOut: connection.signOut,
+    async signOut() {
+      homes?.end();
+      await connection.signOut();
+    },
     vault,
-    records: recordsOf(records, collections, format, stepsOf(store, locks, app.domain)),
+    records: recordsOf(records, collections, format, nextStep),
     blobs: blobsOf(api, blobs, format),
+    link: homes.link,
+    services: homes.services,
     onChange: connection.onChange,
   };
 }

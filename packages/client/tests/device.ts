@@ -47,11 +47,14 @@ export class Device {
   /** The same access without the vault, to see what the server has. */
   readonly raw: ReturnType<typeof connectionOf>;
 
-  private constructor(server: TestServer) {
+  readonly #address: string;
+
+  private constructor(server: TestServer, address = origin, scopes = 'records blobs') {
+    this.#address = address;
     const options = {
-      server: origin,
+      server: address,
       app: { name: 'Notes', domain },
-      scopes: ['records', 'blobs'] as Scope[],
+      scopes: scopes.split(' ') as Scope[],
       store: this.store,
       locks: pageLocks(),
       fetch: (async (url: string, init: RequestInit) => {
@@ -74,11 +77,17 @@ export class Device {
     this.raw = connectionOf(options);
   }
 
-  static async connect(server: TestServer, cookie: string): Promise<Device> {
-    const app = await TestApp.register(server, appOrigin, domain, 'records blobs');
+  /** `address` where the server has one of its own, such as a port on this computer. */
+  static async connect(
+    server: TestServer,
+    cookie: string,
+    address = origin,
+    scopes = 'records blobs',
+  ): Promise<Device> {
+    const app = await TestApp.register(server, appOrigin, domain, scopes);
     const tokens = await app.connect(cookie);
-    const device = new Device(server);
-    device.store.entries.set(`tokens:${origin}/${domain}`, {
+    const device = new Device(server, address, scopes);
+    device.store.entries.set(`tokens:${address}/${domain}`, {
       clientId: app.clientId,
       accessToken: tokens.access_token,
       refreshToken: tokens.refresh_token,
@@ -89,7 +98,7 @@ export class Device {
 
   /** The same device after a reload of the page: the store is what remains. */
   reloaded(server: TestServer): Device {
-    const device = new Device(server);
+    const device = new Device(server, this.#address);
     for (const [key, value] of this.store.entries) device.store.entries.set(key, value);
     return device;
   }

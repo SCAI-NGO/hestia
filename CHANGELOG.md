@@ -31,5 +31,7 @@ Nothing released yet. The first version is the walking skeleton: one server, one
 - **One step for a lost device:** it signs out all the others and changes the key, so that they can read nothing new.
 - **Everything about the protection is written down:** [against whom it helps](docs/threat-model.md), [what the server sees](docs/plaintext-declaration.md), and [how to write a client of your own](docs/client-security.md), with a checklist and test vectors. It has not been audited yet: for made-up data only.
 - **An example app,** `examples/notes`: one encrypted note on all your devices. When two of them or a restored backup disagree it asks and overwrites nothing by itself.
+- **Home links:** people name their computers at home on Hestia's page and get a code for each. A small program there keeps a line open to Hestia, so no port has to be opened at home. What an app and that computer say to each other is encrypted all the way, and Hestia passes it on without being able to read it. `HESTIA_HOME_LINK=off` leaves it out.
+- **Apps can use services at home,** such as Ollama, with `hestia.services()`: ordinary requests with every method, answers that stream, and WebSockets. The libraries of OpenAI, Ollama and MCP only have to be given its `fetch`.
 - **Tried in three browser engines:** the whole way from setting up to a saved note runs automatically in Chromium, Firefox and WebKit. Safari itself and phones have not been tried yet.
 - **The server's files are closed to other users of the machine,** also in a data folder that was open before.

@@ -79,6 +79,15 @@ export function service() {
       switch (pathname) {
         case '/redirect':
           return new Response(null, { status: 302, headers: { Location: 'http://10.0.0.1/' } });
+        case '/moved/303':
+        case '/moved/307':
+          // With its whole address, as many servers do.
+          return new Response(null, {
+            status: Number(pathname.slice(-3)),
+            headers: { Location: new URL('/there', request.url).href },
+          });
+        case '/round':
+          return new Response(null, { status: 302, headers: { Location: '/round' } });
         case '/empty':
           return new Response(null, { status: 204 });
         case '/packed':

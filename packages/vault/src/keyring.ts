@@ -76,6 +76,8 @@ export interface KeyringOptions {
   readonly backend: Backend;
   readonly locks: Pick<LockManager, 'request'>;
   readonly passkeys?: Passkeys;
+  /** Whenever the key is forgotten or replaced: what was opened with it has to go, too. */
+  readonly onLock?: () => void;
 }
 
 const markerLabel = 'vault';
@@ -180,6 +182,7 @@ export class Keyring {
   lock(): void {
     this.#format = undefined;
     this.#checked = undefined;
+    this.#options.onLock?.();
   }
 
   async changePassphrase(proof: Proof, passphrase: string): Promise<void> {

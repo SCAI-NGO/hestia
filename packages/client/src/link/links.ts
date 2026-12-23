@@ -1,0 +1,243 @@
+// SPDX-License-Identifier: Apache-2.0
+import {
+  Frame,
+  fromBase64Url,
+  LinkAccess,
+  type LinkSecret,
+  readJson,
+  readLinkCode,
+  Services,
+  toBase64Url,
+} from 'hestia-protocol';
+import * as v from 'valibot';
+import { type Api, read } from '../api.ts';
+import { HestiaError } from '../http.ts';
+import type { OAuth } from '../oauth.ts';
+import { linkCollection, type Records } from '../records.ts';
+import { LinkConnection, notLinked, offline } from './connection.ts';
+import { failureOf, fetchOf } from './fetch.ts';
+import { webSocketOf } from './socket.ts';
+
+/** A computer at home. */
+export interface Home {
+  readonly id: string;
+  readonly name: string;
+  readonly online: boolean;
+  /** Whether this app has a link to it. */
+  readonly linked: boolean;
+}
+
+export interface Service {
+  readonly id: string;
+  readonly name: string;
+  /** What it speaks, such as `llm::ollama`. */
+  readonly classes: readonly string[];
+  readonly home: Home;
+  /** For libraries that want a base address. It is made up and leads nowhere without the two below. */
+  readonly url: string;
+  readonly fetch: typeof fetch;
+  readonly WebSocket: typeof WebSocket;
+}
+
+export interface Link {
+  /**
+   * Takes the code that the program at home shows for this app, and tries it at once, so the program must be running.
+   * All of the person's devices with this app have it from then on. Another code for the same home takes its place.
+   */
+  add(code: string): Promise<Home>;
+  /** All homes of the person, also those without a link. */
+  homes(): Promise<Home[]>;
+  /** Forgets the link on all devices. The program at home keeps its side until it is deleted there. */
+  remove(id: string): Promise<void>;
+}
+
+/** All links in one record. */
+const Kept = v.object({
+  links: v.record(v.string(), v.object({ link: v.string(), key: v.string() })),
+});
+type Kept = v.InferOutput<typeof Kept>;
+const place = { collection: linkCollection, key: 'links' };
+
+/** A name no server has: `.invalid` is reserved for that. One per service, so that a mistake is noticed. */
+function addressOf(id: string): string {
+  const label = [...new TextEncoder().encode(id)].map((byte) => byte.toString(16).padStart(2, '0'));
+  return `https://${label.join('').slice(0, 60)}.home.invalid`;
+}
+
+/** `end` closes all connections. They come back with the next request, if the vault is open then. */
+export function linkOf(api: Api, oauth: OAuth, records: Records) {
+  const connections = new Map<string, Promise<LinkConnection>>();
+  let ended = 0;
+
+  const access = async () => read(await api('/link/homes', { method: 'GET' }), LinkAccess);
+
+  const kept = async (): Promise<{ base: number; links: Kept['links'] }> => {
+    const [record] = (await records.get([place])).records;
+    if (record?.state !== 'ok') return { base: record?.rev ?? 0, links: {} };
+    return { base: record.rev, links: v.parse(Kept, record.value).links };
+  };
+
+  /** Another device may do the same at the same time. */
+  const change = async (edit: (links: Kept['links']) => Kept['links']): Promise<void> => {
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const { base, links } = await kept();
+      const value: Kept = { links: edit(links) };
+      const { results } = await records.write([{ ...place, base, value }]);
+      if (results[0]?.status === 'ok') return;
+    }
+    throw new HestiaError('unreachable', 'Another device was faster. Try again.');
+  };
+
+  const open = async (home: string, secret: LinkSecret, onEnd: () => void) => {
+    const url = `${(await oauth.server()).api.replace(/^http/, 'ws')}/link/connect`;
+    return LinkConnection.open({
+      url,
+      home,
+      secret,
+      access: () => oauth.access(),
+      renew: (stale) => oauth.renew(stale),
+      onEnd,
+    });
+  };
+
+  const connect = async (home: string): Promise<LinkConnection> => {
+    const before = connections.get(home);
+    const running = await before?.catch(() => undefined);
+    if (running?.usable) return running;
+    // Somebody else has seen the same and is faster.
+    const other = connections.get(home);
+    if (other && other !== before) return other;
+    const start = ended;
+    const forget = () => {
+      if (connections.get(home) === next) connections.delete(home);
+    };
+    const next: Promise<LinkConnection> = (async () => {
+      const link = (await kept()).links[home];
+      const [homeId, linkId, key] = [home, link?.link, link?.key].map((id) =>
+        fromBase64Url(id ?? ''),
+      );
+      if (!link || !homeId || !linkId || !key) throw notLinked();
+      const connection = await open(home, { homeId, linkId, key }, forget);
+      if (start === ended) return connection;
+      connection.end();
+      throw new HestiaError('locked', 'The app is locked. Unlock it first.');
+    })();
+    connections.set(home, next);
+    next.catch(forget);
+    running?.retire();
+    return next;
+  };
+
+  const servicesAt = (connection: LinkConnection): Promise<Services['services']> =>
+    new Promise((resolve, reject) => {
+      const stream = connection.add({
+        frame(type, payload) {
+          connection.drop(stream);
+          if (type === Frame.SERVICES) resolve(readJson(Services, payload).services);
+          else reject(failureOf(payload, 'home'));
+        },
+        lost: () => reject(new HestiaError('unreachable', 'The connection broke off.')),
+      });
+      connection.mux.post(Frame.SERVICES, stream);
+    });
+
+  const homes = async (): Promise<Home[]> => {
+    const [{ homes: all }, { links }] = await Promise.all([access(), kept()]);
+    return all.map((home) => ({ ...home, linked: Object.hasOwn(links, home.id) }));
+  };
+
+  const link: Link = {
+    async add(code) {
+      const secret = readLinkCode(code);
+      if (secret === 'enrolment_code') {
+        throw new HestiaError(
+          'bad_code',
+          'This is the code for the program at home. The app needs the one from "Link an app" there.',
+        );
+      }
+      if (!secret) {
+        throw new HestiaError('bad_code', 'This is not a code for a link. Copy the whole code.');
+      }
+      const id = toBase64Url(secret.homeId);
+      const home = (await access()).homes.find((one) => one.id === id);
+      if (!home) {
+        throw new HestiaError(
+          'bad_code',
+          'This code belongs to a home that is connected to another account or another Hestia.',
+        );
+      }
+      // Tried before it is kept: whoever has just scanned it hears at once if it does not work.
+      const trial = await open(id, secret, () => {}).catch((error) => {
+        if (!(error instanceof HestiaError) || error.code !== 'not_linked') throw error;
+        throw new HestiaError('bad_code', 'This link was deleted at home. Make a new one there.');
+      });
+      try {
+        await servicesAt(trial);
+      } finally {
+        trial.end();
+      }
+      const { linkId, key } = secret;
+      await change((links) => ({
+        ...links,
+        [id]: { link: toBase64Url(linkId), key: toBase64Url(key) },
+      }));
+      void connections.get(id)?.then(
+        (old) => old.end(),
+        () => {},
+      );
+      connections.delete(id);
+      return { ...home, linked: true };
+    },
+    homes,
+    async remove(id) {
+      await change(({ [id]: _, ...others }) => others);
+      const connection = await connections.get(id)?.catch(() => undefined);
+      connection?.end();
+    },
+  };
+
+  const services = async (classes: readonly string[] = []): Promise<Service[]> => {
+    const linked = (await homes()).filter((home) => home.linked);
+    const answers = await Promise.allSettled(
+      linked.map(async (home) => {
+        if (!home.online) throw offline();
+        return { home, services: await servicesAt(await connect(home.id)) };
+      }),
+    );
+    const there = answers.flatMap((answer) => (answer.status === 'fulfilled' ? answer.value : []));
+    const [failed] = answers.flatMap((answer) =>
+      answer.status === 'rejected' ? [answer.reason] : [],
+    );
+    if (failed && there.length === 0) throw failed;
+    return there.flatMap(({ home, services: all }) =>
+      all
+        .filter(
+          (service) =>
+            classes.length === 0 || service.classes.some((name) => classes.includes(name)),
+        )
+        .map((service): Service => {
+          const reached = { ...service, url: addressOf(service.id) };
+          const line = () => connect(home.id);
+          return {
+            ...reached,
+            home,
+            fetch: fetchOf(reached, line),
+            WebSocket: webSocketOf(reached, line),
+          };
+        }),
+    );
+  };
+
+  const end = () => {
+    ended++;
+    for (const connection of connections.values()) {
+      void connection.then(
+        (open) => open.end(),
+        () => {},
+      );
+    }
+    connections.clear();
+  };
+
+  return { link, services, end };
+}

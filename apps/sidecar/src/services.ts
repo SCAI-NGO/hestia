@@ -69,12 +69,30 @@ export function requestHeaders(service: ServiceEntry, headers: [string, string][
   return passed;
 }
 
-/** What the app gets. */
-export function answerHeaders(headers: Headers): [string, string][] {
+/**
+ * Where a redirect leads, as the app can follow it: a path below the service, or somewhere else altogether. Services
+ * name their real address there, which stays at home.
+ */
+function placeFor(location: string, asked: URL, address: string): string {
+  if (!URL.canParse(location, asked.href)) return location;
+  const { origin, pathname, search, hash, href } = new URL(location, asked);
+  const base = new URL(address);
+  const below = base.pathname.replace(/\/+$/, '');
+  if (origin !== base.origin || !pathname.startsWith(`${below}/`)) return href;
+  return pathname.slice(below.length) + search + hash;
+}
+
+/** What the app gets. `asked` is where the answer comes from. */
+export function answerHeaders(headers: Headers, asked: URL, address: string): [string, string][] {
   // A service may compress all the same. It is unpacked here, so length and encoding no longer fit.
   const unpacked = headers.has('Content-Encoding');
-  return [...headers].filter(
-    ([name]) =>
-      !notPassedBack.test(name) && !(unpacked && /^content-(encoding|length)$/i.test(name)),
-  );
+  return [...headers]
+    .filter(
+      ([name]) =>
+        !notPassedBack.test(name) && !(unpacked && /^content-(encoding|length)$/i.test(name)),
+    )
+    .map(([name, value]) => [
+      name,
+      name.toLowerCase() === 'location' ? placeFor(value, asked, address) : value,
+    ]);
 }

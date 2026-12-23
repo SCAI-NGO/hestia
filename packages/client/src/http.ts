@@ -8,6 +8,10 @@ export type HestiaErrorCode =
   /** Try again later: nothing is wrong with the request. */
   | 'unreachable'
   | 'refused'
+  /** The program at home is not running, or has no connection. */
+  | 'home_offline'
+  /** The link was removed at home, or this service is no longer part of it. */
+  | 'not_linked'
   | VaultErrorCode;
 
 /** The only error the SDK throws on purpose. Its message is for people and never holds a token. */

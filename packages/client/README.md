@@ -14,7 +14,7 @@ import { createHestia } from 'hestia-client';
 const hestia = createHestia({
   server: 'https://hestia.example', // typed by the person
   app: { name: 'Notes', domain: 'example.notes' },
-  scopes: ['records'], // and 'blobs' for files
+  scopes: ['records'], // and 'blobs' for files, 'link' for services at home
   collections: ['notes'], // every one the app uses
 });
 
@@ -124,6 +124,27 @@ const part = await hestia.blobs.download(id, { start: 0, end: 1_000_000 });
 - **`list()`** gives every file with the day it was stored, so that an app can find those no record points to and `delete` them. Leave out recent ones: another device may still be writing the record.
 - A download is a `Blob`. The browser may put a large one on the disk, unencrypted, until the page is gone.
 
+## Services at home
+
+With the right `link`, an app reaches what runs on the person's own computer: Ollama, an MCP server, any HTTP API. A small program there, the sidecar, opens a line to Hestia; what the app and it say to each other is encrypted, and **Hestia cannot read any of it.**
+
+```ts
+await hestia.link.add(code); // once, from the QR code or the text the program at home shows for this app
+
+const [ollama] = await hestia.services(['llm::ollama']);
+const client = new Ollama({ host: ollama.url, fetch: ollama.fetch });
+```
+
+- **`fetch` and `WebSocket`** behave as the browser's own do, for this one service. So libraries that take a `fetch` work as they are. `url` is a made-up base address for them; nothing else can be reached through it.
+- **Everything streams,** in both directions of the WebSocket and in every answer. A request is sent as a whole, 64 MiB at most; a WebSocket message holds 16 MiB.
+- **`link.homes()`** says which homes there are, whether they are `online`, and whether this app is `linked`. `services()` leaves out homes that are away.
+- **When something fails,** `fetch` throws a `TypeError`, as libraries expect, with the `HestiaError` as its `cause`. If a connection breaks, what was running fails and is not repeated: only the app knows whether it may ask twice.
+- **A redirect** within the service is followed. One that leads elsewhere comes back as it is.
+- **The link belongs to the vault:** all of the person's devices with this app have it, and locking the vault ends every connection. After `removeOtherDevices`, suggest a new link: the lost device has seen the old key.
+- **What the server still sees:** that someone is connected, when, and roughly how much is sent. Lengths are rounded up, times are not.
+- **`connect-src`** of your Content Security Policy needs the server with `wss:` as well as `https:`.
+- **The app can do whatever the service lets it do.** With Ollama this includes deleting models. The person decides at home which services an app gets.
+
 ## Limits
 
 These are exported, so that an app can split its work before it writes:
@@ -155,6 +176,8 @@ Everything the package throws on purpose is a `HestiaError`; `message` can be sh
 | `vault_exists` | The app has data already, from another device | `join` or `restore` |
 | `bad_code` | A code or recovery key that is mistyped, used up, too old or no longer valid | Ask for a new one |
 | `key_changed`, `other_vault` | This device was removed; or its key belongs to other data than the server has | `join` or `restore` |
+| `home_offline` | The computer at home is off, or its program is not running | Say so; try again later |
+| `not_linked` | The link was deleted at home, or this service was taken out of it | Offer to link again |
 | `unreadable` | A file that was changed or damaged | Tell the person |
 | `refused` | Anything else, also an answer that does not fit what was asked; the message says why | Usually a mistake in the app, or the wrong address |
 
@@ -168,7 +191,7 @@ A browser does not tell an app why it hides an answer. An address where somethin
 
 - **It does not merge or queue.** It reports a conflict; it does not solve it, and it has no offline mode.
 - **It cannot promise that signing out reaches the server.** `signOut()` forgets the tokens in this browser and ends the access on the server, but waits for it for five seconds at most. If the server was away, a copy of the tokens made earlier would keep working until the person removes the app on Hestia's page.
-- **It cannot protect an unlocked page from its own scripts.** A script that gets in can read what the app can read. Load none you don't trust, and set a strict Content Security Policy. Argon2 needs `'wasm-unsafe-eval'` in it.
+- **It cannot protect an unlocked page from its own scripts.** A script that gets in can read what the app can read. Load none you don't trust, and set a strict Content Security Policy. Argon2 and the home link need `'wasm-unsafe-eval'` in it, which allows WebAssembly but not `eval`.
 
 ## What lies on the device
 

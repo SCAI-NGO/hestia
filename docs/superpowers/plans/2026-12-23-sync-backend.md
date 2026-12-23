@@ -10,7 +10,7 @@
 
 **Spec:** [docs/hestia-v1-design.md](../../hestia-v1-design.md), sections 4.3, 5, 7.2, 8 and 12, as amended on 23 December 2026 (ADRs 0021 to 0023).
 
-**State:** written for approval. Nothing here is built. It starts from the finished walking skeleton (pull requests 2 to 12).
+**State:** the package was approved by Chris on 23 December 2026, with a security audit and its fixes before the tag `v0.1.0-pre.1`. It is carried out in one session, task by task (superpowers:executing-plans). It starts from the finished walking skeleton (pull requests 2 to 12).
 
 ## For Chris: what is in, what is not
 
@@ -61,7 +61,7 @@ Chris, 23 December 2026: the Eidolon core becomes part of the app that follows C
 - A released schema step is never edited; changes are new steps in `apps/core/src/db/tenant.ts` or `control.ts`.
 - Limits, exact: 100 items per batch, 4 MiB per batch, 2 MiB per record, 16 MiB of bodies per answer (ADR 0019).
 - `README.md`, `CHANGELOG.md` and `packages/client/README.md` change with the task that changes what they say.
-- One branch and pull request per task, squash merge, only when every check is green and Chris has said yes.
+- One commit per task on one branch and one pull request, merged only when every check is green and Chris has said yes. (Split by task it would be nine stacked pull requests for one evening.)
 
 ## Review Focus
 
@@ -307,6 +307,6 @@ Kumbukumbu's `compose.traefik.yaml` is the model for the labels. Ours joins a Tr
 
 ## Order
 
-Tasks 1 to 3 and 5 to 7 build on the skeleton only; 2 needs 1, 4 needs 3, 6 needs 2, 8 needs all before it, 9 comes last. If the day gets short, Task 5 goes first, then Task 4 with its e2e test: sync itself is Tasks 1, 2, 6, 7, 8 and 9.
+Tasks 1 to 3 and 5 to 7 build on the skeleton only; 2 needs 1, 4 needs 3, 6 needs 2, 8 needs all before it, 9 comes last. Files (3, 4) are built after 1, 2, 5, 6 and 7, since they are what goes first if the day gets short: sync itself does not need them.
 
 **Not tested by this plan:** Safari and real phones, a small server under load, Chris's own Traefik and Komodo before the first deployment, and upgrading a server with data.

@@ -22,7 +22,9 @@ export function asFailure(error: unknown): Failure {
 export async function request(path: string, init?: RequestInit): Promise<Response> {
   let response: Response;
   try {
-    response = await fetch(path, init);
+    const answer = await fetch(path, init);
+    // Here and not later: one that breaks off is no answer, such as when the person leaves the page.
+    response = new Response((await answer.text()) || null, answer);
   } catch {
     throw new Failure('unreachable', 'The server cannot be reached. Try again in a moment.');
   }

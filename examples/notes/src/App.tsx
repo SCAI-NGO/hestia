@@ -10,8 +10,8 @@ type Question = Exclude<Found, { kind: 'none' }>;
 
 export function App(app: Started) {
   const [connected, setConnected] = useState(app.connected);
-  /** `join`: this browser has to take over the key from another device. */
-  const [vault, setVault] = useState<VaultState | 'join'>(app.vaultState);
+  /** `join`: this browser has to take over the key from another device. `other`: its key is for other data. */
+  const [vault, setVault] = useState<VaultState | 'join' | 'other'>(app.vaultState);
   const [text, setText] = useState('');
   /** The text the server is known to hold, '' for none, and the revision the next write builds on. */
   const [synced, setSynced] = useState({ text: '', rev: 0 });
@@ -39,6 +39,7 @@ export function App(app: Started) {
       if (error instanceof HestiaError && error.code === 'locked') setVault('locked');
       if (error instanceof HestiaError && error.code === 'key_changed') setVault('join');
       if (error instanceof HestiaError && error.code === 'vault_exists') setVault('join');
+      if (error instanceof HestiaError && error.code === 'other_vault') setVault('other');
       setMessage({ tone: 'alert', text: inWords(error) });
     }
     setBusy(false);

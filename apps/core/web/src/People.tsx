@@ -397,13 +397,21 @@ const remove = {
 function actionsFor({ state, role }: Person): { value: Action; title: string; hint: string }[] {
   if (state === 'removed') {
     return [
-      { value: 'reinstate', title: 'Take back', hint: 'Everything is as it was before.' },
+      {
+        value: 'reinstate',
+        title: 'Take back',
+        hint: 'Can save again. Everything they have stored is still there.',
+      },
       link,
     ];
   }
   if (state === 'suspended') {
     return [
-      { value: 'reinstate', title: 'Reinstate', hint: 'Everything is as it was before.' },
+      {
+        value: 'reinstate',
+        title: 'Reinstate',
+        hint: 'Can sign in again and finds everything they have stored. Their apps have to be connected again.',
+      },
       remove,
     ];
   }
@@ -415,7 +423,7 @@ function actionsFor({ state, role }: Person): { value: Action; title: string; hi
     {
       value: 'suspend',
       title: 'Suspend',
-      hint: 'Cannot sign in, and their apps reach nothing here, from this moment. Everything is kept until you reinstate or remove them.',
+      hint: 'Is signed out everywhere, and their apps reach nothing here, from this moment. What they have stored is kept until you reinstate or remove them.',
     },
     remove,
   ];

@@ -40,7 +40,7 @@ Switched off again, everybody keeps their account and data; only the page and in
 - **Opening the link does not use it up;** making the account does. Messengers open links for a preview.
 - Used up, expired, withdrawn and made up all give the same answer.
 
-**A new sign-in link** is the same thing for an account that exists: for a forgotten password. Using it sets a new password and ends every sign-in and every app's access of that person, and voids the links they have made as an admin, since nobody knows who had the old one. Until it is used, everything stays as it is. It lasts a day. Making another one, suspending or removing the person voids it.
+**A new sign-in link** is the same thing for an account that exists: for a forgotten password. Using it sets a new password and ends every sign-in and every app's access of that person, and voids the links they have made as an admin, since nobody knows who had the old one. Until it is used, everything stays as it is. It lasts a day. Making another one, suspending or removing the person voids it. It also takes back which addresses the apps may reach through the proxy (since the [audit](../../audits/2026-12-23-people.md)).
 
 ## 5. Suspending and removing
 
@@ -50,7 +50,8 @@ Switched off again, everybody keeps their account and data; only the page and in
 | Removed, for 30 days | yes | yes | **no** | no | stays |
 | After that | the account no longer exists | | | | deleted |
 
-- Both work at once, also on a running access: each request looks the person up.
+- Both work at once, also on a running access: each request looks the person up, and once more when its body has arrived.
+- **Suspending ends the accesses for good.** After reinstating the person signs in and connects their apps again (since the audit, [0042](../../adr/0042-suspending-ends-accesses-for-good.md); before, reinstating brought them back).
 - An open line for changes ends with its next word, within 25 seconds at the latest. An open home link ends when the relay next asks, a running call through the proxy when it is finished.
 - Within the 30 days a removed person can be taken back. The username stays taken until then.
 - After 30 days the hourly tidying deletes the account, its records, key envelopes, files, home links and accesses. Data first, account last: broken off, it goes on the next time.

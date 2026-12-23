@@ -46,6 +46,8 @@ To add one: copy [`template.md`](template.md) to `NNNN-short-title.md` with the 
 | [0038](0038-two-secrets-for-a-session-at-home.md) | Ask for two secrets in a session at home | Accepted |
 | [0039](0039-people-share-a-server.md) | Let several people share a server, invited by an admin | Accepted |
 | [0040](0040-tell-an-app-whose-space-it-is.md) | Tell an app whose space it reaches, by a name of its own | Accepted |
+| [0041](0041-an-app-may-stretch-the-passphrase-itself.md) | Let an app do the passphrase's Argon2id elsewhere | Accepted |
 | [0041](0041-an-app-may-stretch-the-passphrase-itself.md) | Let an app do the passphrase's Argon2id elsewhere | Accepted; in part changed by [0056](0056-the-home-link-may-encrypt-in-a-worker.md) |
+| [0042](0042-suspending-ends-accesses-for-good.md) | End the accesses of a suspended person for good | Accepted |
 | [0055](0055-the-app-names-the-route-for-each-call.md) | Let the app name the route for each call to the internet | Accepted |
 | [0056](0056-the-home-link-may-encrypt-in-a-worker.md) | Let the home link encrypt in a worker of the app | Accepted |

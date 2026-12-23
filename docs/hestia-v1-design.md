@@ -2,7 +2,7 @@
 
 **Date:** 22 December 2026
 **Author:** Lyra, for Chris Tidesson
-**Status:** Approved by Chris on the five Gate 1 questions, 22 December 2026 (section 17)
+**Status:** Approved by Chris on the five Gate 1 questions, 22 December 2026 (section 17). Amended on 23 December 2026 with Chris's approval: sections 4.3, 5, 5.1 and 5.2 (ADRs 0021 to 0023)
 **Based on:** `hestia-stage-a-analysis.md` (references such as R4 and W3 point there) and `hestia-project-spec.md`
 
 Items marked **(call)** are Lyra's proposals and may be overruled with a recorded reason. Hestia is the name of the software. Hosted products built on it carry their own brand (section 12.1).
@@ -93,6 +93,8 @@ The server treats record bodies, blobs and deletion markers as opaque bytes. It 
 - Upload goes to a temporary file. It is checked, flushed, moved into place, then committed to the index.
 - Uploads can resume. Unfinished ones expire after 24 hours.
 - A blob is uploaded before the record that refers to it, and deleted after that record stops referring to it.
+- The index keeps the **day** a blob was completed, and the list shows it. An app can then tell a blob nobody refers to any more from one whose record is still on its way (ADR 0022).
+- A download can ask for a part of a blob (HTTP `Range`), so that one encrypted chunk of a large file can be read on its own (ADR 0022).
 
 ## 5. API
 
@@ -102,11 +104,11 @@ Base path `/api/v1`. All endpoints except login and discovery need a token.
 |---|---|
 | `GET /.well-known/hestia` | Version, limits, mode, features |
 | `POST /records/batch` | Atomic batch of writes and deletions |
-| `GET /records/changes?since=` | Ordered change feed |
+| `GET /records/changes?since=&bodies=` | Ordered change feed, with or without the bodies |
 | `POST /records/get` | Fetch selected records |
 | `GET /events` | Live signal: "sequence is now N" |
 | `POST /blobs`, `PATCH /blobs/{id}`, `POST /blobs/{id}/commit` | Resumable upload |
-| `GET /blobs/{id}`, `DELETE /blobs/{id}`, `GET /blobs` | Download, delete, list |
+| `GET /blobs/{id}`, `DELETE /blobs/{id}`, `GET /blobs` | Download whole or in part, delete, list with size and day |
 | `GET /usage` | Usage and limits |
 | `GET /export` | All stored bytes and key envelopes of a domain |
 
@@ -116,15 +118,16 @@ Base path `/api/v1`. All endpoints except login and discovery need a token.
 - The client chooses `rev` as one more than the highest revision it has **ever seen** for that record. Gaps are therefore allowed. They occur after a restore: the server may be back at revision 3 while a device has already seen 5, so the next write is 6. Without this rule, other devices would mistake a legitimate recovery for a rollback.
 - `mode: all` (default): the entire batch succeeds or fails. `mode: each`: items are judged separately, for bulk uploads **(call)**.
 - A conflict returns the current record.
-- Every batch carries an idempotency key, remembered for 24 hours.
+- A write whose answer was lost is sent again unchanged. If the first attempt had arrived, the answer is a conflict whose current record has the very revision and body that were sent, which the app takes for success. The server remembers no requests (ADR 0023).
 - Limits: 100 items, 4 MiB per batch, 2 MiB per record.
 
 ### 5.2 Change feed
 
 - Returns records with `seq` greater than the cursor, in order, one entry per record in its latest state.
+- With `bodies=false` it leaves the bodies out and gives only collection, ID, revision, sequence and deletion. The app then fetches what it lacks with `POST /records/get` (ADR 0021).
 - **The cursor advances only from this feed, never from a write response.**
 - The live signal carries no content. A missed signal is harmless, because clients also check on start, on focus and at intervals.
-- Every response carries the instance **epoch**. After a restore the epoch changes. Clients then pull everything, merge, and re-upload what the server lost.
+- Every response carries the instance **epoch**. After a restore the epoch changes. Clients then compare everything, without the bodies at first, fetch what differs, merge, and re-upload what the server lost.
 - Restoring a backup must create a new epoch. The restore command does this itself.
 - An epoch change does not switch off rollback detection. Records older than what a device has already seen are never applied; the device re-uploads its newer version instead.
 

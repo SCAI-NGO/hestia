@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { HestiaError } from 'hestia-client';
-import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { Found, Saved } from './note.ts';
 import { inWords, type Message, type Started } from './start.ts';
 
@@ -97,9 +97,10 @@ export function App(app: Started) {
       }
     });
 
-  // A decision takes its buttons with it, and the focus would be nowhere.
+  // A decision takes its buttons with it, and the focus would be nowhere. Before anything is painted, here and in
+  // Decision: a moment later it would take the focus from where someone has already tapped.
   const asked = useRef(false);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (asked.current && !question) field.current?.focus();
     asked.current = question !== null;
   }, [question]);
@@ -279,7 +280,7 @@ function Decision({
   onTake: (found: { text: string; rev: number }) => void;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => heading.current?.focus(), []);
+  useLayoutEffect(() => heading.current?.focus(), []);
 
   const parts = ((): {
     title: string;

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { type FormEvent, useLayoutEffect, useRef, useState } from 'react';
 import { asFailure, type Failure } from './api.ts';
 
 /** The field to look at again, by the error's code. */
@@ -24,7 +24,8 @@ export function useForm(
   const [failure, setFailure] = useState(initial);
   const field = failure && fieldOf[failure.code];
 
-  useEffect(() => {
+  // Before the error is painted, or it could take the focus from where someone has gone in the meantime.
+  useLayoutEffect(() => {
     if (!failure) return;
     const name = fieldOf[failure.code];
     const target = name

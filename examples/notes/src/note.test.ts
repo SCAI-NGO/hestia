@@ -147,6 +147,28 @@ describe('an older revision than the last seen', () => {
     expect(await mine.save('two', 1)).toEqual({ kind: 'saved', rev: 5 });
   });
 
+  test('another tab that saves while this one reads is no server gone back', async () => {
+    await mine.save('one', 0);
+    const tab = new NoteStore(vault, keeper, hestia.records);
+    /** The server has answered, and before this tab goes on the other one saves. */
+    const overtaken = (work: 'get' | 'write', save: () => Promise<unknown>) =>
+      new NoteStore(vault, keeper, {
+        ...hestia.records,
+        [work]: async (sent: never) => {
+          const answer = await hestia.records[work](sent);
+          await save();
+          return answer;
+        },
+      });
+    const reading = overtaken('get', () => tab.save('two', 1));
+    expect(await reading.load()).toEqual({ kind: 'note', rev: 1, text: 'one' });
+    // The same with the record that comes back on a conflict.
+    const writing = overtaken('write', () => tab.save('three', 2));
+    expect(await writing.save('mine', 1)).toEqual({ kind: 'note', rev: 2, text: 'two' });
+    // Seen is seen, all the same.
+    expect(keeper.entries.seen).toBeGreaterThan(2);
+  });
+
   test('a note that is gone is reported as well', async () => {
     await mine.save('one', 0);
     hestia.stored = null;

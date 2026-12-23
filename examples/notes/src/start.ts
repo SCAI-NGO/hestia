@@ -41,28 +41,28 @@ export async function start(
   const vault = openVault(await keeper.update('vault', (kept) => kept ?? made));
 
   let message: Message | null = null;
-  /** Whether Hestia has answered. */
-  const complete = async (hestia: Hestia): Promise<boolean> => {
+  /** What has become of a sign-in under way. After `again` the next page load can still complete it. */
+  const complete = async (hestia: Hestia): Promise<'none' | 'done' | 'again'> => {
     try {
       const result = await hestia.completeSignIn();
       if (result === 'signed-in' && pending !== null) await keeper.update('server', () => pending);
       if (result === 'declined') {
         message = { tone: 'status', text: 'You declined, so nothing was connected.' };
       }
-      return result !== 'nothing-to-do';
+      return result === 'nothing-to-do' ? 'none' : 'done';
     } catch (error) {
       message = { tone: 'alert', text: inWords(error) };
-      return true;
+      return error instanceof HestiaError && error.code === 'unreachable' ? 'again' : 'done';
     }
   };
   const pending = sessionStorage.getItem(pendingKey);
   // Without an answer it stays pending: the person may have pressed Back, and can still go forward and allow it.
-  const answered = pending !== null && (await complete(connectTo(pending)));
-  if (answered) sessionStorage.removeItem(pendingKey);
+  const outcome = pending === null ? 'none' : await complete(connectTo(pending));
+  if (outcome === 'done') sessionStorage.removeItem(pendingKey);
 
   const server = (await keeper.get('server')) ?? defaultServer;
   const hestia = connectTo(server);
-  if (!answered) await complete(hestia);
+  if (outcome === 'none') await complete(hestia);
 
   return {
     server,

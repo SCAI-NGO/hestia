@@ -62,6 +62,9 @@ export const limits = {
   recordBytes: 2 * 1024 * 1024,
 } as const;
 
+/** The most bytes a request to the records may have: a full batch in base64url, which adds a third, and its JSON. */
+export const requestBytes = 6 * 1024 * 1024;
+
 /** The most bytes of record bodies one answer holds; beyond it, `answer_too_large`: send fewer (docs/adr/0019). */
 export const answerBytes = 16 * 1024 * 1024;
 

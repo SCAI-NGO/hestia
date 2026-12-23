@@ -14,9 +14,10 @@
 {$HESTIA_PUBLIC_URL} {
 	encode zstd gzip
 
-	# The largest the API takes: apps/core/src/records/routes.ts.
+	# Clearly above what core takes (requestBytes in packages/protocol/src/wire.ts), so that core is the one to refuse:
+	# an answer from Caddy itself has no CORS headers, and the browser would hide the reason from the app.
 	request_body {
-		max_size 6MiB
+		max_size 8MiB
 	}
 
 	# Replaces whatever X-Forwarded-For the client sent with the client's address.

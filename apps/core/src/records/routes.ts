@@ -6,6 +6,7 @@ import {
   GetRequest,
   type GetResponse,
   limits,
+  requestBytes,
   type WriteItem,
 } from 'hestia-protocol';
 import { type Context, Hono, type MiddlewareHandler } from 'hono';
@@ -16,8 +17,6 @@ import type { AccessEnv } from '../http/bearer.ts';
 import { ApiError } from '../http/errors.ts';
 import { applyBatch, getRecords } from './store.ts';
 
-// A full batch in base64url, which adds a third, with room for the rest of the JSON.
-const requestBytes = 6 * 1024 * 1024;
 const dayMs = 24 * 60 * 60 * 1000;
 
 /** The checked body. The errors tell apart what a developer has to do about it, and never repeat what was sent. */

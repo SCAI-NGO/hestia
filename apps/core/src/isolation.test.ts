@@ -17,25 +17,38 @@ const secret = bytes(3, 100);
 
 /**
  * How to try each route: a request that shows the owner their record, so that it would show it to a stranger, too, if
- * the route forgot to ask whose it is.
+ * the route forgot to ask whose it is. And what a stranger gets, beside the epoch: the answer to someone who is the
+ * first ever to name this record, whole, so that not even its existence or its revision shows.
  */
-const attempts: Record<string, unknown> = {
-  'POST /api/v1/records/get': { records: [names] },
+const attempts: Record<string, { body: unknown; stranger: object }> = {
+  'POST /api/v1/records/get': { body: { records: [names] }, stranger: { records: [null] } },
   // The record exists, so its owner gets a conflict with it.
-  'POST /api/v1/records/batch': { items: [{ ...item, body: bytes(4, 100) }] },
+  'POST /api/v1/records/batch': {
+    body: { items: [{ ...item, body: bytes(4, 100) }] },
+    stranger: { results: [{ status: 'ok', seq: 1 }] },
+  },
 };
+
+/** What runs before the routes. In the list of routes it looks like one that answers every method, so it is named here. */
+const middleware = [
+  // The security headers and the client's address.
+  'ALL /*',
+  'ALL /*',
+  // CORS.
+  'ALL /api/v1/*',
+  // The token and the size of the request.
+  'ALL /api/v1/records/*',
+  'ALL /api/v1/records/*',
+];
 
 type Route = Pick<Hono['routes'][number], 'method' | 'path'>;
 
-/**
- * The routes under /api, whatever comes behind it. An entry for every method on a path that ends with a star is taken
- * for middleware, which looks the same: never write a route like that.
- */
-function apiRoutes(routes: readonly Route[]): string[] {
-  const under = routes.filter(({ path }) => /^\/api(\/|$)/.test(path));
-  const real = under.filter(({ method, path }) => method !== 'ALL' || !path.endsWith('*'));
-  return [...new Set(real.map(({ method, path }) => `${method} ${path}`))].sort();
-}
+/** Everything that may answer under /api, whatever comes behind it, also by a pattern in its place. */
+const apiRoutes = (routes: readonly Route[]): string[] =>
+  routes
+    .filter(({ path }) => /^\/([*:]|api(\/|$))/.test(path))
+    .map(({ method, path }) => `${method} ${path}`)
+    .sort();
 
 let server: TestServer;
 let cookie: string;
@@ -74,16 +87,21 @@ const strangers: Record<string, () => Promise<string>> = {
 };
 
 test('every route of the API is tried here', () =>
-  expect(apiRoutes(server.routes)).toEqual(Object.keys(attempts).sort()));
+  expect(apiRoutes(server.routes)).toEqual([...middleware, ...Object.keys(attempts)].sort()));
 
 test('a new route would be noticed, however it is added', () => {
   const app = new Hono();
   const answer = () => new Response();
   app.use('/api/v1/*', (_, next) => next());
   app.get('/api/v1/a', answer).all('/api/v1/b', answer).on('PURGE', '/api/v1/c', answer);
-  app.get('/api/:version/d/*', answer).get('/apiary', answer);
+  app.get('/api/:version/d/*', answer).get('/apiary', answer).get('/other/*', answer);
+  // Looks exactly like the middleware above, and counts all the same.
+  app.all('/api/v1/*', answer).all('/:any/v1/f', answer);
   app.route('/api/v1/e', new Hono().delete('/:id', answer));
   expect(apiRoutes(app.routes)).toEqual([
+    'ALL /:any/v1/f',
+    'ALL /api/v1/*',
+    'ALL /api/v1/*',
     'ALL /api/v1/b',
     'DELETE /api/v1/e/:id',
     'GET /api/:version/d/*',
@@ -92,15 +110,15 @@ test('a new route would be noticed, however it is added', () => {
   ]);
 });
 
-for (const [route, body] of Object.entries(attempts)) {
+for (const [route, { body, stranger }] of Object.entries(attempts)) {
   test.each(Object.keys(strangers))(`${route} shows and changes nothing for %s`, async (who) => {
     await send('POST /api/v1/records/batch', { items: [{ ...item, body: secret }] }, token);
     expect((await send(route, body, token)).text).toContain(secret);
     const owned = await send('POST /api/v1/records/get', { records: [names] }, token);
 
-    const stranger = await send(route, body, await strangers[who]?.());
-    expect(stranger.status).toBe(200);
-    expect(stranger.text).not.toContain(secret);
+    const answer = await send(route, body, await strangers[who]?.());
+    expect(answer.status).toBe(200);
+    expect(JSON.parse(answer.text)).toEqual({ epoch: expect.any(String), ...stranger });
     expect(await send('POST /api/v1/records/get', { records: [names] }, token)).toEqual(owned);
   });
 

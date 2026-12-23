@@ -177,32 +177,32 @@ export class OAuth {
     const state = answer?.get('state') ?? '';
     // It may be for another server's instance on this page, which has yet to read it.
     const foreign = answer?.has('iss') && answer.get('iss') !== this.#options.server;
-    if (answer && !foreign) removeAnswer();
+    let putBack = answer && !foreign ? removeAnswer() : undefined;
 
     // Also without an answer: this clears away sign-ins that were given up.
-    const started = await this.#change(async () => {
-      const stored = (await this.#get('pending', PendingSignIns)) ?? {};
-      const pending = recent(stored);
-      // The state comes from the address, where anyone can write "constructor".
-      const found = Object.hasOwn(pending, state) ? pending[state] : undefined;
-      delete pending[state];
-      if (Object.keys(pending).length < Object.keys(stored).length) {
-        await this.#set('pending', pending);
-      }
-      return found;
-    });
+    const known = await this.#pending(state);
     if (!answer) return 'nothing-to-do';
     if (foreign) {
-      if (!started) return 'nothing-to-do';
-      removeAnswer();
+      if (!known) return 'nothing-to-do';
+      putBack = removeAnswer();
     }
+    // Before the sign-in is used up: as long as the server cannot be reached, another attempt can still succeed. After
+    // a refusal it could not, and the code has no business in the address.
+    const server =
+      known &&
+      (await this.server().catch((error) => {
+        if (error instanceof HestiaError && error.code === 'unreachable') putBack?.();
+        throw error;
+      }));
+    // From here on it is gone, whatever happens. Another tab with the same answer may have been faster.
+    const started = server && (await this.#pending(state, true));
     if (!started) {
       // A reload, or Back: this answer has done its work already.
       if (await this.tokens()) return 'nothing-to-do';
       throw new HestiaError('refused', 'This sign-in is not known here or too old. Connect again.');
     }
 
-    const { metadata } = await this.server();
+    const { metadata } = server;
     const { registration, verifier } = started;
     const client = { client_id: registration.clientId };
     let callback: URLSearchParams;
@@ -236,6 +236,21 @@ export class OAuth {
       await this.#set('registration', { ...registration, confirmed: true });
     });
     return 'signed-in';
+  }
+
+  /** The sign-in under way with this `state`, which `take` removes. Those that are too old go in any case. */
+  #pending(state: string, take = false): Promise<PendingSignIns[string] | undefined> {
+    return this.#change(async () => {
+      const stored = (await this.#get('pending', PendingSignIns)) ?? {};
+      const pending = recent(stored);
+      // The state comes from the address, where anyone can write "constructor".
+      const found = Object.hasOwn(pending, state) ? pending[state] : undefined;
+      if (take) delete pending[state];
+      if (Object.keys(pending).length < Object.keys(stored).length) {
+        await this.#set('pending', pending);
+      }
+      return found;
+    });
   }
 
   tokens(): Promise<Tokens | undefined> {
@@ -358,7 +373,9 @@ function readAnswer(): URLSearchParams | null {
   return new URLSearchParams([...all].filter(([name]) => answerFields.includes(name)));
 }
 
-function removeAnswer(): void {
+/** Takes the answer out of the address. Returns what puts it back, unless the app has gone elsewhere by then. */
+function removeAnswer(): () => void {
+  const before = location.href;
   // As text, since URLSearchParams would write the app's own parameters in its own way.
   const rest = location.search
     .slice(1)
@@ -367,6 +384,10 @@ function removeAnswer(): void {
     .join('&');
   const address = location.origin + location.pathname + (rest && `?${rest}`) + location.hash;
   history.replaceState(history.state, '', address);
+  const after = location.href;
+  return () => {
+    if (location.href === after) history.replaceState(history.state, '', before);
+  };
 }
 
 function tokensFrom(client: oauth.Client, answer: oauth.TokenEndpointResponse): Tokens {

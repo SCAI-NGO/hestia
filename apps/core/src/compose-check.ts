@@ -1,8 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // For tools/compose-check.sh only, which runs it inside the stack: a browser's side of Hestia, against the real server.
+import { createHash, randomBytes } from 'node:crypto';
+import { request } from 'node:http';
 import { client, ready } from '@serenity-kit/opaque';
-import { LoginStartResponse, SetupStartResponse } from 'hestia-protocol';
+import {
+  ApproveResponse,
+  LoginStartResponse,
+  RegistrationResponse,
+  requestBytes,
+  SetupStartResponse,
+  TokenResponse,
+} from 'hestia-protocol';
 import * as v from 'valibot';
 
 const [action, origin = '', setupToken = ''] = process.argv.slice(2);
@@ -35,13 +44,107 @@ async function setUp() {
   await send('/auth/setup/finish', { flowId, registrationRecord });
 }
 
-async function signIn() {
+/** Returns the cookie. */
+async function signIn(): Promise<string> {
   const { startLoginRequest, clientLoginState } = client.startLogin({ password });
   const started = await send('/auth/login/start', { username, startLoginRequest });
   const { flowId, loginResponse } = v.parse(LoginStartResponse, started);
   const finished = client.finishLogin({ clientLoginState, loginResponse, password });
   if (!finished) throw new Error('the server does not know the password any more');
-  await send('/auth/login/finish', { flowId, finishLoginRequest: finished.finishLoginRequest });
+  const { finishLoginRequest } = finished;
+  const answer = await post('/auth/login/finish', JSON.stringify({ flowId, finishLoginRequest }));
+  if (!answer.ok) throw new Error(`signing in answered ${answer.status}`);
+  return answer.headers.get('Set-Cookie')?.split(';', 1)[0] ?? '';
+}
+
+const appOrigin = 'http://localhost:5173';
+
+/** Lets an app in, as its SDK and the person do it together. Returns its access token. */
+async function connectApp(): Promise<string> {
+  const Cookie = await signIn();
+  const redirect_uri = `${appOrigin}/`;
+  const registration = {
+    client_name: 'Synthetic',
+    app_domain: 'example.synthetic',
+    redirect_uris: [redirect_uri],
+    token_endpoint_auth_method: 'none',
+    scope: 'records',
+  };
+  const registered = await post('/oauth/register', JSON.stringify(registration), {
+    Origin: appOrigin,
+  });
+  const { client_id } = v.parse(RegistrationResponse, await registered.json());
+  const code_verifier = randomBytes(32).toString('base64url');
+  const decision = {
+    response_type: 'code',
+    client_id,
+    redirect_uri,
+    scope: 'records',
+    state: 'synthetic',
+    code_challenge: createHash('sha256').update(code_verifier).digest('base64url'),
+    code_challenge_method: 'S256',
+    approve: true,
+    otherOrigins: [],
+  };
+  const approved = await post('/oauth/approve', JSON.stringify(decision), { Cookie });
+  const { redirect } = v.parse(ApproveResponse, await approved.json());
+  const code = new URL(redirect).searchParams.get('code') ?? '';
+  const grant = { grant_type: 'authorization_code', client_id, code, redirect_uri, code_verifier };
+  const answer = await post('/oauth/token', new URLSearchParams(grant).toString(), {
+    'Content-Type': 'application/x-www-form-urlencoded',
+    Origin: appOrigin,
+  });
+  return v.parse(TokenResponse, await answer.json()).access_token;
+}
+
+/** What an app sends to the records, with a pause of `pauseMs` in its middle. Fails if a browser would hide the answer. */
+function upload(token: string, body: Buffer, pauseMs = 0) {
+  return new Promise<{ status: number | undefined; text: string }>((resolve, reject) => {
+    const sending = request(`${origin}/api/v1/records/get`, {
+      method: 'POST',
+      headers: {
+        Origin: appOrigin,
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+        'Content-Length': body.length,
+      },
+    });
+    sending.on('error', reject);
+    sending.on('response', async (answer) => {
+      const { statusCode: status, headers } = answer;
+      if (headers['access-control-allow-origin'] !== appOrigin) {
+        reject(new Error(`a browser would hide this answer: ${status}`));
+      }
+      let text = '';
+      for await (const chunk of answer) text += chunk;
+      resolve({ status, text });
+    });
+    const middle = Math.floor(body.length / 2);
+    sending.write(body.subarray(0, middle));
+    setTimeout(() => sending.end(body.subarray(middle)), pauseMs);
+  });
+}
+
+/** An app is told that it sent too much, and by whom does not matter to it. */
+async function sendTooMuch() {
+  const token = await connectApp();
+  // More than once: core answers while Caddy is still sending, so the order can differ.
+  for (const size of [requestBytes + 1, requestBytes + 1024 * 1024, 8 * 1024 * 1024]) {
+    for (let attempt = 1; attempt <= 5; attempt++) {
+      const { status, text } = await upload(token, Buffer.alloc(size, ' '));
+      if (status !== 413 || !text.includes('"too_large"')) {
+        throw new Error(`${size} bytes: ${status} ${text}`);
+      }
+    }
+  }
+}
+
+/** Longer than the ten seconds after which Bun ends a silent connection unless told otherwise (main.ts). */
+async function pauseWhileSending() {
+  const id = Buffer.alloc(16).toString('base64url');
+  const body = Buffer.from(JSON.stringify({ records: [{ collection: id, id }] }));
+  const { status, text } = await upload(await connectApp(), body, 14_000);
+  if (status !== 200) throw new Error(`${status} ${text}`);
 }
 
 /** Someone who invents an address for every attempt is still counted as one. */
@@ -57,7 +160,13 @@ async function forgeAddresses() {
   throw new Error('forged addresses lift the limit on attempts');
 }
 
-const actions: Record<string, () => Promise<void>> = { setUp, signIn, forgeAddresses };
+const actions: Record<string, () => Promise<unknown>> = {
+  setUp,
+  signIn,
+  sendTooMuch,
+  pauseWhileSending,
+  forgeAddresses,
+};
 const run = actions[action ?? ''];
 if (!run) throw new Error('no such check');
 await ready;

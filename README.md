@@ -1,10 +1,12 @@
 # Hestia
 
-A small self-hosted server that keeps encrypted data for any web app, handles login, relays API calls that browsers block, and lets people reach services on their own computers at home. It cannot read what it stores.
+A small self-hosted server that keeps encrypted data for any web app, handles login, relays API calls that browsers block, and lets people reach services on their own computers at home. What an app encrypts before it sends it, Hestia cannot read; whether an app does that is up to the app.
 
-> **Status: a walking skeleton, before the first release.** One person can claim a new server, sign in and let an app in, and the app keeps encrypted records there; an example app shows it with one note. Nobody has audited it, there is no backup yet, and a later version may not read today's data. **Made-up data only.**
+> **Status: a walking skeleton, before the first release.** One person can claim a new server, sign in and let an app in, and the app keeps encrypted records there; an example app shows it with one note. Nobody has audited it, there is no backup yet, a later version may not read today's data, and **an app you have let in cannot be removed yet:** signing out of Hestia ends no app's access, and "Disconnect" in an app only forgets the access in that browser. **Made-up data only.**
 
 Hestia is a project of Second Circuit AI. It is not related to the Hestia Control Panel.
+
+**What the server still sees:** how many records each app keeps, how large they are, when they are written and how often each one changes. It can also withhold data, or hand out an older state; an app can notice that only on a device that has seen the newer one.
 
 ## What it will do
 
@@ -35,7 +37,7 @@ You need [Docker](https://docs.docker.com/get-started/get-docker/) with Compose 
 
 3. Open <http://localhost:8080>, enter the token and choose a username and a password of at least 12 characters.
 4. Open <http://localhost:5173>, the example app. Leave the server's address as it is and connect. Hestia asks whether you want to let the app in: allow it.
-5. Write something made up and save it. Your browser has encrypted it; Hestia keeps what it cannot read. After a reload the note is there again.
+5. Write something made up and save it. The example app has encrypted it in your browser, so Hestia keeps what it cannot read. After a reload the note is there again.
 
 Both answer this computer only, not your network.
 
@@ -126,7 +128,7 @@ To see an app use it, run `pnpm --filter notes-example dev` beside it and open `
 
 `pnpm e2e` builds everything and walks the whole way in Chromium, Firefox and WebKit, each test with a server of its own. It is not part of `pnpm check`, since it needs [Playwright's](https://playwright.dev) browsers. Get them once with `pnpm --filter hestia-e2e exec playwright install --with-deps` (`--with-deps` is for Linux and asks for root). `HESTIA_E2E_CHROMIUM` takes the path of a Chromium you have already, and `pnpm e2e --project chromium` runs that one alone.
 
-`tools/compose-check.sh` starts the whole stack in Docker, beside one that is already running, and checks it: the pages, the account over a restart, the limits, and that no request ends up in the log.
+`tools/compose-check.sh` starts the whole stack in Docker, beside one that is already running, and checks it: the pages, the account over a restart, the limits, an upload that pauses, and that no request ends up in the log.
 
 CI runs all three on every pull request that changes code.
 

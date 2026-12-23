@@ -13,13 +13,15 @@ import {
 } from 'bun:test';
 import { endGrant } from 'hestia-core/src/oauth/tokens.ts';
 import { cookieFrom, origin as server, TestServer } from 'hestia-core/src/testing.ts';
-import { ApproveResponse, limits } from 'hestia-protocol';
+import { ApproveResponse } from 'hestia-protocol';
 import * as v from 'valibot';
 import {
   createHestia,
   type Hestia,
   HestiaError,
   type HestiaOptions,
+  limits,
+  requestBytes,
   type TokenStore,
   type WriteItem,
 } from './index.ts';
@@ -37,6 +39,9 @@ class FakePage {
   readonly location = (() => {
     const page = this;
     return {
+      get href() {
+        return page.url.href;
+      },
       get origin() {
         return page.url.origin;
       },
@@ -363,6 +368,75 @@ describe('coming back from Hestia', () => {
     expect(await hestia.completeSignIn()).toBe('signed-in');
   });
 
+  test('while the server cannot be reached nothing is used up: a reload or a second call goes on', async () => {
+    const hestia = open();
+    await hestia.signIn();
+    const answer = await decide();
+    answer.searchParams.set('view', 'list');
+    page.url = new URL(answer);
+    intercept = () => {
+      throw new TypeError('Failed to fetch');
+    };
+    // The way back loads the page anew, so the server has to be asked who it is.
+    const back = open();
+    for (const tab of [back, back, open()]) {
+      const completing = failure(tab.completeSignIn());
+      expect(page.url.search).toBe('?view=list');
+      expect((await completing).code).toBe('unreachable');
+      expect(page.url.href).toBe(answer.href);
+    }
+    intercept = () => undefined;
+    expect(await open().completeSignIn()).toBe('signed-in');
+    expect(page.url.search).toBe('?view=list');
+    expect(count('/oauth/token')).toBe(1);
+  });
+
+  test('after a refusal, which another attempt would not change, the address stays clean', async () => {
+    await open().signIn();
+    page.url = await decide();
+    intercept = () => Response.json({ service: 'other' });
+    expect((await failure(open().completeSignIn())).code).toBe('refused');
+    expect(page.url.href).toBe(appUrl);
+  });
+
+  test('the answer does not come back into an address the app has changed meanwhile', async () => {
+    await open().signIn();
+    page.url = await decide();
+    intercept = () => {
+      page.url = new URL(`${appUrl}?view=other`);
+      throw new TypeError('Failed to fetch');
+    };
+    expect((await failure(open().completeSignIn())).code).toBe('unreachable');
+    expect(page.url.href).toBe(`${appUrl}?view=other`);
+  });
+
+  test('a code is sent once, also with the page open twice and when its answer is lost', async () => {
+    await open().signIn();
+    const answer = await decide();
+    const tabs = [open(), open()].map((tab) => {
+      page.url = new URL(answer);
+      return tab.completeSignIn().catch((error) => error.code);
+    });
+    expect((await Promise.all(tabs)).filter((result) => result === 'signed-in')).toHaveLength(1);
+    expect(count('/oauth/token')).toBe(1);
+
+    calls = [];
+    await open({ store: new MemoryStore() }).signIn();
+    store = new MemoryStore();
+    await open().signIn();
+    const lost = await decide();
+    intercept = ({ path }) => {
+      if (path === '/oauth/token') throw new TypeError('Failed to fetch');
+      return undefined;
+    };
+    page.url = new URL(lost);
+    expect((await failure(open().completeSignIn())).code).toBe('unreachable');
+    expect(page.url.href).toBe(appUrl);
+    page.url = new URL(lost);
+    expect((await failure(open().completeSignIn())).code).toBe('refused');
+    expect(count('/oauth/token')).toBe(1);
+  });
+
   test('with two servers on one page each takes only its own answer', async () => {
     const other = open({ server: 'https://other.example' });
     const hestia = open();
@@ -669,6 +743,70 @@ describe('when the server does not answer as it should', () => {
       store: new MemoryStore(),
     });
     expect((await failure(nameless.signIn())).message).toContain('client_name');
+  });
+
+  test('what no server takes is not even sent', async () => {
+    const hestia = await connect();
+    const many = Array.from({ length: limits.batchItems + 1 }, (_, n) => n + 1);
+    // Three records that are within the limit each, but not together.
+    const body = Buffer.alloc(limits.recordBytes).toString('base64url');
+    const large = [1, 2, 3].map((n) => item(n, { body }));
+    expect(JSON.stringify({ items: large }).length).toBeGreaterThan(requestBytes);
+    calls = [];
+    for (const work of [
+      () => hestia.records.write(large),
+      () => hestia.records.write(many.map((n) => item(n))),
+      () => hestia.records.get(many.map(ref)),
+    ]) {
+      const error = await failure(work);
+      expect(error.code).toBe('too_large');
+      expect(error.status).toBeUndefined();
+    }
+    expect(calls).toEqual([]);
+
+    await hestia.records.write(many.slice(1).map((n) => item(n)));
+    const { records } = await hestia.records.get(many.slice(1).map(ref));
+    expect(records.map((record) => record?.id)).toEqual(many.slice(1).map(id));
+  });
+
+  test('a body of exactly the greatest size is sent, one byte more is not', async () => {
+    const hestia = await connect();
+    const sized = (bytes: number) => {
+      const rest = JSON.stringify({ items: [item(1, { body: '' })] }).length;
+      return [item(1, { body: 'A'.repeat(bytes - rest) })];
+    };
+    calls = [];
+    // The server has the last word on it: a single record may not have that much.
+    expect((await failure(hestia.records.write(sized(requestBytes)))).status).toBeDefined();
+    expect(calls.at(-1)?.body.length).toBe(requestBytes);
+    calls = [];
+    expect((await failure(hestia.records.write(sized(requestBytes + 1)))).code).toBe('too_large');
+    expect(calls).toEqual([]);
+  });
+
+  test('an answer that does not fit its request is refused', async () => {
+    const hestia = await connect();
+    const epoch = 'synthetic';
+    const { base: _, ...record } = { ...item(1), seq: 1 };
+    const ok = { status: 'ok', seq: 1 };
+    const wrong: [path: string, answer: object, work: () => Promise<unknown>][] = [
+      ['batch', { results: [] }, () => hestia.records.write([item(1)])],
+      ['batch', { results: [ok, ok] }, () => hestia.records.write([item(1)])],
+      ['get', { records: [] }, () => hestia.records.get([ref(1)])],
+      ['get', { records: [record, null] }, () => hestia.records.get([ref(1)])],
+      ['get', { records: [record] }, () => hestia.records.get([ref(2)])],
+      ['get', { records: [{ ...record, collection: id(9) }] }, () => hestia.records.get([ref(1)])],
+      // The right ones in the wrong order.
+      ['get', { records: [null, record] }, () => hestia.records.get([ref(1), ref(2)])],
+    ];
+    for (const [name, answer, work] of wrong) {
+      intercept = ({ path }) =>
+        path.endsWith(`/${name}`) ? Response.json({ epoch, ...answer }) : undefined;
+      expect(await failure(work())).toMatchObject({
+        code: 'refused',
+        message: 'The server gave an answer that makes no sense.',
+      });
+    }
   });
 
   test('tokens never appear in an error message', async () => {

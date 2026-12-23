@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** approved by Chris on 22 December 2026, in progress.
+**Status:** approved by Chris on 22 December 2026, all ten tasks built, pull requests 2 to 12; what remains is his own check at the end of this file.
 
 **Goal:** On a fresh machine, `docker compose up` starts Hestia; one person creates the account, connects an example app from another origin, and one encrypted record goes there and back.
 

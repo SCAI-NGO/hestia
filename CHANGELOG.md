@@ -6,6 +6,8 @@ What changed for the people who use, run and build on Hestia, per release.
 
 Nothing released yet. The first version is the walking skeleton: one server, one user, one app, one encrypted record there and back.
 
+**An app, once allowed, cannot be removed yet.** Signing out of Hestia ends no app's access, and "Disconnect" in an app only forgets the access in that browser.
+
 ### New
 
 - **Hestia starts with one command,** `docker compose up`, and you need nothing but Docker. At home it answers your own computer only; on a server with a domain, two lines in `.env` open it to the network with an https certificate it gets by itself. The example app can start along with it.
@@ -18,7 +20,8 @@ Nothing released yet. The first version is the walking skeleton: one server, one
 - **A browser that refuses cookies** gets told that signing in needs them.
 - **Apps connect through OAuth:** with PKCE, and without anyone copying an ID or a secret. An app registers itself, has no rights until you approve it, and is forgotten after 15 minutes if you don't. Its access tokens last ten minutes and reach only its own domain; if a code or a refresh token is used twice, that connection ends.
 - **Apps can store records:** up to 100 in one batch, which is written whole or not at all. If another device was faster, the app gets the current record back and nothing is overwritten. A record may have 2 MiB, a batch 4 MiB, and one answer holds at most 16 MiB. The server stores what the app sends without looking inside, and keeps no time for it, except the day of a deletion.
-- **A client library for web apps,** `hestia-client`: it connects an app, renews its access without anyone noticing, also with several tabs open, and writes and reads records. Encrypting stays the app's job.
+- **Slow lines are fine:** an upload may pause for up to a minute, and an app that sends too much is told so.
+- **A client library for web apps,** `hestia-client`: it connects an app, renews its access without anyone noticing, also with several tabs open, and writes and reads records. What is too much for any server it refuses before sending it, as `too_large`, and it checks that an answer fits the question. If the server cannot be reached on the way back from allowing an app, a reload tries again. Encrypting stays the app's job.
 - **An example app,** `examples/notes`: it encrypts one note in the browser and keeps it on your server. When two tabs or a restored backup disagree it asks and overwrites nothing by itself. Its encryption format is a proposal awaiting review, published with test vectors: for made-up text only.
 - **Tried in three browser engines:** the whole way from setting up to a saved note runs automatically in Chromium, Firefox and WebKit. Safari itself and phones have not been tried yet.
 - **The server's files are closed to other users of the machine,** also in a data folder that was open before.

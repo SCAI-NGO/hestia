@@ -39,13 +39,15 @@ export class NoteStore {
   }
 
   async load(): Promise<Found> {
+    const seen = await this.#seen();
     const { records } = await this.#records.get([await this.#names()]);
-    return this.#judge(records[0] ?? null);
+    return this.#judge(records[0] ?? null, seen);
   }
 
   /** Writes on top of revision `base`. If the server has another one, nothing is written and that one comes back. */
   async save(text: string, base: number): Promise<Found | Saved> {
-    const rev = await this.#issue(base);
+    const seen = await this.#seen();
+    const rev = await this.#issue(Math.max(seen, base));
     const body = encode(await this.#vault.seal(collection, key, rev, { text }));
     const names = await this.#names();
     const { results } = await this.#records.write([
@@ -59,7 +61,7 @@ export class NoteStore {
     if (result?.status !== 'conflict') {
       throw new HestiaError('refused', 'The server gave an answer that makes no sense.');
     }
-    const found = await this.#judge(result.current);
+    const found = await this.#judge(result.current, seen);
     if (found.kind === 'none') return { kind: 'gone', rev: 0 };
     // Our own write from before, whose answer was lost. Or someone had the same thought: it makes no difference.
     if (found.kind === 'note' && found.text === text) return { kind: 'saved', rev: found.rev };
@@ -71,10 +73,9 @@ export class NoteStore {
    * may have arrived, and with two texts under one revision the server could swap them unnoticed. It does not count as
    * seen, though: if it never arrived, the server would look as if it had gone back.
    */
-  async #issue(base: number): Promise<number> {
-    const seen = (await this.#keeper.get('seen')) ?? 0;
+  #issue(above: number): Promise<number> {
     return this.#keeper.update('issued', (issued = 0) => {
-      const rev = Math.max(issued, seen, base) + 1;
+      const rev = Math.max(issued, above) + 1;
       if (!Number.isSafeInteger(rev)) {
         throw new HestiaError('refused', 'This note has used up its last revision.');
       }
@@ -82,8 +83,8 @@ export class NoteStore {
     });
   }
 
-  async #judge(record: StoredRecord | null): Promise<Found> {
-    const seen = (await this.#keeper.get('seen')) ?? 0;
+  /** `seen` is from before the request: what another tab has saved since cannot be in this answer. */
+  async #judge(record: StoredRecord | null, seen: number): Promise<Found> {
     if (!record) return seen > 0 ? { kind: 'gone', rev: 0 } : { kind: 'none' };
     const { rev } = record;
     const text = await this.#open(record);
@@ -100,6 +101,10 @@ export class NoteStore {
     const value = await this.#vault.open(collection, key, rev, decode(body)).catch(() => null);
     const text = (value as { text?: unknown } | null)?.text;
     return typeof text === 'string' ? text : null;
+  }
+
+  async #seen(): Promise<number> {
+    return (await this.#keeper.get('seen')) ?? 0;
   }
 
   #saw(rev: number): Promise<number> {

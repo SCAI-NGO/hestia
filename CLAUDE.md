@@ -40,6 +40,8 @@ pnpm build          # Hestia's own pages and the example app, each into its dist
 pnpm test
 ```
 
+`tools/compose-check.sh` starts the whole stack in Docker and checks it, as `docker.yml` does. It is not part of `pnpm check`.
+
 Bun is pinned exactly (`mise.toml`, the Dockerfiles, `@types/bun`, `ci.yml`); move it on purpose, everywhere at once.
 
 ## Git and releases

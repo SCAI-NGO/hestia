@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { Database } from 'bun:sqlite';
 import { afterEach, beforeEach, expect, test } from 'bun:test';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { chmodSync, mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { migrate, newId, openDatabase } from './migrate.ts';
@@ -68,4 +68,18 @@ test('a database waits for another process instead of failing at once', () => {
 test('an ID is 128 random bits in base64url', () => {
   expect(newId()).toMatch(/^[\w-]{22}$/);
   expect(newId()).not.toBe(newId());
+});
+
+// Not even root may change a process's folder there, so it stands for a folder of somebody else's.
+test.skipIf(process.platform !== 'linux')('says whose the data folder must be', () => {
+  expect(() => openDatabase('/proc/self', 'a.sqlite', [])).toThrow(
+    '/proc/self must belong to the user',
+  );
+});
+
+// A volume may exist already, with whatever permissions its maker chose.
+test('closes a folder that others could read', () => {
+  chmodSync(dir, 0o755);
+  openDatabase(dir, 'a.sqlite', []).close();
+  expect(statSync(dir).mode & 0o777).toBe(0o700);
 });

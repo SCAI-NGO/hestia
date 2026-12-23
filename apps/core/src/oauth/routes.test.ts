@@ -228,7 +228,7 @@ describe('discovery', () => {
   test('names the server and its limits', async () =>
     expect(await (await server.get('/.well-known/hestia')).json()).toEqual({
       service: 'hestia',
-      version: '0.0.0-dev',
+      version: server.config.version,
       mode: 'easy',
       api: '/api/v1',
       limits: { batchItems: 100, batchBytes: 4194304, recordBytes: 2097152 },

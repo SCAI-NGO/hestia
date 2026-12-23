@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { describe, expect, test } from 'bun:test';
+import versionTxt from '../../../version.txt' with { type: 'text' };
 import { loadConfig } from './config.ts';
 
 const url = { HESTIA_PUBLIC_URL: 'https://hestia.example' };
@@ -13,17 +14,33 @@ describe('the public URL', () => {
   test.each(['http://localhost:8080', 'http://127.0.0.1'])('allows %s', (value) =>
     expect(loadConfig({ HESTIA_PUBLIC_URL: value }).publicUrl.protocol).toBe('http:'),
   );
-  test('refuses a public URL with a path', () =>
-    expect(() => loadConfig({ HESTIA_PUBLIC_URL: 'https://hestia.example/x' })).toThrow('path'));
+  // Caddy takes the same text as its address and may read it differently from us.
   test.each([
+    'https://hestia.example/',
+    'https://hestia.example/x',
+    'https:/hestia.example',
+    'https:hestia.example',
+    'https://Hestia.Example',
+    'https://hestia.example:443',
+    ' https://hestia.example',
     'https://hestia.example/?a=1',
     'https://hestia.example/#a',
     'https://someone:secret@hestia.example',
     'https://hestia.example/?',
     'https://hestia.example#',
-  ])('refuses %s', (value) =>
-    expect(() => loadConfig({ HESTIA_PUBLIC_URL: value })).toThrow('HESTIA_PUBLIC_URL'),
+  ])('refuses %s and says what to write', (value) =>
+    expect(() => loadConfig({ HESTIA_PUBLIC_URL: value })).toThrow(
+      'HESTIA_PUBLIC_URL must be exactly https://hestia.example',
+    ),
   );
+  test('never repeats a password', () => {
+    const value = 'https://someone:secret@hestia.example';
+    expect(() => loadConfig({ HESTIA_PUBLIC_URL: value })).not.toThrow('secret');
+  });
+  test('refuses localhost without https where only https will do', () => {
+    const env = { HESTIA_PUBLIC_URL: 'http://localhost', HESTIA_HTTPS_ONLY: 'true' };
+    expect(() => loadConfig(env)).toThrow('must start with https://');
+  });
 });
 
 describe('the rest', () => {
@@ -34,7 +51,7 @@ describe('the rest', () => {
       port: 8080,
       brandName: 'Hestia',
       behindProxy: false,
-      version: '0.0.0-dev',
+      version: `${versionTxt.trim()}-source`,
     });
   });
 

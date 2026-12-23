@@ -6,7 +6,7 @@ One note, encrypted in the browser and kept on a Hestia server. It shows what an
 
 ## Try it
 
-With a server running on `http://localhost:8080` (see the [main README](../../README.md#development)):
+The [main README](../../README.md#try-it-on-your-own-computer) starts it together with a server, with nothing but Docker. To work on it, with a server on `http://localhost:8080`:
 
 ```sh
 pnpm --filter notes-example dev      # http://localhost:5173
@@ -36,7 +36,7 @@ Elsewhere than on `localhost` the app needs `https://`: browsers offer encryptio
 
 **Clear the browser's data and the note is lost.** There is no copy of the key. Browsers may also clear it themselves when space runs out or a site goes unused for long; a real app needs a way to back up its key.
 
-**A stolen browser profile means a readable note.** "Cannot be exported" stops scripts from reading the key's bytes, not from using the key, and the browser still writes it to the disk. Whoever has the profile has the key and the tokens. The same goes for a script that gets into the page: it cannot carry the key away, but it can read the note while it runs. Hence the strict Content Security Policy in `index.html`. It cannot forbid other sites to frame the page, which a meta tag is unable to do: send `frame-ancestors 'none'` as a header when you host it.
+**A stolen browser profile means a readable note.** "Cannot be exported" stops scripts from reading the key's bytes, not from using the key, and the browser still writes it to the disk. Whoever has the profile has the key and the tokens. The same goes for a script that gets into the page: it cannot carry the key away, but it can read the note while it runs. Hence the strict Content Security Policy in `index.html`. It cannot forbid other sites to frame the page, which a meta tag is unable to do: send `frame-ancestors 'none'` as a header when you host it, as the [`Caddyfile`](Caddyfile) here does.
 
 ## The format
 

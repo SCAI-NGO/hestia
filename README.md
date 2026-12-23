@@ -2,7 +2,7 @@
 
 A small self-hosted server that keeps encrypted data for any web app, handles login, relays API calls that browsers block, and lets people reach services on their own computers at home. It cannot read what it stores.
 
-> **Status: before the first release.** One person can claim a new server, sign in and let apps in, all in the browser. An app gets its tokens through OAuth and can write and read its records, for which there is a client library and an example app that encrypts one note. **No real data:** the security audit comes first.
+> **Status: a walking skeleton, before the first release.** One person can claim a new server, sign in and let an app in, and the app keeps encrypted records there; an example app shows it with one note. Nobody has audited it, there is no backup yet, and a later version may not read today's data. **Made-up data only.**
 
 Hestia is a project of Second Circuit AI. It is not related to the Hestia Control Panel.
 
@@ -15,6 +15,82 @@ Hestia is a project of Second Circuit AI. It is not related to the Hestia Contro
 
 The approved design is [docs/hestia-v1-design.md](docs/hestia-v1-design.md), the decisions behind it are in [docs/adr/](docs/adr/README.md), and what comes next is in [docs/superpowers/plans/](docs/superpowers/plans/).
 
+## Try it on your own computer
+
+You need [Docker](https://docs.docker.com/get-started/get-docker/) with Compose 2.24.4 or newer (`docker compose version` tells you) and git.
+
+1. Get Hestia and start it together with the example app. The first time this takes a few minutes, since it is built on your computer.
+
+   ```sh
+   git clone https://github.com/SCAI-NGO/hestia.git
+   cd hestia
+   docker compose --profile example up -d
+   ```
+
+2. Read the setup token. It proves that the server is yours. If there are several, the last one counts.
+
+   ```sh
+   docker compose logs core
+   ```
+
+3. Open <http://localhost:8080>, enter the token and choose a username and a password of at least 12 characters.
+4. Open <http://localhost:5173>, the example app. Leave the server's address as it is and connect. Hestia asks whether you want to let the app in: allow it.
+5. Write something made up and save it. Your browser has encrypted it; Hestia keeps what it cannot read. After a reload the note is there again.
+
+Both answer this computer only, not your network.
+
+If port 8080 is taken, copy `.env.example` to `.env` and choose another with `HESTIA_LOCAL_PORT`. The example app always needs port 5173.
+
+## On a server with a domain
+
+You need a server with Docker as above, its ports 80 and 443 free and reachable, and a domain whose A record points to it. Leave out an AAAA record for now: Hestia would count everybody who comes over IPv6 as one person when it limits sign-in attempts.
+
+```sh
+git clone https://github.com/SCAI-NGO/hestia.git
+cd hestia
+cp .env.example .env
+```
+
+In `.env`, remove the `# ` in front of these two lines and put in your domain:
+
+```sh
+COMPOSE_FILE=compose.yaml:compose.server.yaml
+HESTIA_PUBLIC_URL=https://hestia.example.org
+```
+
+Then start it and read the setup token:
+
+```sh
+docker compose up -d
+docker compose logs core
+```
+
+Open your address, enter the token and choose a username and a password. The certificate comes by itself, usually within a minute; if it doesn't, `docker compose logs caddy` says why.
+
+For a first note, start only the example app on your own computer, in a clone of its own, with `docker compose --profile example up -d example`. Open <http://localhost:5173> there and enter your server's address.
+
+If one of the two lines is missing or wrong, Hestia does not open up without https: without the first it answers the server itself only, without the second it does not start.
+
+## Stop, update, remove
+
+Without the example app, leave out `--profile example`.
+
+```sh
+docker compose --profile example down                      # stop; the data stays
+docker compose --profile example up -d                     # start again
+git pull && docker compose --profile example up -d --build # update
+```
+
+The data is in the Docker volume `hestia_hestia-data`, not in this folder: the databases, the keys for signing in and what apps have stored. The certificates are in `hestia_caddy-data`. A second clone on the same machine uses the same data, and removing it from either removes it for both. The example app's key is in your browser only.
+
+**This deletes the account and all data, and nothing brings them back:**
+
+```sh
+docker compose --profile example down --volumes --rmi all
+```
+
+After that you can delete the folder.
+
 ## Repository
 
 | Folder | What | Licence |
@@ -24,6 +100,7 @@ The approved design is [docs/hestia-v1-design.md](docs/hestia-v1-design.md), the
 | `packages/protocol` | The list of service classes and the wire format, as far as it exists | Apache-2.0 |
 | `packages/client` | The client library for web apps, `hestia-client`: signing in and records so far ([how to use it](packages/client/README.md)) | Apache-2.0 |
 | `examples/notes` | An example app on an origin of its own: one note, encrypted in the browser ([how it works](examples/notes/README.md)) | Apache-2.0 |
+| `compose.yaml`, `compose.server.yaml`, `caddy` | Starting it all: Hestia behind [Caddy](https://caddyserver.com), which does https | AGPL-3.0-only |
 | `tools` | Checks for the build | AGPL-3.0-only |
 | `spikes` | Throwaway experiments, not product code; results in [docs/spikes/](docs/spikes/) | Apache-2.0 |
 | `docs` | Design, decisions, spike results, plans | |
@@ -45,26 +122,33 @@ The server prints a **setup token** when it starts, until someone has created th
 
 To see an app use it, run `pnpm --filter notes-example dev` beside it and open `http://localhost:5173`.
 
-The image, for now without the pages:
-
-```sh
-docker build -f apps/core/Dockerfile -t hestia-core .
-docker run -p 127.0.0.1:8080:8080 -v hestia-data:/data -e HESTIA_PUBLIC_URL=http://localhost:8080 hestia-core
-```
+`tools/compose-check.sh` starts the whole stack in Docker, beside one that is already running, and checks it: the pages, the account over a restart, the limits, and that no request ends up in the log.
 
 ## Configuration
 
+With Docker Compose the settings go into a file `.env`; [`.env.example`](.env.example) has all of them. After a change: `docker compose up -d`.
+
+| Setting | Meaning | Default |
+|---|---|---|
+| `COMPOSE_FILE` | `compose.yaml:compose.server.yaml` on a server with a domain: ports 80 and 443 instead of one for this computer only | `compose.yaml` |
+| `HESTIA_PUBLIC_URL` | The address people open. On a server `https://` and the domain. | `http://localhost:` and the port |
+| `HESTIA_LOCAL_PORT` | The port on your own computer | `8080` |
+| `HESTIA_BRAND_NAME` | The name people see | `Hestia` |
+
+The server itself, started without Compose, reads these. Compose sets all but the name for you.
+
 | Variable | Meaning | Default |
 |---|---|---|
-| `HESTIA_PUBLIC_URL` | The address people open: scheme, host and port. `https`, or `http` for `localhost` and `127.0.0.1` only. Requests that change something are accepted only from pages at this address. | none, **required** |
+| `HESTIA_PUBLIC_URL` | The address people open: scheme, host and port. `https`, or `http` for `localhost` and `127.0.0.1` only, in small letters and without a slash at the end. Requests that change something are accepted only from pages at this address. | none, **required** |
 | `HESTIA_DATA_DIR` | Where the databases live. They hold the server's login keys: losing them makes every password useless. They also hold the key that signs access tokens, so keep copies private. | `/data` |
 | `HESTIA_PORT` | The port to listen on | `8080` |
 | `HESTIA_BRAND_NAME` | The name people see | `Hestia` |
+| `HESTIA_HTTPS_ONLY` | `true` refuses an `http` address for `localhost` too, as `compose.server.yaml` has it | `false` |
 | `HESTIA_BEHIND_PROXY` | `true` behind a reverse proxy: attempts are then counted by the last address in `X-Forwarded-For`. Without a proxy leave it off, or anyone can choose their address. | `false` |
 
 ## Versions
 
-`version.txt` names the version being built. Until 1.0.0, pull requests go to `master`; from then on `master` holds released code only ([ADR 0015](docs/adr/0015-versions-and-branches-as-in-kumbukumbu.md)). Every pull request that changes code builds and starts the image. Ready-made images are not published.
+`version.txt` names the version being built. Until 1.0.0, pull requests go to `master`; from then on `master` holds released code only ([ADR 0015](docs/adr/0015-versions-and-branches-as-in-kumbukumbu.md)). Every pull request that changes code builds the image and starts the stack with it. Ready-made images are not published.
 
 ## Contributing and security
 

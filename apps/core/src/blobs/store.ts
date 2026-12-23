@@ -196,6 +196,23 @@ export class BlobStore {
     }
   }
 
+  /** Everything one person has stored. */
+  deleteSpace(orgId: string, space: string): void {
+    for (const table of ['blobs', 'uploads'] as const) {
+      const gone = this.#tenants.use(orgId, (db) =>
+        db
+          .query<{ domain: string; id: Uint8Array }, [string]>(
+            `DELETE FROM ${table} WHERE space = ? RETURNING domain, id`,
+          )
+          .all(space),
+      );
+      for (const { domain, id } of gone) {
+        const name = Buffer.from(id).toString('base64url');
+        rmSync(this.#path({ orgId, space, domain }, table, name), { force: true });
+      }
+    }
+  }
+
   /** For the start only, while nobody is served: removes every file that has no row. */
   cleanUp(): void {
     this.endOldUploads();

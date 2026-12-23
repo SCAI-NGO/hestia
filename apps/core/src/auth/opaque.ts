@@ -3,6 +3,7 @@ import type { Database } from 'bun:sqlite';
 import { createHmac, randomBytes } from 'node:crypto';
 import { client, ready, server } from '@serenity-kit/opaque';
 import { newId } from '../db/migrate.ts';
+import { ApiError } from '../http/errors.ts';
 import { hasAccount } from './setup-token.ts';
 
 // Here, so that nobody who imports this module can use the library before its WebAssembly is there.
@@ -64,6 +65,10 @@ export function isUsableRecord(keys: OpaqueKeys, registrationRecord: string): bo
   );
   return started !== null;
 }
+
+export const flowGone = () => new ApiError(410, 'flow_gone', 'This took too long. Start again.');
+export const badMessage = () =>
+  new ApiError(400, 'bad_request', 'The request does not have the expected form.');
 
 const flowMilliseconds = 60_000;
 

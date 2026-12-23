@@ -11,7 +11,7 @@ import { client } from '@serenity-kit/opaque';
 import { AuthState, ErrorBody, LoginStartResponse } from 'hestia-protocol';
 import * as v from 'valibot';
 import { cookieFrom, origin, TestServer } from '../testing.ts';
-import { normaliseUsername } from './routes.ts';
+import { normaliseUsername } from './people.ts';
 import { readSession } from './sessions.ts';
 
 let server: TestServer;
@@ -83,6 +83,8 @@ describe('setting up', () => {
       userId: user?.id ?? '',
       orgId: user?.org_id ?? '',
       spaceId: spaces[0]?.id ?? '',
+      role: 'admin',
+      removedAt: null,
     });
     expect(await stateFor(cookie)).toMatchObject({
       needsSetup: false,

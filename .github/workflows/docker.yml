@@ -199,10 +199,8 @@ jobs:
           # Of the server, and of the pages inside it.
           for name in ${{ matrix.components }}; do grep -q "\"name\":\"$name\"" sbom.spdx.json; done
 
-      # Signing writes the names of the repository and of this workflow into Rekor, a public log nobody can delete from.
-      # A private repository therefore publishes unsigned; making it public turns this on.
       - name: Sign the published image
-        if: env.PUBLISH == 'true' && !github.event.repository.private
+        if: env.PUBLISH == 'true'
         env:
           TAGS: ${{ steps.meta.outputs.tags }}
           DIGEST: ${{ steps.push.outputs.digest }}
@@ -210,7 +208,7 @@ jobs:
 
       # `cosign verify-attestation --type spdxjson` checks and shows it; the README has the whole command.
       - name: Attach the signed list of components
-        if: env.PUBLISH == 'true' && !github.event.repository.private
+        if: env.PUBLISH == 'true'
         env:
           IMAGE: ${{ matrix.image }}
           DIGEST: ${{ steps.push.outputs.digest }}

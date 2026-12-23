@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import {
+  ConfirmResponse,
+  type JoinStartRequest,
   keyStretching,
   type LoginFinishRequest,
   type LoginStartRequest,
@@ -28,17 +30,12 @@ export function normalised(password: string): string {
   return password.replace(/\p{Zs}/gu, ' ').normalize('NFC');
 }
 
-/** Claims the server and signs in. */
-export async function createAccount(
-  setupToken: string,
-  username: string,
-  typed: string,
-): Promise<void> {
+/** Has a new password registered under `path` and signs in. `about` goes along with the first request. */
+async function register(path: string, about: object, typed: string): Promise<void> {
   const password = normalised(typed);
   const client = await loadOpaque();
   const { registrationRequest, clientRegistrationState } = client.startRegistration({ password });
-  const start: SetupStartRequest = { setupToken, username, registrationRequest };
-  const started = await post('/auth/setup/start', start);
+  const started = await post(`${path}/start`, { ...about, registrationRequest });
   const { flowId, registrationResponse } = v.parse(SetupStartResponse, await started.json());
   const { registrationRecord } = client.finishRegistration({
     keyStretching,
@@ -47,19 +44,44 @@ export async function createAccount(
     registrationResponse,
   });
   const finish: SetupFinishRequest = { flowId, registrationRecord };
-  await post('/auth/setup/finish', finish);
+  await post(`${path}/finish`, finish);
 }
 
-export async function signIn(username: string, typed: string): Promise<void> {
+/** Claims the server and signs in. */
+export function createAccount(setupToken: string, username: string, typed: string): Promise<void> {
+  const about: Omit<SetupStartRequest, 'registrationRequest'> = { setupToken, username };
+  return register('/auth/setup', about, typed);
+}
+
+/** Uses a link from an admin, and signs in. */
+export function join(secret: string, username: string, typed: string): Promise<void> {
+  const about: Omit<JoinStartRequest, 'registrationRequest'> = { secret, username };
+  return register('/auth/join', about, typed);
+}
+
+/** Shows the server that the person knows the password. Returns its last answer. */
+async function prove(path: string, about: object, typed: string, wrong: Failure) {
   const password = normalised(typed);
   const client = await loadOpaque();
   const { startLoginRequest, clientLoginState } = client.startLogin({ password });
-  const start: LoginStartRequest = { username, startLoginRequest };
-  const started = await post('/auth/login/start', start);
+  const started = await post(`${path}/start`, { ...about, startLoginRequest });
   const { flowId, loginResponse } = v.parse(LoginStartResponse, await started.json());
   const finished = client.finishLogin({ keyStretching, password, clientLoginState, loginResponse });
   // The browser notices a wrong password first: there is nothing it could send then.
-  if (!finished) throw new Failure('login_failed', 'Username or password is wrong.');
+  if (!finished) throw wrong;
   const finish: LoginFinishRequest = { flowId, finishLoginRequest: finished.finishLoginRequest };
-  await post('/auth/login/finish', finish);
+  return post(`${path}/finish`, finish);
+}
+
+export async function signIn(username: string, typed: string): Promise<void> {
+  const about: Omit<LoginStartRequest, 'startLoginRequest'> = { username };
+  const wrong = new Failure('login_failed', 'Username or password is wrong.');
+  await prove('/auth/login', about, typed, wrong);
+}
+
+/** The password once more, for one change to people. Returns what to send along with it. */
+export async function confirm(typed: string): Promise<string> {
+  const wrong = new Failure('password_wrong', 'This is not your password.');
+  const answer = await prove('/auth/confirm', {}, typed, wrong);
+  return v.parse(ConfirmResponse, await answer.json()).proof;
 }

@@ -42,6 +42,8 @@ test('the setup token is stored only as a hash', () => {
 
 test('there is none once an account exists', () => {
   control.run("INSERT INTO organisations VALUES ('o', 'Synthetic', 'active', 0)");
-  control.run("INSERT INTO users VALUES ('u', 'o', 'chris', 'r', 'admin', 'active', 0)");
+  control.run(
+    "INSERT INTO users (id, org_id, username, opaque_record, role, status, created_at) VALUES ('u', 'o', 'chris', 'r', 'admin', 'active', 0)",
+  );
   expect(issueSetupToken(control)).toBeNull();
 });

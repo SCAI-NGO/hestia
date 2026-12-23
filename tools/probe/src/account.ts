@@ -7,13 +7,14 @@ import {
   type AppRef,
   ApprovalDetails,
   ApproveResponse,
+  ConfirmResponse,
   ConnectedApps,
   keyStretching,
   LoginStartResponse,
   SetupStartResponse,
 } from 'hestia-protocol';
 import { normalised } from '../../../apps/core/web/src/opaque.ts';
-import { type Connection, Problem } from './connection.ts';
+import { type Connection, Problem, parse } from './connection.ts';
 
 export interface Credentials {
   readonly username: string;
@@ -60,27 +61,8 @@ export class Account {
   static async signIn(connection: Connection, given: Credentials): Promise<Account> {
     await ready;
     const { username } = given;
-    const password = normalised(given.password);
     const headers = { Origin: connection.origin };
-    const { startLoginRequest, clientLoginState } = opaque.startLogin({ password });
-    const { flowId, loginResponse } = await connection.read(
-      LoginStartResponse,
-      '/auth/login/start',
-      { method: 'POST', headers, body: { username, startLoginRequest } },
-    );
-    const finished = opaque.finishLogin({
-      password,
-      clientLoginState,
-      loginResponse,
-      keyStretching,
-    });
-    if (!finished) throw new Problem('Username or password is wrong.');
-    const { finishLoginRequest } = finished;
-    const answer = await connection.ask('/auth/login/finish', {
-      method: 'POST',
-      headers,
-      body: { flowId, finishLoginRequest },
-    });
+    const answer = await prove(connection, '/auth/login', headers, { username }, given.password);
     return new Account(connection, cookieOf(answer));
   }
 
@@ -122,6 +104,13 @@ export class Account {
     return this.#connection.ask(path, body ? { method: 'POST', headers, body } : { headers });
   }
 
+  /** The password once more, as the page about people asks for it. Returns the proof for one action. */
+  async confirm(given: Credentials): Promise<string> {
+    const headers = this.#headers;
+    const answer = await prove(this.#connection, '/auth/confirm', headers, {}, given.password);
+    return parse(ConfirmResponse, answer, 'confirming').then(({ proof }) => proof);
+  }
+
   async signOut(): Promise<void> {
     await this.#connection.ask('/auth/logout', { method: 'POST', headers: this.#headers });
   }
@@ -135,6 +124,28 @@ export class Account {
   get #headers() {
     return { Origin: this.#connection.origin, Cookie: this.#cookie };
   }
+}
+
+/** Shows the server that somebody knows the password, and returns its last answer. */
+async function prove(
+  connection: Connection,
+  path: string,
+  headers: Record<string, string>,
+  about: object,
+  typed: string,
+): Promise<Response> {
+  const password = normalised(typed);
+  const { startLoginRequest, clientLoginState } = opaque.startLogin({ password });
+  const { flowId, loginResponse } = await connection.read(LoginStartResponse, `${path}/start`, {
+    method: 'POST',
+    headers,
+    body: { ...about, startLoginRequest },
+  });
+  const finished = opaque.finishLogin({ password, clientLoginState, loginResponse, keyStretching });
+  if (!finished) throw new Problem('Username or password is wrong.');
+  const { finishLoginRequest } = finished;
+  const body = { flowId, finishLoginRequest };
+  return connection.ask(`${path}/finish`, { method: 'POST', headers, body });
 }
 
 function cookieOf(answer: Response): string {

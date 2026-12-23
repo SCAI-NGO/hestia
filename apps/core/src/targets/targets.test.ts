@@ -158,7 +158,7 @@ test('it goes with the app, and stays while another address of the same domain h
 test('nobody sees or changes what belongs to another person', async () => {
   await ask(api);
   server.control.run(
-    "INSERT INTO users SELECT 'other', org_id, 'other', opaque_record, 'member', 'active', 0 FROM users",
+    "INSERT INTO users (id, org_id, username, opaque_record, role, status, created_at) SELECT 'other', org_id, 'other', opaque_record, 'member', 'active', 0 FROM users",
   );
   server.control.run(
     "INSERT INTO spaces SELECT 'other', org_id, 'other' FROM users WHERE id = 'other'",

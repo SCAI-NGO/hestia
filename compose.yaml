@@ -46,6 +46,8 @@ services:
       HESTIA_MAX_BLOB_BYTES: ${HESTIA_MAX_BLOB_BYTES:-}
       HESTIA_HOME_LINK: ${HESTIA_HOME_LINK:-}
       HESTIA_PROXY: ${HESTIA_PROXY:-}
+      HESTIA_GROUP: ${HESTIA_GROUP:-}
+      HESTIA_APP_URL: ${HESTIA_APP_URL:-}
       HESTIA_BEHIND_PROXY: "true"
     volumes:
       - hestia-data:/data

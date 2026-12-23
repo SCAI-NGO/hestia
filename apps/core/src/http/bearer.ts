@@ -21,6 +21,10 @@ export interface AccessEnv {
   Variables: { access: Access };
 }
 
+/** Records are asked for by a POST, since their names would be too long for an address. */
+const isReading = ({ method, path }: { method: string; path: string }) =>
+  method === 'GET' || method === 'HEAD' || (method === 'POST' && path === '/api/v1/records/get');
+
 /** Makes `requireBearer(scope)`, which lets a request through only with a good token for that scope. */
 export function bearer({
   config,
@@ -52,6 +56,10 @@ export function bearer({
     }
     if (!grant.scopes.split(' ').includes(scope)) {
       throw refuse(403, 'insufficient_scope', 'The access token does not allow this.');
+    }
+    // Someone who was removed can fetch what is theirs for a while, and do nothing else.
+    if (grant.readOnly && !(isReading(c.req) && (scope === 'records' || scope === 'blobs'))) {
+      throw refuse(403, 'read_only', 'This account was removed. It can only read.');
     }
     c.set('access', {
       orgId: grant.orgId,

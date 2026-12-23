@@ -116,6 +116,17 @@ If the app is linked with your computer at home, that one makes the calls instea
 
 Neither calls an address inside its own network.
 
+## Several people on one server
+
+A family, a club or a small team can share one Hestia. Add `HESTIA_GROUP=on` to `.env` and start it again; the account there is becomes the first admin.
+
+- **Inviting:** on "People", reachable from your account page, an admin makes a link with a QR code. One account comes of it, within 1, 7 or 30 days.
+- **Everyone has a space of their own.** Nobody can read what others store, the admins and whoever runs the server included. Admins see names, roles and how much space each uses.
+- **Suspending** shuts someone out at once. **Removing** lets them fetch what is theirs for 30 days, then deletes it.
+- **A forgotten password:** an admin makes a new sign-in link. If that is you, make one on the server: `docker compose exec core bun src/cli.ts link <username>`. This works for a server with one person, too.
+
+Before you invite anybody: an admin and the operator can still *delete or overwrite* what others store. [Calls to the internet](#calls-to-the-internet) pass this server readably; for a group, `HESTIA_PROXY=off` is the clean choice. There are no limits yet for how much one person stores.
+
 ## Stop, update, remove
 
 Without the example app, leave out `--profile example`.
@@ -219,6 +230,8 @@ With Docker Compose the settings go into a file `.env`; [`.env.example`](.env.ex
 | `HESTIA_MAX_BLOB_BYTES` | The largest file an app may store, in bytes | `1073741824` (1 GiB) |
 | `HESTIA_HOME_LINK` | `off` if nobody shall reach their own computers through this server | `on` |
 | `HESTIA_PROXY` | `off` if this server shall make no calls for apps | `on` |
+| `HESTIA_GROUP` | `on` if [several people](#several-people-on-one-server) share this server | `off` |
+| `HESTIA_APP_URL` | The address of an app, for a link on Hestia's page | none |
 
 The server itself, started without Compose, reads these. Compose sets all but the name for you.
 
@@ -231,6 +244,8 @@ The server itself, started without Compose, reads these. Compose sets all but th
 | `HESTIA_MAX_BLOB_BYTES` | The largest file an app may store, in bytes | `1073741824` (1 GiB) |
 | `HESTIA_HOME_LINK` | `off` leaves out everything for home links | `on` |
 | `HESTIA_PROXY` | `off` leaves out everything for the proxy, `apps/proxy`, a program of its own | `on` |
+| `HESTIA_GROUP` | `on` brings invitations and a page about people for admins | `off` |
+| `HESTIA_APP_URL` | The address of an app, `http` or `https`, for a link on the account page | none |
 | `HESTIA_HTTPS_ONLY` | `true` refuses an `http` address for `localhost` too, as `compose.server.yaml` has it | `false` |
 | `HESTIA_BEHIND_PROXY` | `true` behind a reverse proxy: attempts are then counted by the last address in `X-Forwarded-For`. Without a proxy leave it off, or anyone can choose their address. | `false` |
 | `HESTIA_METRICS_LISTEN` | Address and port to answer with [metrics](#metrics) at, such as `127.0.0.1:9464`. There is no password: keep it off the network. | none, metrics are off |
@@ -264,10 +279,10 @@ histogram_quantile(0.95, sum by (le, route) (rate(hestia_http_request_duration_s
 
 `version.txt` names the version being built. Until 1.0.0, pull requests go to `master`; from then on `master` holds released code only ([ADR 0015](docs/adr/0015-versions-and-branches-as-in-kumbukumbu.md)). Every pull request that changes code builds the image and starts the stack with it. Images are published only once the repository's variable `PUBLISH_IMAGES` is `true`: `:prerelease` follows the highest version of all, `:latest` the highest stable one.
 
-While this repository is private, images are published without a signature and without the list of their components: signing would write the repository's name into a public log for good. Pin such an image by its digest. Once the repository is public, each image is signed by the workflow that built it, and so is the list of its components (SPDX). With [cosign](https://docs.sigstore.dev/cosign/) 3:
+A published image is signed by the workflow that built it, and so is the list of its components (SPDX). With [cosign](https://docs.sigstore.dev/cosign/) 3:
 
 ```sh
-image=ghcr.io/scai-ngo/hestia-core:X.Y.Z
+image=ghcr.io/scai-ngo/hestia-core:0.1.0-pre.1
 from='--certificate-identity-regexp ^https://github.com/SCAI-NGO/hestia/ --certificate-oidc-issuer https://token.actions.githubusercontent.com'
 cosign verify $from $image
 cosign verify-attestation --type spdxjson $from $image | jq -r .payload | base64 -d | jq .predicate

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { isIPv6 } from 'node:net';
+import { ApiError } from './errors.ts';
 
 const minute = 60_000;
 
@@ -32,6 +33,14 @@ export class Limiter {
     this.#attempts.delete(key);
     this.#attempts.set(key, [...recent, now]);
     return true;
+  }
+
+  /** The same, but one attempt too many is refused with an error. */
+  require(key: string, perMinute: number): void {
+    if (this.allow(key, perMinute)) return;
+    throw new ApiError(429, 'too_many_requests', 'Too many attempts. Wait a minute.', {
+      'Retry-After': '60',
+    });
   }
 
   #forgetExpired(now: number): void {

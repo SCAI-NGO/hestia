@@ -19,9 +19,14 @@ This table is about what an app stores. [Calls to the internet](#calls-to-the-in
 
 ## What the server does see
 
+An **admin** of a server for several people sees on its page: names, roles, who is suspended or removed, when each account was made, how much space it uses, open invitations and what admins did. Not when somebody signed in, nor which apps they use.
+
 | What | Kept |
 |---|---|
 | Username, when the account was made, a record to check the password against | Until the account is deleted |
+| On a server for several people: each one's role, whether they are suspended or removed, and since when they are removed | Until the account is deleted, 30 days after a removal |
+| Open invitations: a hash of the link, the role, a suggested username, who made it and until when it works | Until used or withdrawn, or within an hour after it has run out |
+| What admins did: who invited, suspended, removed and so on, and when. Accounts by their number, no names | A year |
 | Name, address and domain of each app that was let in, and when | Until the data is deleted; the access itself until it ends |
 | For each record: a number for it and for its collection, its revision, its encrypted size, and which collection numbers belong together | Until it is replaced or deleted; a deleted one leaves a marker with the **day** |
 | Part of that: how far a revision is from the one before. It says roughly how often that device has written in this app so far, and so may tell devices apart. | Likewise |

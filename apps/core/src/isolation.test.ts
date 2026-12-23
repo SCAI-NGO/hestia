@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { Hono } from 'hono';
 import { createSession, sessionCookie } from './auth/sessions.ts';
 import { appOrigin, signedIn, TestApp } from './oauth/testing.ts';
+import { invite, join } from './people/testing.ts';
 import { cookieFrom, TestServer } from './testing.ts';
 
 const bytes = (fill: number, length = 16) => Buffer.alloc(length, fill).toString('base64url');
@@ -141,7 +142,7 @@ let server: TestServer;
 let cookie: string;
 let token: string;
 beforeEach(async () => {
-  server = new TestServer();
+  server = new TestServer({ HESTIA_GROUP: 'on' });
   cookie = await signedIn(server);
   token = (await (await register()).connect(cookie)).access_token;
 });
@@ -173,12 +174,20 @@ async function firstEvent(response: Response): Promise<string> {
   return '';
 }
 
-/** Another person, whom Easy Mode has no honest way to make, with a grant for the same app. */
-async function otherPerson(org: string): Promise<string> {
+/** Another person with a grant for the same app: invited, as people are. */
+async function otherMember(): Promise<string> {
+  // A sign-in of its own: one of the attempts ends all there are.
+  const { secret } = await invite(server, cookieFrom(await server.signIn()));
+  const theirs = cookieFrom(await join(server, secret, 'robin'));
+  return (await (await register()).connect(theirs)).access_token;
+}
+
+/** The same in another organisation, which nothing makes yet. */
+async function outsider(): Promise<string> {
   server.control.run(`
-    INSERT OR IGNORE INTO organisations VALUES ('other', 'other', 'active', 0);
-    INSERT INTO users SELECT 'other', ${org}, 'other', opaque_record, 'member', 'active', 0
-      FROM users;
+    INSERT INTO organisations VALUES ('other', 'other', 'active', 0);
+    INSERT INTO users (id, org_id, username, opaque_record, role, status, created_at)
+      SELECT 'other', 'other', 'other', opaque_record, 'member', 'active', 0 FROM users;
     INSERT INTO spaces SELECT 'other', org_id, 'other' FROM users WHERE id = 'other';
   `);
   const session = createSession(server.control, 'other', () => server.time);
@@ -187,11 +196,11 @@ async function otherPerson(org: string): Promise<string> {
 }
 
 const strangers: Record<string, () => Promise<string>> = {
-  'another organisation': () => otherPerson("'other'"),
-  'another space of the same organisation': () => otherPerson('org_id'),
+  'another organisation': outsider,
+  'another space of the same organisation': otherMember,
   'another domain of the same person': async () => {
     const app = await register('https://other.example', 'example.other');
-    // A sign-in of its own: one of the attempts ends all there are.
+    // Likewise.
     const again = cookieFrom(await server.signIn());
     return (await app.connect(again)).access_token;
   },

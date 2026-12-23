@@ -17,6 +17,7 @@
     "@fontsource/ibm-plex-mono": "5.3.2",
     "@fontsource/ibm-plex-sans": "5.3.1",
     "hestia-protocol": "workspace:*",
+    "qr": "0.7.2",
     "react": "19.3.1",
     "tailwindcss": "4.3.5",
     "valibot": "1.6.0"

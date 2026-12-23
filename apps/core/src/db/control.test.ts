@@ -41,6 +41,7 @@ test('has the tables of the plan, all strict', () => {
     'codes',
     'grants',
     'homes',
+    'invitations',
     'organisations',
     'proxy_targets',
     'refresh_tokens',
@@ -62,7 +63,9 @@ test.each([
 
 test('a user needs an organisation that exists', () => {
   expect(() =>
-    db.run("INSERT INTO users VALUES ('u', 'nobody', 'chris', 'r', 'admin', 'active', 0)"),
+    db.run(
+      "INSERT INTO users (id, org_id, username, opaque_record, role, status, created_at) VALUES ('u', 'nobody', 'chris', 'r', 'admin', 'active', 0)",
+    ),
   ).toThrow('FOREIGN KEY');
 });
 

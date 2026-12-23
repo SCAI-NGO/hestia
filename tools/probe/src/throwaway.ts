@@ -27,6 +27,7 @@ export async function startThrowaway(): Promise<Throwaway> {
         HESTIA_PORT: String(port),
         HESTIA_DATA_DIR: dir,
         HESTIA_METRICS_LISTEN: metricsAt,
+        HESTIA_GROUP: 'on',
       },
       stdout: 'pipe',
       stderr: 'inherit',

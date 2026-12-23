@@ -8,7 +8,9 @@ import {
   type AuthState,
   type ConnectedApps,
   type Homes,
+  type JoinDetails,
   keyStretching,
+  type People,
   type Targets,
 } from 'hestia-protocol';
 
@@ -32,6 +34,14 @@ export class FakeServer {
   homes: Homes['homes'] | null = [];
   /** Null for a server without the proxy. */
   targets: Targets | null = { apps: [], hasHome: false };
+  /** Null for a server without a group, or for someone who is no admin. */
+  people: People | null = null;
+  /** What the link `secret` is for; null once it is used up. */
+  invitation: JoinDetails | null = null;
+  readonly secret = 's'.repeat(43);
+  /** What was asked for on the page about people, in order. */
+  readonly acts: Record<string, unknown>[] = [];
+  more: Pick<AuthState, 'deletedFrom' | 'appUrl'> = {};
   brand = 'Synthetic Brand';
   readonly setupToken = 'synthetic-token';
   /** The paths of what was sent, in order; reading the state is not in it. */
@@ -39,6 +49,8 @@ export class FakeServer {
   readonly #setup = server.createSetup();
   #username = '';
   #loginState = '';
+  /** That the password was given a moment ago. */
+  #proof: string | null = null;
 
   readonly fetch = async (path: string, init?: RequestInit): Promise<Response> => {
     if (!this.reachable) throw new TypeError('Failed to fetch');
@@ -48,6 +60,7 @@ export class FakeServer {
       return Response.json({ apps: this.apps });
     }
     if (path.startsWith('/auth/homes')) return this.#homes(path, init);
+    if (path.startsWith('/auth/people')) return this.#people(path, init);
     if (path.startsWith('/auth/targets')) return this.#targets(path, init);
     if (path.startsWith('/oauth/')) return this.#approval(path, String(init?.body));
     this.sent.push(path);
@@ -107,6 +120,22 @@ export class FakeServer {
     return Response.json({ id: name, code: 'hestia-home:1.synthetic' });
   }
 
+  #people(path: string, init?: RequestInit): Response {
+    if (!this.signedIn) return refuse(401, 'not_signed_in', 'Sign in first.');
+    if (!this.people) return refuse(403, 'not_admin', 'Only an admin can do this.');
+    if (init?.method !== 'POST') return Response.json(this.people);
+    const { proof, ...body } = JSON.parse(String(init.body));
+    if (!path.endsWith('/withdraw') && proof !== this.#proof) {
+      return refuse(403, 'not_confirmed', 'Type your password again to confirm this.');
+    }
+    this.#proof = null;
+    this.acts.push({ act: path.replace('/auth/people/', ''), ...body });
+    if (path.endsWith('/withdraw') || path.endsWith('/change')) {
+      return new Response(null, { status: 204 });
+    }
+    return Response.json({ link: `https://hestia.example/join#${this.secret}`, expiresAt: 0 });
+  }
+
   #targets(path: string, init?: RequestInit): Response {
     if (!this.targets) return refuse(404, 'not_found', 'There is nothing here.');
     if (!this.signedIn) return refuse(401, 'not_signed_in', 'Sign in first.');
@@ -130,6 +159,8 @@ export class FakeServer {
       needsSetup: this.account === null,
       signedIn: this.signedIn,
       ...(this.signedIn && this.account && { username: this.account.username }),
+      ...(this.signedIn && this.people && { managesPeople: true }),
+      ...(this.signedIn && this.more),
       brand: { name: this.brand },
     };
   }
@@ -152,12 +183,41 @@ export class FakeServer {
             registrationRequest,
           }),
         });
+      case '/auth/join/look':
+      case '/auth/join/start':
+        if (body.secret !== this.secret || !this.invitation) {
+          return refuse(410, 'invitation_gone', 'This link was used already. Ask for a new one.');
+        }
+        if (path.endsWith('/look')) return Response.json(this.invitation);
+        if (body.username === 'taken') {
+          return refuse(409, 'username_taken', 'Someone here has this username. Choose another.');
+        }
+        this.#username = body.username ?? '';
+        return Response.json({
+          flowId: 'flow',
+          ...server.createRegistrationResponse({
+            serverSetup,
+            userIdentifier,
+            registrationRequest,
+          }),
+        });
+      case '/auth/join/finish':
+        this.invitation = null;
+        this.account = { username: this.#username, record: body.registrationRecord ?? '' };
+        this.signedIn = this.keepsCookies;
+        return new Response(null, { status: 204 });
+      case '/auth/confirm/finish':
+        server.finishLogin({ serverLoginState: this.#loginState, finishLoginRequest });
+        this.#proof = 'synthetic-proof';
+        return Response.json({ proof: this.#proof });
       case '/auth/setup/finish':
         this.account = { username: this.#username, record: body.registrationRecord ?? '' };
         this.signedIn = this.keepsCookies;
         return new Response(null, { status: 204 });
+      case '/auth/confirm/start':
       case '/auth/login/start': {
-        if (!body.username?.trim()) return refuse(400, 'bad_username', 'A username has letters.');
+        if (path === '/auth/login/start' && !body.username?.trim())
+          return refuse(400, 'bad_username', 'A username has letters.');
         const { serverLoginState, loginResponse } = server.startLogin({
           serverSetup,
           userIdentifier,

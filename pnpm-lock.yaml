@@ -156,9 +156,6 @@ importers:
       hestia-ui:
         specifier: workspace:*
         version: link:../../ui
-      qr:
-        specifier: 0.7.2
-        version: 0.7.2
       react:
         specifier: 19.3.1
         version: 19.3.1
@@ -214,6 +211,9 @@ importers:
       hestia-protocol:
         specifier: workspace:*
         version: link:../../packages/protocol
+      qr:
+        specifier: 0.7.2
+        version: 0.7.2
       react:
         specifier: 19.3.1
         version: 19.3.1

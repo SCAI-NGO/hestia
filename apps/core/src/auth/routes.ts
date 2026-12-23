@@ -49,7 +49,7 @@ export function normaliseUsername(raw: string): string {
 
 /** Setting up, signing in and out, under `/auth`. */
 export function authRoutes(
-  { config, control, tenants, now }: Required<Omit<AppDeps, 'pagesDir'>>,
+  { config, control, tenants, now }: Required<Omit<AppDeps, 'pagesDir' | 'signals'>>,
   limiter: Limiter,
 ): Hono<AppEnv> {
   const keys = opaqueKeys(control);

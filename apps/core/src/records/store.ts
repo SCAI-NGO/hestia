@@ -4,6 +4,7 @@ import {
   answerBytes,
   type BatchRequest,
   type ChangesResponse,
+  type FeedState,
   type GetRequest,
   type HeadsResponse,
   pageBytes,
@@ -92,6 +93,19 @@ export function getRecords(
 }
 
 type Page<T> = Omit<T, 'epoch'>;
+
+export const epochOf = (db: Database) =>
+  db.query<{ epoch: string }, []>('SELECT epoch FROM meta').get()?.epoch as string;
+
+/** Up to where this space and domain have been written. */
+export function feedState(db: Database, { space, domain }: RecordScope): FeedState {
+  const row = db
+    .query<{ last: number }, [string, string]>(
+      'SELECT last FROM sequences WHERE space = ? AND domain = ?',
+    )
+    .get(space, domain);
+  return { epoch: epochOf(db), seq: row?.last ?? 0 };
+}
 
 /**
  * One page of what has a higher `seq` than `since`, in that order. A record has one entry, its latest state, so one

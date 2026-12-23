@@ -17,14 +17,19 @@ const secret = bytes(3, 100);
 
 /**
  * How to try each route: a request that shows the owner their record, so that it would show it to a stranger, too, if
- * the route forgot to ask whose it is. And what a stranger gets, beside the epoch: the answer to someone who is the
+ * the route forgot to ask whose it is (`shows` where that is not the record's body). And what a stranger gets, beside the epoch: the answer to someone who is the
  * first ever to name this record, whole, so that not even its existence or its revision shows.
  */
-const attempts: Record<string, { body?: unknown; query?: string; stranger: object }> = {
+const attempts: Record<
+  string,
+  { body?: unknown; query?: string; shows?: string; stranger: object }
+> = {
   'GET /api/v1/records/changes': {
     query: '?since=0',
     stranger: { records: [], next: 0, more: false, oldest: 0 },
   },
+  // Of the live signal, the first event.
+  'GET /api/v1/events': { shows: '"seq":1', stranger: { seq: 0 } },
   'POST /api/v1/records/get': { body: { records: [names] }, stranger: { records: [null] } },
   // The record exists, so its owner gets a conflict with it.
   'POST /api/v1/records/batch': {
@@ -38,8 +43,11 @@ const middleware = [
   // The security headers and the client's address.
   'ALL /*',
   'ALL /*',
-  // CORS.
+  // CORS, and nothing for the browser's cache.
   'ALL /api/v1/*',
+  'ALL /api/v1/*',
+  // The token.
+  'ALL /api/v1/events/*',
   // The token and the size of the request.
   'ALL /api/v1/records/*',
   'ALL /api/v1/records/*',
@@ -73,7 +81,17 @@ async function send(route: string, body?: unknown, withToken?: string, query = '
   };
   const init = body === undefined ? {} : { body: JSON.stringify(body) };
   const response = await server.request(path + query, { method, headers, ...init });
-  return { status: response.status, text: await response.text() };
+  const isStream = response.headers.get('Content-Type') === 'text/event-stream';
+  return { status: response.status, text: await (isStream ? firstEvent : text)(response) };
+}
+
+const text = (response: Response) => response.text();
+/** What the first event says. The stream itself would not end. */
+async function firstEvent(response: Response): Promise<string> {
+  for await (const chunk of response.body ?? []) {
+    return new TextDecoder().decode(chunk).replace(/^data: /, '');
+  }
+  return '';
 }
 
 /** The owner's token with one claim changed. Easy Mode has a single organisation, so there is no honest way to one. */
@@ -115,10 +133,10 @@ test('a new route would be noticed, however it is added', () => {
   ]);
 });
 
-for (const [route, { body, query, stranger }] of Object.entries(attempts)) {
+for (const [route, { body, query, shows, stranger }] of Object.entries(attempts)) {
   test.each(Object.keys(strangers))(`${route} shows and changes nothing for %s`, async (who) => {
     await send('POST /api/v1/records/batch', { items: [{ ...item, body: secret }] }, token);
-    expect((await send(route, body, token, query)).text).toContain(secret);
+    expect((await send(route, body, token, query)).text).toContain(shows ?? secret);
     const owned = await send('POST /api/v1/records/get', { records: [names] }, token);
 
     const answer = await send(route, body, await strangers[who]?.(), query);

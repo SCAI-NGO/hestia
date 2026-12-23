@@ -5,12 +5,14 @@ import { Hono } from 'hono';
 import { authRoutes } from './auth/routes.ts';
 import type { Config } from './config.ts';
 import type { TenantPool } from './db/pool.ts';
+import { eventRoutes } from './events/routes.ts';
+import type { Signals } from './events/signals.ts';
 import { bearer } from './http/bearer.ts';
 import { openToAll, openToApproved } from './http/cors.ts';
 import { ApiError, onError } from './http/errors.ts';
 import { Limiter, networkOf } from './http/limiter.ts';
 import { pages } from './http/pages.ts';
-import { sameOrigin, securityHeaders } from './http/security.ts';
+import { notStored, sameOrigin, securityHeaders } from './http/security.ts';
 import { discoveryRoutes, oauthRoutes } from './oauth/routes.ts';
 import { recordRoutes } from './records/routes.ts';
 
@@ -18,6 +20,7 @@ export interface AppDeps {
   readonly config: Config;
   readonly control: Database;
   readonly tenants: TenantPool;
+  readonly signals: Signals;
   /** The time in milliseconds. */
   readonly now?: () => number;
   /** The folder with the built pages. */
@@ -36,6 +39,7 @@ export function createApp({
   config,
   control,
   tenants,
+  signals,
   now = Date.now,
   pagesDir = join(import.meta.dir, '../web/dist'),
 }: AppDeps): Hono<AppEnv> {
@@ -62,12 +66,17 @@ export function createApp({
     app.use(path, openToAll);
   }
   for (const path of ['/oauth/token', '/api/v1/*']) app.use(path, openToApproved(control));
+  app.use('/api/v1/*', notStored);
 
   app.get('/healthz', (c) => c.json({ status: 'ok', version: config.version }));
   app.route('/auth', authRoutes({ config, control, tenants, now }, limiter));
   app.route('/.well-known', discoveryRoutes(config));
   app.route('/oauth', oauthRoutes({ config, control, now }, limiter));
-  app.route('/api/v1/records', recordRoutes({ tenants, now }, requireBearer('records')));
+  app.route('/api/v1/records', recordRoutes({ tenants, signals, now }, requireBearer('records')));
+  app.route(
+    '/api/v1/events',
+    eventRoutes({ control, tenants, signals, now }, requireBearer('records')),
+  );
   app.route('/', pages(pagesDir));
   return app;
 }

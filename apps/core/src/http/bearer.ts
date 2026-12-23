@@ -13,6 +13,8 @@ export interface Access {
   readonly spaceId: string;
   readonly domain: string;
   readonly grantId: string;
+  /** When the token ends, in seconds. */
+  readonly expiresAt: number;
 }
 
 export interface AccessEnv {
@@ -55,6 +57,7 @@ export function bearer({
       spaceId: claims.space,
       domain: claims.domain,
       grantId: claims.grant,
+      expiresAt: claims.exp,
     });
     await next();
   };

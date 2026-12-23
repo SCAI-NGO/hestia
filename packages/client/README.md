@@ -1,6 +1,6 @@
 # hestia-client
 
-How a web app uses a Hestia server from the browser. Apache-2.0, no framework needed. So far it signs in, keeps the access alive, and writes and reads records.
+How a web app uses a Hestia server from the browser. Apache-2.0, no framework needed. It signs in, keeps the access alive, writes and reads records, and tells what has changed on other devices.
 
 It is not published yet. Inside this repository, add `"hestia-client": "workspace:*"`; it ships its TypeScript source as an ES module.
 
@@ -62,6 +62,14 @@ for (let more = true; more; ) {
   await saveSyncState({ epoch, cursor }); // only now: a page that was not dealt with comes again
 }
 ```
+
+When to ask? `onChange` calls you about a second after any device has written, and whenever something may have been missed:
+
+```ts
+const stop = hestia.onChange(() => syncSoon()); // one run at a time; a call during a run means: once more
+```
+
+It says *that* something changed, not what, also for this device's own writes. It reconnects by itself and ends for good when the access ends, so call it again after `signIn()`. Each tab holds a line of its own, 16 per person and app at most. On `http://localhost` a browser allows six connections per server in all, so many open tabs block each other there; https does not have this limit.
 
 - A record appears once, in its latest state. One that is rewritten while you page moves to the end, so nothing is missed.
 - `changes({ since, bodies: false })` gives up to 1,000 records per page without `envelope` and `body`. Fetch those the device lacks with `get`. Good for a first sync that shows a list early, and for skipping your own writes.

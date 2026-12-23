@@ -12,6 +12,7 @@ import { issueSetupToken } from './auth/setup-token.ts';
 import { loadConfig } from './config.ts';
 import { openControl } from './db/control.ts';
 import { TenantPool } from './db/pool.ts';
+import { Signals } from './events/signals.ts';
 
 export const origin = 'https://hestia.example';
 export const password = 'synthetic correct horse battery staple';
@@ -36,15 +37,17 @@ export class TestServer {
     const config = loadConfig(this.#env);
     const control = openControl(config.dataDir);
     const tenants = new TenantPool(config.dataDir);
+    const signals = new Signals();
     const setupToken = issueSetupToken(control);
     const app = createApp({
       config,
       control,
       tenants,
+      signals,
       now: () => this.time,
       pagesDir: this.#pagesDir,
     });
-    return { config, control, tenants, setupToken, app };
+    return { config, control, tenants, signals, setupToken, app };
   }
 
   get config() {
@@ -55,6 +58,9 @@ export class TestServer {
   }
   get tenants() {
     return this.#running.tenants;
+  }
+  get signals() {
+    return this.#running.signals;
   }
   /** Everything the server answers, middleware included. */
   get routes() {
@@ -76,6 +82,7 @@ export class TestServer {
   }
 
   #close(): void {
+    this.signals.close();
     this.tenants.close();
     this.control.close();
   }

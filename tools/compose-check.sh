@@ -155,6 +155,9 @@ step "an app is told when it sends too much, and may pause while it sends"
 in_browser sendTooMuch
 in_browser pauseWhileSending
 
+step "an app hears of a change within two seconds"
+in_browser hearOfChange
+
 step "a forged X-Forwarded-For does not lift the limit on attempts"
 in_browser forgeAddresses
 # This machine is another client than the one just refused. If core counted Caddy's address, it would be refused too.

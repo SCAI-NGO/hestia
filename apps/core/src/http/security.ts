@@ -15,6 +15,12 @@ export const securityHeaders: MiddlewareHandler = async (c, next) => {
   for (const [name, value] of Object.entries(headers)) c.header(name, value);
 };
 
+/** Keeps what a person has stored out of the browser's cache, which outlives a sign-out. */
+export const notStored: MiddlewareHandler = async (c, next) => {
+  await next();
+  c.header('Cache-Control', 'no-store');
+};
+
 /**
  * Refuses changes that do not come from our own pages. Browsers name the origin on every POST, so a missing one is
  * refused too.

@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import type { Database } from 'bun:sqlite';
 import {
   BatchRequest,
   type BatchResponse,
@@ -15,7 +14,7 @@ import * as v from 'valibot';
 import type { AppDeps, AppEnv } from '../app.ts';
 import type { AccessEnv } from '../http/bearer.ts';
 import { ApiError } from '../http/errors.ts';
-import { applyBatch, getRecords, readChanges } from './store.ts';
+import { applyBatch, epochOf, getRecords, readChanges } from './store.ts';
 
 const dayMs = 24 * 60 * 60 * 1000;
 
@@ -65,12 +64,9 @@ const ChangesQuery = v.strictObject({
   bodies: v.optional(v.picklist(['true', 'false']), 'true'),
 });
 
-export const epochOf = (db: Database) =>
-  db.query<{ epoch: string }, []>('SELECT epoch FROM meta').get()?.epoch as string;
-
 /** Writing and reading records, under `/api/v1/records`. */
 export function recordRoutes(
-  { tenants, now }: Required<Pick<AppDeps, 'tenants' | 'now'>>,
+  { tenants, signals, now }: Required<Pick<AppDeps, 'tenants' | 'signals' | 'now'>>,
   requireRecords: MiddlewareHandler<AccessEnv>,
 ): Hono<AppEnv & AccessEnv> {
   const app = new Hono<AppEnv & AccessEnv>();
@@ -97,6 +93,10 @@ export function recordRoutes(
         results: applyBatch(db, { space: spaceId, domain }, items, today, mode),
       }),
     );
+    const written = answer.results.flatMap((result) => (result.status === 'ok' ? result.seq : []));
+    if (written.length > 0) {
+      signals.publish(c.var.access, { epoch: answer.epoch, seq: Math.max(...written) });
+    }
     const refused = mode === 'all' && answer.results.some(({ status }) => status !== 'ok');
     return c.json(answer, refused ? 409 : 200);
   });

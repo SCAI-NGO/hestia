@@ -147,6 +147,28 @@ async function pauseWhileSending() {
   if (status !== 200) throw new Error(`${status} ${text}`);
 }
 
+/** Whatever stands before core must pass each event on at once, compressing or not. */
+async function hearOfChange() {
+  const Authorization = `Bearer ${await connectApp()}`;
+  const headers = { Authorization, Origin: appOrigin, 'Accept-Encoding': 'zstd, gzip' };
+  const line = await fetch(`${origin}/api/v1/events`, { headers });
+  const reader = line.body?.pipeThrough(new TextDecoderStream()).getReader();
+  const next = async () => {
+    const late = new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error('the live signal did not come within 2 seconds')), 2000),
+    );
+    return String((await Promise.race([reader?.read(), late]))?.value);
+  };
+  if (!(await next()).startsWith('data:')) throw new Error('the live signal does not begin');
+  const id = randomBytes(16).toString('base64url');
+  const record = { collection: id, id, base: 0, rev: 1, deleted: false, envelope: 1, body: 'AAAA' };
+  const body = JSON.stringify({ items: [record] });
+  const written = await post('/api/v1/records/batch', body, { Authorization, Origin: appOrigin });
+  if (!written.ok) throw new Error(`writing answered ${written.status}`);
+  if (!(await next()).startsWith('data:')) throw new Error('the live signal says something else');
+  process.exit(0); // The line would stay open.
+}
+
 /** Someone who invents an address for every attempt is still counted as one. */
 async function forgeAddresses() {
   for (let attempt = 1; attempt <= 11; attempt++) {
@@ -165,6 +187,7 @@ const actions: Record<string, () => Promise<unknown>> = {
   signIn,
   sendTooMuch,
   pauseWhileSending,
+  hearOfChange,
   forgeAddresses,
 };
 const run = actions[action ?? ''];

@@ -94,6 +94,7 @@ const Claims = v.object({
   domain: v.string(),
   scope: v.string(),
   grant: v.string(),
+  exp: v.number(),
 });
 export type Claims = v.InferOutput<typeof Claims>;
 

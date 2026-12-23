@@ -254,3 +254,7 @@ export const pageRecords = 200;
 export const pageHeads = 1000;
 /** The most bytes of record bodies on one page, unless a single record is larger. */
 export const pageBytes = 8 * 1024 * 1024;
+
+/** What an event of `GET /api/v1/events` says: where the feed stands now. The first one comes at once. */
+export const FeedState = v.object({ epoch: v.string(), seq: revisionOrNone });
+export type FeedState = v.InferOutput<typeof FeedState>;

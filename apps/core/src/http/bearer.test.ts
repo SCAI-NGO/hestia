@@ -58,13 +58,14 @@ async function refused(response: Response) {
 test('a good token says who asks, and for which data', async () => {
   const response = await use(`Bearer ${token}`);
   expect(response.status).toBe(200);
-  const { sub, org, space, domain, grant } = decode(token);
+  const { sub, org, space, domain, grant, exp } = decode(token);
   expect(await response.json()).toEqual({
     orgId: org,
     userId: sub,
     spaceId: space,
     domain,
     grantId: grant,
+    expiresAt: exp,
   });
   expect((await use(`bearer ${token}`)).status).toBe(200);
 });

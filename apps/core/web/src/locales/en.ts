@@ -207,15 +207,17 @@ export default {
       removeHint:
         'Can still sign in and read for 30 days, to take everything along, but save nothing. Then it is all deleted. If they must be out at once, suspend them.',
       takeBack: 'Take back',
+      takeBackHint: 'Can save again. Everything they have stored is still there.',
       reinstate: 'Reinstate',
-      reinstateHint: 'Everything is as it was before.',
+      reinstateHint:
+        'Can sign in again and finds everything they have stored. Their apps have to be connected again.',
       makeMember: 'Make a member',
       makeMemberHint: 'Can no longer change people.',
       makeAdmin: 'Make an admin',
       makeAdminHint: 'Can do everything here, like you.',
       suspend: 'Suspend',
       suspendHint:
-        'Cannot sign in, and their apps reach nothing here, from this moment. Everything is kept until you reinstate or remove them.',
+        'Is signed out everywhere, and their apps reach nothing here, from this moment. What they have stored is kept until you reinstate or remove them.',
     },
     results: {
       suspend: '{{name}} is suspended.',

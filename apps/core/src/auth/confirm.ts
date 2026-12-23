@@ -41,10 +41,10 @@ export function confirmRoutes({ config, control, now }: Deps, confirmed: Flows<s
   app.use(notStored, small);
 
   app.post('/start', async (c) => {
+    const { startLoginRequest } = await readBody(c, ConfirmStartRequest);
     const { userId } = requireSession(control, config, c.req.raw, now);
     // By person: whoever sits at an unlocked browser must not get further by changing the network.
     attempts.require(userId, 10);
-    const { startLoginRequest } = await readBody(c, ConfirmStartRequest);
     const record = recordOf(control, userId);
     const started =
       record &&

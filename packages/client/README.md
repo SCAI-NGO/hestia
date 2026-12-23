@@ -215,6 +215,12 @@ These are exported, so that an app can split its work before it writes:
 
 The package checks the number of records and the size of the request before it sends anything; the server checks the rest. Either way you get `too_large`.
 
+## Room
+
+Whoever runs the server can limit how much each person stores, all apps together. `await hestia.usage()` gives `bytes`, what your app has stored, and `left`, what may still be added, null without a limit. Beside its content each record counts 512 bytes and each file 4 KiB. Without room, writing throws `full`, while reading and deleting go on. A full disk looks the same, whatever `left` says. Keys can always be stored, so adding a device never fails for lack of room.
+
+A person can delete everything an app has stored, on Hestia's own page. The access ends with it, and the next answer to `changes` carries a new `epoch`. A device that still has the data should then ask before it sends everything up again: perhaps it was deleted on purpose.
+
 ## Errors
 
 Everything the package throws on purpose is a `HestiaError`; `message` can be shown.
@@ -223,6 +229,7 @@ Everything the package throws on purpose is a `HestiaError`; `message` can be sh
 |---|---|---|
 | `signed_out` | There is no access, or it has ended | Offer to connect again |
 | `unreachable` | No answer in time, or the server is failing. The access is kept. | Try again later |
+| `full` | There is no room left for this person, or on the server. Nothing was written; reading and deleting go on. | Say so, see [Room](#room) |
 | `too_large` | A value, the request or the answer is too large, or there are more than 100 records; nothing was written | Send fewer records at a time, or a smaller one |
 | `no_vault`, `locked` | There is no key here, or it is locked | Create, join or restore; unlock |
 | `wrong_passphrase`, `weak_passphrase` | It is not the one of this device, or too short for a new one | Ask again |

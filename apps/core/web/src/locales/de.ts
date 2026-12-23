@@ -1,2 +1,282 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-export default {};
+import type { Messages } from 'hestia-ui';
+import ui from 'hestia-ui/locales/de';
+import type en from './en.ts';
+
+export default {
+  ui,
+  password: {
+    label: 'Passwort',
+    again: 'Passwort noch einmal',
+    hint: 'Mindestens {{least}} Zeichen.',
+    short: 'Das Passwort braucht mindestens {{least}} Zeichen.',
+    mismatch: 'Die beiden Passwörter sind verschieden.',
+    meaning:
+      'Mit diesem Passwort meldest du dich an. Die Daten deiner Apps öffnet es nicht: Jede App hat ihren eigenen Schlüssel.',
+    own: 'Dein eigenes Passwort',
+    ownHint: 'Damit das niemand anderes an deinem Bildschirm tut.',
+    change: 'Passwort ändern…',
+    changeMeans:
+      'In allen anderen Browsern wirst du bei Hestia abgemeldet. Deine Apps bleiben verbunden: Wenn jemand dein Passwort hatte, sieh sie durch und entferne, was du nicht kennst.',
+    old: 'Bisheriges Passwort',
+    changed: 'Das Passwort ist geändert.',
+  },
+  username: 'Benutzername',
+  createAccount: 'Konto anlegen',
+  creating: 'Das Konto wird angelegt…',
+  createTitle: 'Leg dein Konto an',
+  setup: {
+    intro: 'Dieser Server ist neu. Wer sein Einrichtungstoken hat, legt das Konto an.',
+    token: 'Einrichtungstoken',
+    tokenHint: 'Es steht im Protokoll des Servers. Bei jedem Start macht er ein neues.',
+  },
+  signIn: {
+    title: 'Anmelden',
+    busy: 'Anmeldung läuft…',
+    noCookies:
+      'Dein Passwort stimmt, aber dein Browser behält die Anmeldung nicht. Diese Seite braucht Cookies: Erlaube sie und melde dich noch einmal an.',
+    noCookiesAtSetup:
+      'Dein Konto ist da, aber dein Browser behält die Anmeldung nicht. Diese Seite braucht Cookies: Erlaube sie und melde dich an.',
+  },
+  join: {
+    gone: 'Dieser Link funktioniert nicht',
+    cut: 'Ein Teil des Links fehlt. Öffne ihn noch einmal oder bitte um einen neuen.',
+    haveAccount: 'Ich habe hier ein Konto',
+    renewTitle: 'Neues Passwort festlegen',
+    renewIntro:
+      'Für dein Konto <name/>. Du wirst überall sonst abgemeldet und musst deine Apps neu verbinden. Was du gespeichert hast, bleibt, und nur die Passphrase oder der Wiederherstellungsschlüssel deiner Apps öffnet es.',
+    intro:
+      'Du wurdest zu {{server}} eingeladen. Deine Apps bewahren ihre Daten hier verschlüsselt auf: Niemand sonst auf diesem Server kann sie lesen, auch nicht, wer ihn betreibt.',
+    signedInAs:
+      'In diesem Browser bist du als {{name}} angemeldet. Wenn du weitermachst, wird {{name}} hier abgemeldet.',
+    usernameHint: 'Die Admins sehen ihn. Sonst niemand.',
+    renew: 'Passwort festlegen',
+  },
+  approve: {
+    title: 'Diese App hereinlassen?',
+    impossible: 'Diese Anfrage lässt sich nicht beantworten',
+    changed:
+      'Seit diese Seite geöffnet wurde, hat sich etwas geändert. Lies sie noch einmal, bevor du entscheidest.',
+    address: 'Adresse der App',
+    domain: 'Speichert ihre Daten unter',
+    rights: 'Was sie darf',
+    name: 'Die App nennt sich „<name/>“. Niemand hat diesen Namen geprüft.',
+    others_one: 'Eine andere Adresse benutzt diese Domain',
+    others_other: 'Andere Adressen benutzen diese Domain',
+    othersMean: '<app/> kann dann alles lesen und ändern, was <other/> gespeichert hat.',
+    decline: 'Ablehnen',
+    allow: 'Erlauben',
+    scopes: {
+      records:
+        'Ihre Daten hier speichern und lesen. Dieser Server kann den Inhalt nicht lesen, wenn die App ihn verschlüsselt.',
+      blobs:
+        'Hier Dateien speichern und lesen. Auch für sie gilt: Was verschlüsselt ist, kann dieser Server nicht lesen.',
+      proxy:
+        'Über diesen Server Adressen im Internet aufrufen, jede erst, wenn du sie erlaubt hast. Dieser Server sieht, was dabei durchgeht, behält aber nichts.',
+      link: 'Die Namen deiner Heimverbindungen sehen und sich mit ihnen verbinden. Was sie dort benutzen darf, entscheidest du an jenem Computer. Dieser Server kann nicht lesen, was durchgeht.',
+    },
+  },
+  home: {
+    title: 'Du bist angemeldet',
+    username: 'Dein Benutzername ist <name/>.',
+    removed:
+      'Ein Admin hat dieses Konto entfernt. Bis {{day}} können deine Apps noch lesen, was du gespeichert hast. Öffne sie also und nimm es mit. Neues können sie nicht speichern. Danach wird es gelöscht.',
+    open: '{{address}} öffnen',
+    signOut: 'Abmelden',
+  },
+  apps: {
+    title: 'Verbundene Apps',
+    none: 'Keine App kommt an deine Daten.',
+    name: 'Nennt sich „<name/>“ und speichert ihre Daten unter <domain/>',
+    since: 'Seit {{day}}',
+    sinceIn_one: 'Seit {{day}}, in {{count}} Browser',
+    sinceIn_other: 'Seit {{day}}, in {{count}} Browsern',
+    removeMeans:
+      'Diese App kommt auf keinem deiner Geräte mehr an deine Daten bei Hestia. Was sie hier gespeichert hat, bleibt. In allen anderen Browsern wirst du bei Hestia abgemeldet, damit keiner von ihnen sie ohne dein Passwort wieder hereinlassen kann.',
+  },
+  stored: {
+    title: 'Was deine Apps gespeichert haben',
+    sum: 'Zusammen {{amount}}, verschlüsselt.',
+    of: '{{amount}} von {{limit}}',
+    filling: 'Dein Platz wird knapp.',
+    nearlyFull: 'Für dich ist kaum noch Platz. Bald können deine Apps nichts Neues mehr speichern.',
+    full: 'Für dich ist kein Platz mehr. Deine Apps können noch lesen und löschen, aber nichts Neues speichern.',
+    deleteAsk: 'Löschen…',
+    deleteOne: 'Löschen, was unter {{domain}} gespeichert ist',
+    delete: 'Alles löschen',
+    deleteMeans:
+      'Alles, was unter dieser Adresse gespeichert ist, wird hier endgültig gelöscht, samt den Schlüsseln dazu. Nur eine Sicherung des Servers hat es dann noch.',
+    deleteDevices:
+      'Jede App, die es benutzt, verliert ihren Zugang. Lässt du eine wieder herein, fängt sie von vorn an. Ein Gerät, das die Daten noch hat, kann sie dann wieder speichern: Lösche sie auch dort, wenn sie weg sein sollen.',
+    deleted: 'Was unter {{domain}} gespeichert war, ist gelöscht.',
+  },
+  server: {
+    title: 'Dieser Server',
+    version: 'Hestia {{version}}',
+    free: '{{amount}} frei auf seiner Festplatte.',
+    filling: 'Die Festplatte wird voll.',
+    full: 'Die Festplatte ist so gut wie voll. Bis wieder Platz ist, wird nichts Neues gespeichert. Lesen und Löschen gehen weiter.',
+    lastBackup: 'Letzte Sicherung: {{day}}.',
+    noBackup: 'Es gibt noch keine Sicherung.',
+    backUp: 'Mach regelmäßig eine Sicherung und vor jedem Update. Wie, steht im Handbuch.',
+  },
+  homes: {
+    title: 'Heimverbindungen',
+    intro:
+      'Lass deine Apps Dienste auf deinem eigenen Computer benutzen, etwa Ollama. Dieser Server gibt weiter, was er nicht lesen kann.',
+    code: 'Füg diesen Code innerhalb von zehn Minuten in das Programm auf deinem Computer ein. Er funktioniert einmal, und hier siehst du ihn nicht wieder.',
+    waiting: 'Wartet auf seinen Code',
+    online: 'Online',
+    offline: 'Offline',
+    removeMeans: 'Deine Apps erreichen diesen Computer nicht mehr. Auf ihm wird nichts gelöscht.',
+    add: 'Heimverbindung hinzufügen',
+    name: 'Name des Computers',
+    makeCode: 'Code erstellen',
+  },
+  targets: {
+    title: 'Adressen, die deine Apps aufrufen',
+    intro:
+      'Viele Dienste lehnen Aufrufe einer App im Browser ab. Dieser Server macht sie stattdessen, zu den Adressen, die du erlaubst. Er sieht, was durchgeht, behält aber nichts.',
+    unused: 'Das benutzt gerade keine App.',
+    domain: 'Speichert ihre Daten unter <domain/>',
+    any: {
+      what: 'Apps von {{domains}} dürfen jede öffentliche Adresse aufrufen.',
+      why: 'Ein Fehler in der App, oder etwas, wozu sie überredet wurde, kann alles, was sie weiß, an irgendwen schicken. Mit einzelnen Adressen ginge das nicht.',
+      step1: 'Drück unten auf „Bei jeder Adresse fragen“.',
+      step2: 'Die App bittet um das, was sie braucht. Erlaube diese Adressen hier.',
+    },
+    home: {
+      what: 'Mit deiner Heimverbindung könnte dein eigener Computer diese Aufrufe machen.',
+      why: 'Dieser Server sieht, was hier durchgeht, auch Schlüssel für die Adressen, behält aber nichts davon. Über deine Heimverbindung sieht er nichts.',
+      step1: 'Wähl in der App deinen Computer für diese Aufrufe.',
+      step2: 'Entferne dann die Adressen hier.',
+    },
+  },
+  people: {
+    title: 'Personen',
+    account: 'Dein Konto',
+    intro:
+      'Jede Person hier hat ihren eigenen Platz. Du entscheidest, wer hereinkommt. Was sie speichern, ist verschlüsselt, auch für dich.',
+    invite: 'Jemanden einladen',
+    openLinks: 'Offene Links',
+    someoneNew: 'Jemand Neues',
+    renews: 'Neuer Anmeldelink, bis {{day}}',
+    invitedMember: 'Als Mitglied eingeladen, bis {{day}}',
+    invitedAdmin: 'Als Admin eingeladen, bis {{day}}',
+    withdraw: 'Zurückziehen',
+    withdrawFor: 'Den Link zurückziehen: {{name}}',
+    withdrawn: 'Der Link funktioniert nicht mehr.',
+    here: 'Wer hier ist',
+    limit: 'Platz…',
+    limitOne: 'Platz für {{name}}',
+    limitIn: 'Wie viel diese Person speichern darf, in GB',
+    limitHint: 'Leer: so viel, wie Platz ist.',
+    limitHintUsual: 'Leer: wie alle hier, {{amount}}.',
+    limited: 'Der Platz für {{name}} ist festgelegt.',
+    you: '{{name}} (du)',
+    since: 'Seit {{day}}, {{amount}} gespeichert',
+    change: 'Ändern…',
+    changeOne: '{{name}} ändern',
+    admin: 'Admin',
+    member: 'Mitglied',
+    suspendedAdmin: 'Admin, gesperrt',
+    suspendedMember: 'Mitglied, gesperrt',
+    removed: 'Entfernt. Kann noch bis {{day}} lesen, dann wird alles gelöscht',
+    log: 'Was getan wurde',
+    noLog: 'Noch nichts.',
+    linkReady: 'Der Link ist bereit.',
+    linkFor: 'Schick diesen Link an {{name}} oder lass ihn scannen.',
+    linkForNew: 'Schick der Person diesen Link oder lass ihn scannen.',
+    linkOnce:
+      'Er funktioniert einmal, für wen auch immer ihn zuerst benutzt, und hier siehst du ihn nicht wieder.',
+    makeLink: 'Link erstellen',
+    suggested: 'Benutzername, wenn du magst',
+    suggestedHint: 'Ein Vorschlag. Die Person kann einen anderen wählen.',
+    role: 'Rolle',
+    adminHint: 'Kann auf dieser Seite alles tun, wie du.',
+    works: 'Der Link funktioniert',
+    days_one: '{{count}} Tag',
+    days_other: '{{count}} Tage',
+    confirm: 'Bestätigen',
+    what: 'Was mit {{name}} geschehen soll',
+    actions: {
+      link: 'Neuer Anmeldelink',
+      linkHint:
+        'Für ein vergessenes Passwort. Sobald er benutzt wird, enden alle anderen Anmeldungen und App-Zugänge dieser Person.',
+      remove: 'Entfernen',
+      removeHint:
+        'Kann sich noch 30 Tage anmelden und lesen, um alles mitzunehmen, aber nichts speichern. Dann wird alles gelöscht. Wenn die Person sofort draußen sein muss, sperre sie.',
+      takeBack: 'Zurückholen',
+      takeBackHint: 'Kann wieder speichern. Alles Gespeicherte ist noch da.',
+      reinstate: 'Entsperren',
+      reinstateHint:
+        'Kann sich wieder anmelden und findet alles Gespeicherte vor. Die Apps müssen neu verbunden werden.',
+      makeMember: 'Zum Mitglied machen',
+      makeMemberHint: 'Kann dann keine Personen mehr ändern.',
+      makeAdmin: 'Zum Admin machen',
+      makeAdminHint: 'Kann hier alles tun, wie du.',
+      suspend: 'Sperren',
+      suspendHint:
+        'Wird überall abgemeldet, und die Apps der Person erreichen hier ab sofort nichts mehr. Was sie gespeichert hat, bleibt, bis du sie entsperrst oder entfernst.',
+    },
+    results: {
+      suspend: '{{name}} ist gesperrt.',
+      reinstate: '{{name}} ist wieder da.',
+      remove: '{{name}} ist entfernt.',
+      make_admin: '{{name}} ist jetzt Admin.',
+      make_member: '{{name}} ist jetzt Mitglied.',
+    },
+    someone: 'Jemand',
+    someoneGone: 'jemand, den es nicht mehr gibt',
+    events: {
+      invited: '<actor/> hat eine Einladung erstellt',
+      uninvited: '<actor/> hat einen Link zurückgezogen',
+      joined: '<actor/> ist dazugekommen',
+      suspended: '<actor/> hat <subject/> gesperrt',
+      reinstated: '<actor/> hat <subject/> wieder zugelassen',
+      removed: '<actor/> hat <subject/> entfernt',
+      made_admin: '<actor/> hat <subject/> zum Admin gemacht',
+      made_member: '<actor/> hat <subject/> zum Mitglied gemacht',
+      limited: '<actor/> hat festgelegt, wie viel <subject/> speichern darf',
+      link_made: '<actor/> hat einen Anmeldelink für <subject/> erstellt',
+      link_used: '<actor/> hat ein neues Passwort festgelegt',
+    },
+  },
+  errors: {
+    bad_request: 'Die Anfrage hat nicht die erwartete Form.',
+    too_large: 'Die Anfrage ist zu groß.',
+    too_many_requests: 'Zu viele Versuche. Warte eine Minute.',
+    wrong_origin: 'Öffne diese Seite unter der Adresse des Servers.',
+    not_found: 'Es ist nicht mehr da. Lade die Seite neu.',
+    not_signed_in: 'Melde dich zuerst an.',
+    read_only: 'Dieses Konto wurde entfernt. Es kann nur lesen, was es gespeichert hat.',
+    flow_gone: 'Das hat zu lange gedauert. Fang noch einmal an.',
+    already_set_up: 'Dieser Server hat schon sein Konto.',
+    setup_token_wrong:
+      'Das ist nicht das aktuelle Einrichtungstoken. Der Server gibt es beim Start aus.',
+    bad_username:
+      'Ein Benutzername hat 1 bis 64 Buchstaben, Ziffern, Punkte, Unterstriche oder Bindestriche.',
+    username_taken: 'Jemand hier hat diesen Benutzernamen. Wähl einen anderen.',
+    login_failed: 'Benutzername oder Passwort ist falsch.',
+    password_wrong: 'Das ist nicht dein Passwort.',
+    not_confirmed: 'Gib zur Bestätigung noch einmal dein Passwort ein.',
+    not_admin: 'Das kann nur ein Admin tun.',
+    yourself: 'Dein eigenes Konto kannst du hier nicht ändern. Ein anderer Admin kann es.',
+    bad_limit: 'Gib eine Zahl über 0 ein, etwa 10 oder 0,5, oder lass das Feld leer.',
+    disk_full: 'Die Festplatte des Servers ist voll. Wer ihn betreibt, muss Platz schaffen.',
+    person_changed:
+      'Dieses Konto hat sich geändert, seit die Seite geöffnet wurde. Sieh es dir noch einmal an.',
+    person_suspended: 'Diese Person ist gesperrt. Entsperre sie zuerst.',
+    invitation_gone:
+      'Dieser Link wurde schon benutzt, ist abgelaufen oder wurde zurückgezogen. Bitte um einen neuen.',
+    request_changed: 'Seit diese Seite geöffnet wurde, hat sich etwas geändert. Lade sie neu.',
+    unknown_client:
+      'Diese Anfrage ist abgelaufen. Geh zurück zur App und verbinde sie noch einmal.',
+    redirect_mismatch: 'Die App will die Antwort an eine Adresse, die sie nicht angemeldet hat.',
+    scope_not_allowed: 'Die App bittet um Rechte, die sie nicht angemeldet hat.',
+    too_many_homes: 'Es gibt zu viele Heimverbindungen. Entferne zuerst eine.',
+    bad_target:
+      'Eine Adresse sieht aus wie https://api.example.com, ohne Pfad, und liegt im Internet.',
+    not_asked: 'Keine App wartet mehr auf diese Adresse.',
+  },
+} satisfies Messages<typeof en>;

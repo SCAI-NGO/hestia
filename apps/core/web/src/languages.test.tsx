@@ -17,7 +17,7 @@ import {
 } from 'hestia-ui';
 import { gapsIn, wordsIn } from 'hestia-ui/checks';
 import { parseAst } from 'vite';
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import { translations } from './i18n.ts';
 import en from './locales/en.ts';
 
@@ -85,7 +85,9 @@ test('a part cannot bring in parts of its own', () => {
 });
 
 test('the colours are kept and shown, and nonsense in the storage is none', async () => {
+  vi.stubGlobal('matchMedia', undefined);
   startTheme();
+  vi.unstubAllGlobals();
   // Without a system to ask, dark.
   expect(document.documentElement.dataset.scheme).toBe('kumbu');
   const user = userEvent.setup();

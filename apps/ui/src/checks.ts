@@ -26,15 +26,17 @@ export function gapsIn(english: object, translation: object, locale: string): st
   const said = flat(translation);
   const forms = new Intl.PluralRules(locale).resolvedOptions().pluralCategories;
   const base = (key: string) => key.replace(plural, '');
-  const plurals = new Set([...source.keys()].filter((key) => plural.test(key)).map(base));
+  // A key such as `too_many` only looks like a plural: those come with an `_other`.
+  const plurals = new Set([...source.keys()].filter((key) => key.endsWith('_other')).map(base));
+  const isPlural = (key: string) => plurals.has(base(key));
   const needed = [
-    ...[...source.keys()].filter((key) => !plural.test(key)),
+    ...[...source.keys()].filter((key) => !isPlural(key)),
     ...[...plurals].flatMap((key) => forms.map((form) => `${key}_${form}`)),
   ];
   return [
     ...needed.filter((key) => !said.get(key)?.trim()).map((key) => `${key} is missing`),
     ...[...said]
-      .filter(([key]) => !source.has(key) && !plurals.has(base(key)))
+      .filter(([key]) => !source.has(key) && !isPlural(key))
       .map(([key]) => `${key} is unknown`),
     ...[...said]
       .filter(([key, text]) => {

@@ -402,7 +402,7 @@ function actionsFor(
 const hintOf = {
   link: 'linkHint',
   remove: 'removeHint',
-  takeBack: 'reinstateHint',
+  takeBack: 'takeBackHint',
   reinstate: 'reinstateHint',
   makeMember: 'makeMemberHint',
   makeAdmin: 'makeAdminHint',

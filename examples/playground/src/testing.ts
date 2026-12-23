@@ -156,6 +156,11 @@ export class FakeServer {
     return { epoch: String(this.#epoch), blobs, more: false };
   }
 
+  stored(): number {
+    const files = [...this.#blobs.values()].map(({ content }) => content.size);
+    return files.reduce((sum, size) => sum + size, this.#rows.size * 512);
+  }
+
   deleteBlob(id: string) {
     this.#blobs.delete(id);
   }
@@ -259,6 +264,10 @@ export class FakeDevice implements Hestia {
     ask: async (origin) => (this.allowed.has(origin) ? 'approved' : 'waiting'),
     fetch: ((...asked: Parameters<typeof fetch>) => this.answering(...asked)) as typeof fetch,
   };
+  /** What the person may still add, null without a limit. */
+  left: number | null = null;
+  readonly usage = async () =>
+    this.#open(() => ({ bytes: this.#server.stored(), left: this.left }));
   readonly blobs: Hestia['blobs'] = {
     upload: async (key, content, options) =>
       this.#open(() => this.#server.upload(key, content, options)),

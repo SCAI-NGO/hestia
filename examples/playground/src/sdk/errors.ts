@@ -7,6 +7,7 @@ import { HestiaError, type HestiaErrorCode } from 'hestia-client';
 const words: Partial<Record<HestiaErrorCode, string>> = {
   signed_out: 'Your access has ended. Connect again.',
   unreachable: 'The server cannot be reached. Check the address, or try again in a moment.',
+  full: 'There is no room left. Delete something here or in another app, or ask whoever runs the server.',
   vault_exists:
     'You already have a vault on this server. Add this device from another one, or use your recovery key.',
   key_changed:

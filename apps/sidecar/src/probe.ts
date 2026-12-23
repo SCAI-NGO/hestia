@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { requestHeaders, resolveIn, type ServiceEntry } from './services.ts';
-import type { Tested } from './wire.ts';
+import type { Finding, Tested } from './wire.ts';
 
 interface Options {
   inContainer: boolean;
@@ -14,7 +14,7 @@ export async function probe(service: ServiceEntry, options: Options): Promise<Te
   const timer = setTimeout(() => stop.abort(), options.patience ?? 10_000);
   const ask: Ask = async (path, init = {}) => {
     const url = resolveIn(service.address, path);
-    if (!url) throw new Unlike('The address cannot be used.');
+    if (!url) throw new Unlike({ found: 'bad_address' });
     const response = await fetch(url, {
       ...init,
       headers: requestHeaders(service, Object.entries(init.headers ?? {})),
@@ -23,50 +23,52 @@ export async function probe(service: ServiceEntry, options: Options): Promise<Te
       decompress: true,
     });
     if (response.status === 401 || response.status === 403) {
-      throw new Unlike(
-        service.header
-          ? 'It answers, but refuses the key you entered.'
-          : 'It answers, but asks for a key. Enter it with the service.',
-      );
+      throw new Unlike({ found: service.header ? 'key_refused' : 'key_missing' });
     }
     const place = response.headers.get('Location');
     if (response.status >= 300 && response.status < 400 && place) {
-      throw new Unlike(
-        `It sends its visitors on to ${new URL(place, url).href}. Enter that address instead.`,
-      );
+      throw new Unlike({ found: 'elsewhere', address: new URL(place, url).href });
     }
     return response;
   };
   try {
     const known = service.classes.map((id) => speaks[id]).filter((test) => test !== undefined);
-    const says: string[] = [];
-    for (const test of known) says.push(await test(ask));
-    if (says.length > 0) return { works: true, says: says.join(' ') };
+    const findings: Finding[] = [];
+    for (const test of known) findings.push(await test(ask));
+    if (findings.length > 0) return { works: true, findings };
     await ask('/');
-    return { works: true, says: 'It answers. Only an app can tell if it is the right service.' };
+    return { works: true, findings: [{ found: 'answers' }] };
   } catch (error) {
-    if (error instanceof Unlike) return { works: false, says: error.message };
-    return { works: false, says: stop.signal.aborted ? silent : unreachable(service, options) };
+    const finding =
+      error instanceof Unlike
+        ? error.finding
+        : stop.signal.aborted
+          ? ({ found: 'no_answer' } as const)
+          : unreachable(service, options);
+    return { works: false, findings: [finding] };
   } finally {
     clearTimeout(timer);
     stop.abort();
   }
 }
 
-const silent = 'There was no answer in time.';
-
-function unreachable({ address }: ServiceEntry, { inContainer }: Options): string {
+function unreachable({ address }: ServiceEntry, { inContainer }: Options): Finding {
   const { hostname, host } = new URL(address);
   const isHere = /^(localhost|127\..*|\[::1\])$/.test(hostname);
-  if (isHere && !inContainer) return `Nothing answers at ${host}. Is the service running?`;
-  if (isHere) {
-    return `Nothing answers at ${host}. This program runs in a container, where ${hostname} is the container itself. For a service on the same computer enter host.docker.internal instead, and let the service listen there too, not only on 127.0.0.1.`;
-  }
-  return `Nothing answers at ${host}. Is the service running, and does it listen for other computers?`;
+  // The address would be right outside: in a container it is the container's own.
+  const found = isHere ? (inContainer ? 'nothing_container' : 'nothing') : 'nothing_far';
+  return { found, host };
 }
 
-/** It answers, but not as it should. The message is for the person. */
-class Unlike extends Error {}
+/** It answers, but not as it should. */
+class Unlike extends Error {
+  readonly finding: Finding;
+
+  constructor(finding: Finding) {
+    super(finding.found);
+    this.finding = finding;
+  }
+}
 
 type Ask = (
   path: string,
@@ -74,22 +76,21 @@ type Ask = (
 ) => Promise<Response>;
 
 /** By class: says what it found, or throws. */
-const speaks: Record<string, ((ask: Ask) => Promise<string>) | undefined> = {
+const speaks: Record<string, ((ask: Ask) => Promise<Finding>) | undefined> = {
   async 'llm::ollama'(ask) {
     const answer = await jsonOf(await ask('/api/version'));
     if (typeof answer?.version !== 'string') {
-      throw new Unlike('It answers, but not as Ollama does.');
+      throw new Unlike({ found: 'not_ollama' });
     }
-    return `Ollama ${answer.version.slice(0, 40)} answers.`;
+    return { found: 'ollama', version: answer.version.slice(0, 40) };
   },
   async 'llm::openai'(ask) {
     for (const path of ['/v1/models', '/models']) {
       const answer = await jsonOf(await ask(path));
       if (!Array.isArray(answer?.data)) continue;
-      const { length } = answer.data;
-      return `It answers and offers ${length} ${length === 1 ? 'model' : 'models'}.`;
+      return { found: 'openai', count: answer.data.length };
     }
-    throw new Unlike('It answers, but not as an OpenAI-compatible service does.');
+    throw new Unlike({ found: 'not_openai' });
   },
   async 'mcp::http'(ask) {
     const response = await ask('/', {
@@ -113,8 +114,8 @@ const speaks: Record<string, ((ask: Ask) => Promise<string>) | undefined> = {
     const answer = isStream ? await firstEvent(response) : await jsonOf(response);
     const name = (answer?.result as { serverInfo?: { name?: unknown } } | undefined)?.serverInfo
       ?.name;
-    if (typeof name !== 'string') throw new Unlike('It answers, but not as an MCP server does.');
-    return `The MCP server "${name.slice(0, 60)}" answers.`;
+    if (typeof name !== 'string') throw new Unlike({ found: 'not_mcp' });
+    return { found: 'mcp', name: name.slice(0, 60) };
   },
 };
 

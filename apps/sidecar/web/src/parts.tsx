@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { useTranslation } from 'react-i18next';
 
 /** Asks the program again how things stand, and shows it. */
 export const Reload = createContext<() => Promise<void>>(async () => {});
@@ -95,6 +96,7 @@ export function Confirm({
   yes: string;
   onYes: () => Promise<unknown>;
 }) {
+  const { t } = useTranslation();
   const [asked, setAsked] = useState(false);
   const { busy, failure, work } = useWork();
   const box = useRef<HTMLDivElement>(null);
@@ -116,7 +118,7 @@ export function Confirm({
       {failure && <FormError>{failure}</FormError>}
       <div className="grid grid-cols-2 gap-3">
         <Button look="secondary" disabled={busy} onClick={() => setAsked(false)}>
-          Keep
+          {t('ui.keep')}
         </Button>
         <Button autoFocus disabled={busy} onClick={sayYes}>
           {yes}

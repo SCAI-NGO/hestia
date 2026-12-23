@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { useTranslation } from 'react-i18next';
 
 /** A triangle with an exclamation mark. What it means is always beside it, as text. */
 export function WarningSign({ degree }: { degree: 'red' | 'amber' }) {
@@ -31,6 +32,7 @@ export interface SecurityNote {
 
 /** What in a setup is not fully safe: what, why, and how to close it. */
 export function SecurityNotes({ notes }: { notes: readonly SecurityNote[] }) {
+  const { t } = useTranslation();
   return (
     <ul className="flex flex-col gap-3">
       {notes.map(({ id, degree, what, why, steps }) => (
@@ -41,15 +43,13 @@ export function SecurityNotes({ notes }: { notes: readonly SecurityNote[] }) {
           <h3 className="flex gap-3 font-medium text-text">
             <WarningSign degree={degree} />
             <span className="min-w-0">
-              <span className="sr-only">
-                {degree === 'red' ? 'Not safe: ' : 'Could be stricter: '}
-              </span>
+              <span className="sr-only">{t(`ui.notes.${degree}`)} </span>
               {what}
             </span>
           </h3>
           <p>{why}</p>
           <div>
-            <p className="font-medium text-text">How to close it</p>
+            <p className="font-medium text-text">{t('ui.notes.how')}</p>
             <ol className="ml-5 list-decimal">
               {steps.map((step) => (
                 <li key={step} className="mt-1 pl-1">

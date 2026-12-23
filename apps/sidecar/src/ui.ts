@@ -424,7 +424,7 @@ function answerTo(error: Error, c: Context): Response {
     error instanceof Refused
       ? error
       : error instanceof EnrolError
-        ? new Refused('code_refused', error.message)
+        ? new Refused(error.code, error.message)
         : error instanceof Locked
           ? new Refused('not_signed_in', error.message)
           : null;

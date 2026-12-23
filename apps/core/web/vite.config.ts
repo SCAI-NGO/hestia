@@ -10,5 +10,5 @@ export default defineConfig({
     assetsInlineLimit: 0,
   },
   // The tests run the real OPAQUE, which is slow on purpose.
-  test: { environment: 'jsdom', testTimeout: 20_000 },
+  test: { environment: 'jsdom', testTimeout: 20_000, setupFiles: './src/i18n.ts' },
 });

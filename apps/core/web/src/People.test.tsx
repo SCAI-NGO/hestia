@@ -166,7 +166,7 @@ test('makes a new sign-in link and says for whom', async () => {
 
 test('withdraws a link', async () => {
   render(<App />);
-  await user.click(await button('Withdraw the link for someone new'));
+  await user.click(await button('Withdraw the link: Someone new'));
   await screen.findByText('The link no longer works.', {}, wait);
   expect(server.acts).toEqual([{ act: 'withdraw', id: 'i' }]);
 });

@@ -2,6 +2,7 @@
 import type { AuthState } from 'hestia-protocol';
 import { asFailure, BrandName, Button, FormError, Page } from 'hestia-ui';
 import { useCallback, useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Approve } from './Approve.tsx';
 import { readState } from './api.ts';
 import { Home } from './Home.tsx';
@@ -13,6 +14,7 @@ import { SignIn } from './SignIn.tsx';
 
 /** Asks the server where things stand, and shows the page that fits. Each page calls `load` when it has changed that. */
 export function App() {
+  const { t } = useTranslation();
   const [state, setState] = useState<AuthState | null>(null);
   const [justSetUp, setJustSetUp] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -40,9 +42,9 @@ export function App() {
 
   if (failure) {
     return (
-      <Page title="This page could not be opened">
+      <Page title={t('ui.cannotOpen')}>
         <FormError>{failure}</FormError>
-        <Button onClick={load}>Try again</Button>
+        <Button onClick={load}>{t('ui.tryAgain')}</Button>
       </Page>
     );
   }

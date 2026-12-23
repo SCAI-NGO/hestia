@@ -21,7 +21,7 @@ export function nameOf(typed: string, others: readonly { name: string }[]): stri
     throw new Refused('bad_name', 'Give it a name of at most 60 characters.');
   }
   if (others.some((other) => other.name === name)) {
-    throw new Refused('bad_name', `There is one named "${name}" already.`);
+    throw new Refused('name_taken', `There is one named "${name}" already.`);
   }
   return name;
 }

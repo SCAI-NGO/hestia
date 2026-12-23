@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type { AuthState } from 'hestia-protocol';
-import { Button, FormError, Page, useForm } from 'hestia-ui';
+import { Button, dayOf, Filled, FormError, Page, useForm } from 'hestia-ui';
+import { useTranslation } from 'react-i18next';
 import { Apps } from './Apps.tsx';
 import { signOut } from './api.ts';
-import { dayOf } from './day.ts';
 import { Homes } from './Homes.tsx';
 import { Targets } from './Targets.tsx';
 
@@ -12,33 +12,35 @@ const linkClass =
 
 export function Home({ state, onDone }: { state: AuthState; onDone: () => Promise<unknown> }) {
   const { username = '', managesPeople, deletedFrom, appUrl } = state;
+  const { t } = useTranslation();
   const { form, busy, failure } = useForm(async () => {
     await signOut();
     await onDone();
   });
 
   return (
-    <Page title="You are signed in">
+    <Page title={t('home.title')}>
       <p>
-        Your username is <strong className="font-medium break-words text-text">{username}</strong>.
+        <Filled
+          text={t('home.username')}
+          parts={{
+            name: <strong className="font-medium break-words text-text">{username}</strong>,
+          }}
+        />
       </p>
       {deletedFrom !== undefined && (
-        <FormError>
-          An admin has removed this account. Until {dayOf(deletedFrom)} your apps can still read
-          what you have stored, so open them and take it with you. They can't save anything new.
-          After that day it is deleted.
-        </FormError>
+        <FormError>{t('home.removed', { day: dayOf(deletedFrom) })}</FormError>
       )}
       {(appUrl || managesPeople) && (
         <nav className="flex flex-col gap-3">
           {appUrl && (
             <a href={appUrl} className={linkClass}>
-              Open {new URL(appUrl).host}
+              {t('home.open', { address: new URL(appUrl).host })}
             </a>
           )}
           {managesPeople && (
             <a href="/people" className={linkClass}>
-              People
+              {t('people.title')}
             </a>
           )}
         </nav>
@@ -53,7 +55,7 @@ export function Home({ state, onDone }: { state: AuthState; onDone: () => Promis
       <form {...form} className="flex flex-col gap-4">
         {failure && <FormError>{failure.message}</FormError>}
         <Button type="submit" look="secondary" disabled={busy}>
-          Sign out
+          {t('home.signOut')}
         </Button>
       </form>
     </Page>

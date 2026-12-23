@@ -11,6 +11,7 @@ import {
   useLayoutEffect,
   useRef,
 } from 'react';
+import { Preferences } from './preferences.tsx';
 
 /** The name people see, as the server gives it. */
 export const BrandName = createContext('');
@@ -51,6 +52,9 @@ export function Page({
         </h1>
       </header>
       {children}
+      <footer>
+        <Preferences />
+      </footer>
     </main>
   );
 }

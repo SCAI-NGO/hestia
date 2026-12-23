@@ -38,7 +38,7 @@ test('shows who may reach the data, by address, and since when', async () => {
   expect(items()[0]).toContain('https://notes.example');
   expect(items()[0]).toContain('Calls itself "Notes"');
   expect(items()[0]).toContain('example.notes');
-  expect(items()[0]).toContain('Since 2 March 2037, in 2 browsers');
+  expect(items()[0]).toContain('Since 2 Mar 2037, in 2 browsers');
   expect(items()[1]).not.toContain('browsers');
 });
 

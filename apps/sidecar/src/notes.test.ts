@@ -45,7 +45,7 @@ test('an app that may call every address', async () => {
   expect(found()).toEqual([]);
   store.update({ links: [{ ...link, targets: [target, { origin: '*', approved: true }] }] });
   expect(found()).toEqual(['red proxy_any']);
-  expect(securityNotes(store, strict)[0]?.what).toContain('Notes');
+  expect(securityNotes(store, strict)[0]?.names).toEqual(['Notes']);
 });
 
 test('keys that are readable on the disk, once there are any', async () => {
@@ -62,7 +62,7 @@ test.each(['http://192.168.1.5:11434', 'http://nas.local', 'http://nas', 'http:/
   (address) => {
     store.update({ services: at(address) });
     expect(found()).toEqual(['amber plain_service']);
-    expect(securityNotes(store, strict)[0]?.what).toContain('Models');
+    expect(securityNotes(store, strict)[0]?.names).toEqual(['Models']);
     store.update({ services: at(address.replace('http:', 'https:')) });
     expect(found()).toEqual([]);
   },
@@ -87,13 +87,8 @@ test('a short name is a neighbour in a container, and another computer elsewhere
   expect(found()).toEqual(['amber plain_service']);
 });
 
-test('every note says what to do, and red comes first', () => {
+test('red comes first', () => {
   store.update({ home, services: at('http://nas.local') });
   const notes = securityNotes(store, { ...strict, plainHttp: true });
   expect(notes.map(({ degree }) => degree)).toEqual(['red', 'amber', 'amber']);
-  for (const { what, why, steps } of notes) {
-    expect(what).not.toBe('');
-    expect(why).not.toBe('');
-    expect(steps.length).toBeGreaterThan(0);
-  }
 });

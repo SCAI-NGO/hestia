@@ -1,0 +1,221 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import ui from 'hestia-ui/locales/en';
+
+/** What the pages of the program at home say. The other files here say the same in other languages. */
+export default {
+  ui,
+  brand: 'Hestia at home',
+  password: {
+    label: 'Password',
+    again: 'Password again',
+    mismatch: 'The two passwords are not the same.',
+    current: 'Current password',
+    new: 'New password',
+    newAgain: 'New password again',
+    hint: 'At least 12 characters.',
+  },
+  enter: {
+    notEncrypted:
+      'This page came without HTTPS. Other devices in your network can read the password you type.',
+    setUpTitle: 'Set up your home link',
+    setUpIntro:
+      'This program lets your apps use services at your home from anywhere. Choose a password, so that only you decide what they may use.',
+    code: 'Setup code',
+    codeHint: 'You find it in the log of this program.',
+    passwordHint: 'At least 12 characters. It cannot be reset without setting everything up again.',
+    setUp: 'Set up',
+    settingUp: 'Setting up…',
+    signIn: 'Sign in',
+    signingIn: 'Signing in…',
+    signOut: 'Sign out',
+    locked:
+      'The program has started again and needs your password. Until then your apps cannot reach this computer.',
+  },
+  notSafe: 'Something here is not safe.',
+  overview: 'Overview',
+  untitled: 'Your home link',
+  connection: {
+    title: 'Connection',
+    none: 'Not connected',
+    locked: 'Waiting for the password',
+    offline: 'Hestia cannot be reached at the moment. Trying again.',
+    online: 'Connected',
+    refused:
+      'Hestia no longer knows this computer. End the connection here and make a new code there.',
+    replaced:
+      'Another program with the same data has taken over, so this one has stopped. If you did not start one, somebody may have copied the data: end the connection and link your apps again.',
+    endAsk: 'End connection…',
+    endName: 'End the connection with Hestia',
+    endMeans:
+      'No app can reach this computer any more, and all of them have to be linked again. Your services stay.',
+    end: 'End it',
+    connectTitle: 'Connect with Hestia',
+    connectIntro:
+      'Open your account in Hestia, add a home link there, and paste the code it shows you.',
+    code: 'Code from Hestia',
+    connect: 'Connect',
+    connecting: 'Connecting…',
+  },
+  services: {
+    title: 'Services',
+    fixed: 'They come from the configuration file. Change them there and start the program again.',
+    intro: 'What runs at your home and may be offered to your apps.',
+    add: 'Add a service',
+    noKind: 'No kind given',
+    withKey: '{{kinds}}, with a key in {{header}}',
+    test: 'Test',
+    testing: 'Testing…',
+    testOne: 'Test {{name}}',
+    change: 'Change',
+    changeOne: 'Change {{name}}',
+    removeMeans: 'Your apps can no longer use it. The service itself is not touched.',
+    kind: 'Kind',
+    openai: 'OpenAI-compatible, such as vLLM',
+    openaiHint: 'Without the /v1 at its end.',
+    mcp: 'MCP server',
+    mcpHint: 'The whole address, as an MCP client would get it.',
+    other: 'Something else',
+    class: 'What apps know it as',
+    classHint: 'Apps look for it by this. See what your app asks for.',
+    name: 'Name',
+    address: 'Address',
+    addressHint: 'A service on this computer is at host.docker.internal, not at localhost.',
+    header: 'Header for the key',
+    key: 'Key',
+    keyUnchanged: 'Unchanged',
+    keyHint: 'Sent as it stands here. Your apps never see it.',
+    withoutKey: 'Without a key',
+    needsKey: 'The service needs a key',
+  },
+  tested: {
+    answers: 'It answers. Only an app can tell if it is the right service.',
+    ollama: 'Ollama {{version}} answers.',
+    openai_one: 'It answers and offers {{count}} model.',
+    openai_other: 'It answers and offers {{count}} models.',
+    mcp: 'The MCP server "{{name}}" answers.',
+    bad_address: 'The address cannot be used.',
+    key_refused: 'It answers, but refuses the key you entered.',
+    key_missing: 'It answers, but asks for a key. Enter it with the service.',
+    no_answer: 'There was no answer in time.',
+    not_ollama: 'It answers, but not as Ollama does.',
+    not_openai: 'It answers, but not as an OpenAI-compatible service does.',
+    not_mcp: 'It answers, but not as an MCP server does.',
+    elsewhere: 'It sends its visitors on to {{address}}. Enter that address instead.',
+    nothing: 'Nothing answers at {{host}}. Is the service running?',
+    nothing_container:
+      'Nothing answers at {{host}}. This program runs in a container, where this address is the container itself. For a service on the same computer enter host.docker.internal instead, and let the service listen there too, not only on 127.0.0.1.',
+    nothing_far:
+      'Nothing answers at {{host}}. Is the service running, and does it listen for other computers?',
+  },
+  apps: {
+    title: 'Apps',
+    connectFirst: 'Connect with Hestia first.',
+    none: 'No app can reach this computer.',
+    link: 'Link an app',
+    mayUse: 'May use {{names}}',
+    mayUseNone: 'May use no service',
+    notUsed: 'Not used since this program started',
+    inUse: 'In use now, {{amount}} so far',
+    lastUsed: 'Last used {{time}}, {{amount}} since this program started',
+    changeOne: 'Change what {{name}} may use',
+    removeMeans:
+      'This app can no longer reach your services, on any of your devices. To let it in again you need a new code.',
+    calls: 'Calls to the internet',
+    callsWaiting: 'Calls to the internet: the app asks for an address',
+    callsIntro:
+      'Many services on the internet refuse calls from an app in the browser. This computer makes them instead, to the addresses you allow. Hestia cannot read them.',
+    name: 'Name of the app',
+    linkMeans:
+      'The app can do everything these services offer, also change and delete. It may also ask to call addresses on the internet through this computer. Link only apps you trust.',
+    makeCode: 'Make a code',
+    noServices: 'There is no service yet. You can choose later.',
+    choose: 'It may use',
+    codeTitle: 'Scan this with the app',
+    codeMeans:
+      "Or paste it there. Whoever has this code can use these services as this app. You won't see it again.",
+  },
+  security: {
+    title: 'Security',
+    notes: 'Open notes',
+    noNotes: 'No open notes.',
+    restart: 'Ask for the password after a restart',
+    restartOn:
+      'On. The keys on this computer are encrypted with your password. After a restart your apps cannot reach it until you sign in here.',
+    restartOff:
+      'Off. After a restart the program is there again by itself. Its keys lie readable on the disk for that.',
+    restartOffMeans: "The keys will lie readable on this computer's disk.",
+    turnOff: 'Turn off',
+    turnOffAsk: 'Turn off…',
+    turnOn: 'Turn on',
+    turnOnAsk: 'Turn on…',
+    certificate: 'Certificate',
+    certificateMeans:
+      'The certificate your browser shows for these pages must have this SHA-256 fingerprint. Another one means that somebody is in between.',
+    password: 'Your password',
+    changed: 'Your password is changed. Other browsers have been signed out.',
+    changePassword: 'Change password',
+    change: 'Change',
+  },
+  notes: {
+    plain_http: {
+      what: 'These pages can be opened from your network without HTTPS.',
+      why: 'Other devices in the network can read along: your password, and the codes that let an app in. With those, somebody can use your services.',
+      step1: 'Remove HESTIA_SIDECAR_PLAIN_HTTP from the settings of this program and restart it.',
+      step2: 'Open these pages with https:// and port 7443 from now on.',
+      step3: 'Change your password here, since it may have been read.',
+      step4: 'Delete the apps you linked in the meantime and link them again, for the same reason.',
+    },
+    proxy_any: {
+      what: '{{names}} may call any address on the internet through this computer.',
+      why: 'A mistake in the app, or something it was talked into, can send what it knows to anyone. With single addresses it could not.',
+      step1: 'On the overview, press "Ask me for each address" at the app.',
+      step2: 'The app asks for what it needs. Allow those addresses there.',
+    },
+    keys_readable: {
+      what: "The keys of your apps and services lie readable on this computer's disk.",
+      why: 'Whoever gets the disk, a backup of it or administrator rights here can pose as this computer or as one of your apps. This way the program can start again by itself after a restart.',
+      step1:
+        'Turn on "Ask for the password after a restart" on this page. The keys are then encrypted with your password.',
+      step2:
+        'After every restart, open these pages and sign in. Your apps cannot reach this computer before that.',
+      step3: 'Delete old backups of this program, as the readable keys are still in them.',
+    },
+    plain_service: {
+      what: 'This program reaches {{names}} through your network without HTTPS.',
+      why: 'Between this computer and that one, other devices in the network can read what your apps send and get. Up to here it is encrypted.',
+      step1:
+        'Run this program on the computer where the service runs, and enter the service with an address of that computer.',
+      step2: 'Or give the service HTTPS, and change its address here to https://.',
+    },
+  },
+  /** By the codes of the program, which answers in English. */
+  errors: {
+    use_https: 'From another computer, open this with https:// and port 7443.',
+    wrong_origin: 'Open these pages yourself to change something.',
+    not_signed_in: 'Sign in first.',
+    not_found: 'It is not there any more. Reload the page.',
+    bad_request: 'The page sent something unexpected.',
+    too_many: 'Too many attempts. Wait a minute.',
+    already_set_up: 'There is a password already. Sign in with it.',
+    setup_code_wrong: 'This is not the current setup code.',
+    password_wrong: 'This is not the password.',
+    password_short: 'Use at least 12 characters. A few random words are easy to remember.',
+    fixed: 'The services come from the configuration file. Change them there.',
+    bad_name: 'Give it a name of at most 60 characters.',
+    name_taken: 'There is one with this name already.',
+    bad_address:
+      'Enter the whole address, such as http://192.168.1.5:11434, without a user name or a question mark.',
+    bad_class: 'A kind of your own begins with x::, such as x::weather.',
+    bad_header:
+      'Enter the header name and the key, in plain letters, digits and signs. After a new address the key has to be entered again.',
+    no_home: 'Connect this program with Hestia first.',
+    has_home: 'This program is connected already. End that connection first to use another.',
+    code_malformed:
+      'This is not a code for a home link. Add one in your account in Hestia and copy the whole code.',
+    code_plain_http: 'The code names an address without https. Only this computer may do without.',
+    code_unreachable: 'The server named in the code cannot be reached from here.',
+    code_gone: 'This code was used already or is too old. Make a new one in Hestia.',
+    code_elsewhere:
+      'The server named in the code answered, but not as a Hestia with home links does.',
+  },
+};

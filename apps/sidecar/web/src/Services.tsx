@@ -1,28 +1,35 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import type { Overview, SaveService, Tested } from 'hestia-sidecar/src/wire.ts';
-import { Address, Button, Field, FormError } from 'hestia-ui';
+import type { Finding, Overview, SaveService, Tested } from 'hestia-sidecar/src/wire.ts';
+import { Address, Button, Field, FormError, listOf } from 'hestia-ui';
+import type { TFunction } from 'i18next';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Confirm, cardClass, Section, Select, useSend, useWork } from './parts.tsx';
 import { post } from './request.ts';
 
 type Service = Overview['services'][number];
 
-/** What people know them by. `at` is where they usually are. */
-const kinds: Record<string, { name: string; at: string; hint?: string }> = {
+/** `at` is where they usually are. */
+const kinds = {
   'llm::ollama': { name: 'Ollama', at: ':11434' },
-  'llm::openai': {
-    name: 'OpenAI-compatible, such as vLLM',
-    at: ':8000',
-    hint: 'Without the /v1 at its end.',
-  },
-  'mcp::http': {
-    name: 'MCP server',
-    at: ':3000/mcp',
-    hint: 'The whole address, as an MCP client would get it.',
-  },
-};
+  'llm::openai': { at: ':8000', says: 'services.openai', hint: 'services.openaiHint' },
+  'mcp::http': { at: ':3000/mcp', says: 'services.mcp', hint: 'services.mcpHint' },
+} as const;
+type Kind = keyof typeof kinds;
+const isKind = (id: string | undefined): id is Kind => id !== undefined && id in kinds;
 const own = 'own';
-const nameOfClass = (id: string) => kinds[id]?.name ?? id;
+
+/** What people know it by. */
+function nameOfClass(id: string, t: TFunction): string {
+  if (!isKind(id)) return id;
+  const kind = kinds[id];
+  return 'name' in kind ? kind.name : t(kind.says);
+}
+
+function hintOf(id: string, t: TFunction): string {
+  const kind = isKind(id) ? kinds[id] : undefined;
+  return kind && 'hint' in kind ? t(kind.hint) : '';
+}
 
 /** What apps can be let near. */
 export function Services({
@@ -30,14 +37,11 @@ export function Services({
 }: {
   overview: Overview;
 }) {
+  const { t } = useTranslation();
   const [adding, setAdding] = useState(false);
   return (
-    <Section title="Services">
-      <p>
-        {servicesAreFixed
-          ? 'They come from the configuration file. Change them there and start the program again.'
-          : 'What runs at your home and may be offered to your apps.'}
-      </p>
+    <Section title={t('services.title')}>
+      <p>{t(servicesAreFixed ? 'services.fixed' : 'services.intro')}</p>
       {services.length > 0 && (
         <ul className="flex flex-col gap-3">
           {services.map((service) => (
@@ -55,12 +59,19 @@ export function Services({
           <ServiceForm inContainer={inContainer} onDone={() => setAdding(false)} />
         ) : (
           <Button look="secondary" onClick={() => setAdding(true)}>
-            Add a service
+            {t('services.add')}
           </Button>
         ))}
     </Section>
   );
 }
+
+/** What a test found, in words. */
+const foundOf = (finding: Finding, t: TFunction): string =>
+  finding.found === 'openai'
+    ? t('tested.openai', { count: finding.count })
+    : // The rest is filled with what comes along, by the same names.
+      t(`tested.${finding.found}` as 'tested.answers', { ...finding });
 
 function Entry({
   service,
@@ -71,6 +82,7 @@ function Entry({
   fixed: boolean;
   inContainer: boolean;
 }) {
+  const { t } = useTranslation();
   const [changing, setChanging] = useState(false);
   const [tested, setTested] = useState<Tested | null>(null);
   const { busy, failure, work } = useWork();
@@ -88,19 +100,21 @@ function Entry({
       </li>
     );
   }
+  const kindNames = listOf(service.classes.map((id) => nameOfClass(id, t))) || t('services.noKind');
   return (
     <li className={cardClass}>
       <div className="flex flex-col gap-1">
         <bdi className="break-words text-text">{service.name}</bdi>
         <Address>{service.address}</Address>
         <p className="text-sm break-words">
-          {service.classes.map(nameOfClass).join(', ') || 'No kind given'}
-          {service.header && `, with a key in ${service.header}`}
+          {service.header
+            ? t('services.withKey', { kinds: kindNames, header: service.header })
+            : kindNames}
         </p>
       </div>
       {tested && (
         <p role="status" className={tested.works ? 'text-success' : 'text-warning'}>
-          {tested.says}
+          {tested.findings.map((finding) => foundOf(finding, t)).join(' ')}
         </p>
       )}
       {failure && <FormError>{failure}</FormError>}
@@ -108,7 +122,7 @@ function Entry({
         <Button
           look="secondary"
           disabled={busy}
-          aria-label={`Test ${service.name}`}
+          aria-label={t('services.testOne', { name: service.name })}
           onClick={() =>
             work(async () => {
               setTested(null);
@@ -117,22 +131,22 @@ function Entry({
             })
           }
         >
-          {busy ? 'Testing…' : 'Test'}
+          {t(busy ? 'services.testing' : 'services.test')}
         </Button>
         {!fixed && (
           <>
             <Button
               look="secondary"
-              aria-label={`Change ${service.name}`}
+              aria-label={t('services.changeOne', { name: service.name })}
               onClick={() => setChanging(true)}
             >
-              Change
+              {t('services.change')}
             </Button>
             <Confirm
-              label="Remove…"
-              name={`Remove ${service.name}`}
-              question="Your apps can no longer use it. The service itself is not touched."
-              yes="Remove"
+              label={t('ui.removeAsk')}
+              name={t('ui.removeOne', { name: service.name })}
+              question={t('services.removeMeans')}
+              yes={t('ui.remove')}
               onYes={() => post('/api/services/end', { id: service.id })}
             />
           </>
@@ -151,9 +165,10 @@ function ServiceForm({
   inContainer: boolean;
   onDone: () => void;
 }) {
-  const known = service?.classes.length === 1 ? kinds[service.classes[0] ?? ''] : undefined;
-  const [kind, setKind] = useState(
-    service ? (known ? (service.classes[0] ?? own) : own) : 'llm::ollama',
+  const { t } = useTranslation();
+  const only = service?.classes.length === 1 ? service.classes[0] : undefined;
+  const [kind, setKind] = useState<Kind | typeof own>(
+    service ? (isKind(only) ? only : own) : 'llm::ollama',
   );
   const [hasKey, setHasKey] = useState(service?.header !== undefined);
   const { form, busy, errorAt, failure } = useSend(async (value) => {
@@ -172,31 +187,36 @@ function ServiceForm({
     };
     await post('/api/services', sent);
   }, onDone);
-  const usual = `http://${inContainer ? 'host.docker.internal' : 'localhost'}${kinds[kind]?.at ?? ':8080'}`;
+  const usual = `http://${inContainer ? 'host.docker.internal' : 'localhost'}${kind === own ? ':8080' : kinds[kind].at}`;
   return (
     <form {...form} className={cardClass}>
-      <Select label="Kind" name="kind" value={kind} onChange={(e) => setKind(e.target.value)}>
-        {Object.entries(kinds).map(([id, { name }]) => (
+      <Select
+        label={t('services.kind')}
+        name="kind"
+        value={kind}
+        onChange={(e) => setKind(isKind(e.target.value) ? e.target.value : own)}
+      >
+        {Object.keys(kinds).map((id) => (
           <option key={id} value={id}>
-            {name}
+            {nameOfClass(id, t)}
           </option>
         ))}
-        <option value={own}>Something else</option>
+        <option value={own}>{t('services.other')}</option>
       </Select>
       {kind === own && (
         <Field
-          label="What apps know it as"
+          label={t('services.class')}
           name="class"
           mono
           required={false}
           defaultValue={service?.classes.join(', ')}
           placeholder="x::weather"
-          hint="Apps look for it by this. See what your app asks for."
+          hint={t('services.classHint')}
           error={errorAt('class')}
         />
       )}
       <Field
-        label="Name"
+        label={t('services.name')}
         name="name"
         defaultValue={service?.name}
         maxLength={60}
@@ -205,55 +225,50 @@ function ServiceForm({
         error={errorAt('name')}
       />
       <Field
-        label="Address"
+        label={t('services.address')}
         name="address"
         mono
         inputMode="url"
         autoComplete="off"
         defaultValue={service?.address}
         placeholder={usual}
-        hint={[
-          kinds[kind]?.hint,
-          inContainer && 'A service on this computer is at host.docker.internal, not at localhost.',
-        ]
-          .filter(Boolean)
-          .join(' ')}
+        hint={[hintOf(kind, t), inContainer && t('services.addressHint')].filter(Boolean).join(' ')}
         error={errorAt('address')}
       />
       {hasKey ? (
         <>
           <Field
-            label="Header for the key"
+            label={t('services.header')}
             name="header"
             mono
             defaultValue={service?.header ?? 'Authorization'}
           />
           <Field
-            label="Key"
+            label={t('services.key')}
             name="key"
             type="password"
             autoComplete="off"
             required={!service?.header}
-            placeholder={service?.header ? 'Unchanged' : 'Bearer …'}
-            hint="Sent as it stands here. Your apps never see it."
+            placeholder={service?.header ? t('services.keyUnchanged') : 'Bearer …'}
+            hint={t('services.keyHint')}
             error={errorAt('key')}
           />
           <Button look="secondary" onClick={() => setHasKey(false)}>
-            Without a key
+            {t('services.withoutKey')}
           </Button>
         </>
       ) : (
         <Button look="secondary" onClick={() => setHasKey(true)}>
-          The service needs a key
+          {t('services.needsKey')}
         </Button>
       )}
       {failure && <FormError>{failure.message}</FormError>}
       <div className="grid grid-cols-2 gap-3">
         <Button look="secondary" disabled={busy} onClick={onDone}>
-          Cancel
+          {t('ui.cancel')}
         </Button>
         <Button type="submit" disabled={busy}>
-          Save
+          {t('ui.save')}
         </Button>
       </div>
     </form>

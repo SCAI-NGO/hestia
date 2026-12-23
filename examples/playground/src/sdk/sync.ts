@@ -10,9 +10,10 @@ export interface Item {
 export interface SyncState {
   /** Up to where this device has read. */
   readonly cursor: number;
-  /** How many records the last run brought, and when it ended. */
-  readonly received: number;
+  /** When the last look ended. */
   readonly at: Date | null;
+  /** How many records the last look that found something has brought. */
+  readonly received: number;
   readonly unreadable: number;
   /** Why the last run failed. What was read before stays. */
   readonly error?: unknown;
@@ -98,7 +99,7 @@ export class Sync {
       } while (this.#again);
       // In the same breath as the last look at `#again`, or a call in between would be lost.
       this.#running = undefined;
-      this.#tell({ received, at: new Date() });
+      this.#tell({ received: received || this.#state.received, at: new Date() });
     } catch (error) {
       this.#running = undefined;
       this.#tell({ received, at: this.#state.at, error });

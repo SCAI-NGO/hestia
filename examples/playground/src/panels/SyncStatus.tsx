@@ -22,7 +22,7 @@ export function SyncStatus({ sync, state }: { sync: Sync; state: SyncState }) {
           <dd>{state.at ? state.at.toLocaleTimeString() : 'not yet'}</dd>
         </div>
         <div>
-          <dt className="label">It brought</dt>
+          <dt className="label">Last news</dt>
           <dd>
             {state.received} {state.received === 1 ? 'record' : 'records'}
           </dd>

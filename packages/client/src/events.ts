@@ -124,6 +124,9 @@ class Line {
           method: 'GET',
           headers: { Authorization: `Bearer ${accessToken}` },
           redirect: 'manual',
+          // Firefox lets one request at a time fill a cache entry, even if the answer is not to be stored. A second tab
+          // would hear nothing until the line of the first has ended.
+          cache: 'no-store',
           signal: connection.signal,
         });
       const tokens = await this.#oauth.access();

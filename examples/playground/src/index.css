@@ -1,0 +1,389 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+@import "@fontsource/ibm-plex-sans/400.css";
+@import "@fontsource/ibm-plex-sans/500.css";
+@import "@fontsource/ibm-plex-sans/700.css";
+@import "@fontsource/ibm-plex-mono/400.css";
+
+/* The names and values of the colours are Kumbukumbu's (docs/adr/0016); the rest is written for this example. */
+:root {
+  color-scheme: dark;
+  --bg: #111113;
+  --surface: #1a1a1e;
+  --surface-2: #232328;
+  --line: #2e2e34;
+  --text: #eceae4;
+  --text-body: #d9d6cf;
+  --muted: #a09d96;
+  --accent: #f0a848;
+  --accent-text: #f0a848;
+  --on-accent: #17110a;
+  --flag-red: #ff6b6b;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+    --bg: #eff1f5;
+    --surface: #e6e9ef;
+    --surface-2: #dce0e8;
+    --line: #ccd0da;
+    --text: #3c3f58;
+    --text-body: #4c4f69;
+    --muted: #555870;
+    --accent: #8839ef;
+    --accent-text: #7a2fd6;
+    --on-accent: #ffffff;
+    --flag-red: #d20f39;
+  }
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+html {
+  background: var(--bg);
+  color: var(--text-body);
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  line-height: 1.6;
+}
+
+main {
+  max-width: 48rem;
+  margin: 0 auto;
+  padding: 2.5rem 1rem;
+  display: grid;
+  gap: 1.5rem;
+}
+
+form,
+fieldset,
+.panel,
+.stack,
+.field,
+.decision,
+.list li {
+  display: grid;
+  /* The column may shrink below its content, or a long address would widen the page. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+
+.field {
+  gap: 0.375rem;
+}
+
+.panel {
+  padding: 1.25rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+
+h1,
+h2,
+h3,
+strong {
+  color: var(--text);
+}
+
+h1 {
+  margin: 0.25rem 0 0.5rem;
+  font-size: 1.75rem;
+  line-height: 1.2;
+}
+
+h2 {
+  font-size: 1.25rem;
+}
+
+h3 {
+  font-size: 1rem;
+}
+
+p,
+strong {
+  overflow-wrap: anywhere;
+}
+
+strong {
+  font-weight: 500;
+}
+
+a {
+  color: var(--accent-text);
+}
+
+.intro,
+.muted,
+summary {
+  color: var(--muted);
+}
+
+summary {
+  cursor: pointer;
+}
+
+[role="status"]:empty {
+  display: none;
+}
+
+.label {
+  color: var(--muted);
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.6875rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* A file name keeps its letters. */
+details .label {
+  text-transform: none;
+}
+
+header .label {
+  color: var(--accent-text);
+}
+
+.hint {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+/* 16 px, so that iOS does not zoom in. */
+input:not([type="radio"]),
+textarea {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+textarea {
+  resize: vertical;
+}
+
+fieldset {
+  padding: 0;
+  border: 0;
+  gap: 0;
+}
+
+legend {
+  padding: 0;
+}
+
+fieldset label {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 2.75rem;
+}
+
+input[type="radio"] {
+  width: 1.125rem;
+  height: 1.125rem;
+  accent-color: var(--accent);
+}
+
+input[type="file"] {
+  color: var(--muted);
+}
+
+::file-selector-button {
+  margin-right: 0.75rem;
+  padding: 0.125rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+}
+
+progress {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+video {
+  width: 100%;
+  border-radius: 10px;
+}
+
+.qr {
+  width: 100%;
+  max-width: 18rem;
+  margin: 0 auto;
+  border-radius: 10px;
+}
+
+.code {
+  color: var(--text);
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.875rem;
+  user-select: all;
+}
+
+.stack {
+  padding-top: 0.75rem;
+}
+
+.stack h3 {
+  margin-top: 0.75rem;
+}
+
+.list li {
+  padding: 1rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.text {
+  max-height: 12rem;
+  overflow: auto;
+  color: var(--text);
+  white-space: pre-wrap;
+}
+
+.facts-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: 0.75rem;
+}
+
+.facts-grid dd {
+  margin: 0;
+  color: var(--text);
+}
+
+input:focus,
+textarea:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+
+button {
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+}
+
+button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 500;
+}
+
+button.danger {
+  border-color: var(--flag-red);
+}
+
+button:focus-visible,
+summary:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+button:disabled {
+  opacity: 0.4;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.buttons button {
+  flex: 1 1 8rem;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.decision,
+.notice {
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+/* On a panel of the buttons' own colour they would not stand out. */
+.decision button:not(.primary) {
+  background: var(--bg);
+}
+
+details > .label {
+  margin: 0.75rem 0 0.375rem;
+}
+
+pre {
+  max-height: 24rem;
+  padding: 0.75rem;
+  overflow: auto;
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text-body);
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+pre.wrap {
+  max-height: 12rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+ul {
+  padding: 0;
+  list-style: none;
+}
+
+.log {
+  max-height: 28rem;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.8125rem;
+}
+
+.log li {
+  padding: 0.5rem 0.75rem;
+}
+
+.log li + li {
+  border-top: 1px solid var(--line);
+}
+
+.request {
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+  color: var(--muted);
+}
+
+.facts .bad {
+  color: var(--flag-red);
+}

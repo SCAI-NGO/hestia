@@ -14,7 +14,7 @@ updates:
       interval: weekly
 
   - package-ecosystem: docker
-    directories: [/apps/core, /caddy, /examples/notes]
+    directories: [/apps/core, /caddy, /examples/notes, /examples/playground]
     schedule:
       interval: weekly
     ignore:

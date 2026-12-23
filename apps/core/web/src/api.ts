@@ -31,7 +31,10 @@ export function asFailure(error: unknown): Failure {
 async function request(path: string, init?: RequestInit): Promise<Response> {
   let response: Response;
   try {
-    response = await fetch(path, init);
+    const answer = await fetch(path, init);
+    // Read here, since the connection can still break in the middle, or the person leave the page.
+    const body = await answer.arrayBuffer();
+    response = new Response(body.byteLength > 0 ? body : null, answer);
   } catch {
     throw new Failure('unreachable', 'The server cannot be reached. Try again in a moment.');
   }

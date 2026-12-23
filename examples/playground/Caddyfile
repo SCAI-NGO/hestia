@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+{
+	admin off
+	persist_config off
+	log default {
+		exclude http.log http.handlers
+	}
+}
+
+http://localhost:5174 {
+	root /srv
+	encode zstd gzip
+	# What the policy in index.html cannot say from inside the page.
+	header Content-Security-Policy "frame-ancestors 'none'"
+	header X-Content-Type-Options nosniff
+	file_server
+}
+
+# Another address would be another app to Hestia, with a key of its own.
+http://:5174 {
+	redir http://localhost:5174
+}

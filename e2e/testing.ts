@@ -19,9 +19,11 @@ interface Fixtures {
 
 export const test = base.extend<Fixtures>({
   secondDomain: [undefined, { option: true }],
-  stack: async ({ secondDomain }, use, { parallelIndex }) => {
+  stack: async ({ context, secondDomain }, use, { parallelIndex }) => {
     const stack = await Stack.start(parallelIndex, secondDomain);
     await use(stack);
+    // First, or a page with an open line reports the end of the server as a problem of its own.
+    for (const page of context.pages()) await page.close();
     await stack.stop();
   },
   sent: async ({ context, stack }, use) => {
@@ -36,7 +38,10 @@ export const test = base.extend<Fixtures>({
     async ({ context }, use) => {
       const problems: string[] = [];
       context.on('console', (message) => {
-        if (message.type() === 'error') problems.push(message.text());
+        if (message.type() !== 'error') return;
+        // Without the query, which can carry a code.
+        const [from] = message.location().url.split('?');
+        problems.push(`${message.text()} at ${from}`);
       });
       context.on('weberror', (error) => problems.push(String(error.error())));
       // Not every browser reports a violation as an error in the console.

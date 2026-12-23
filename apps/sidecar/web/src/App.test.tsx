@@ -115,6 +115,39 @@ test('connects with Hestia before anything else', async () => {
   expect(asked).toEqual([['/api/home', { code: 'hestia-home:1.x' }]]);
 });
 
+test('an app asks for an address, and it is allowed, taken back, or everything is', async () => {
+  const [api, mcp] = ['https://api.example.com', 'https://mcp.example.com'];
+  const app = { id: 'l', name: 'Notes', services: [], any: false };
+  const targets = [
+    { origin: api, approved: false },
+    { origin: mcp, approved: true },
+  ];
+  overview = { ...overview, links: [{ ...app, targets }] };
+  render(<App />);
+  await screen.findByText(/the app asks for an address/);
+  const allow = await button(`Allow ${api}`);
+  // Too soon to be meant for this.
+  await user.click(allow);
+  expect(asked).toEqual([]);
+  await vi.waitFor(() => expect(allow.getAttribute('aria-disabled')).toBe('false'), 2000);
+  await user.click(allow);
+  await user.click(await button(`Remove ${mcp}`));
+  await user.click(await button('Allow any address for Notes'));
+  expect(asked).toHaveLength(2);
+  answers['/api/links/targets/approve'] = () => {
+    overview = { ...overview, links: [{ ...app, any: true, targets: [] }] };
+    return new Response(null, { status: 204 });
+  };
+  await user.click(await button('Allow all'));
+  await user.click(await button('Ask again for Notes'));
+  expect(asked).toEqual([
+    ['/api/links/targets/approve', { id: 'l', origin: api }],
+    ['/api/links/targets/end', { id: 'l', origin: mcp }],
+    ['/api/links/targets/approve', { id: 'l', origin: '*' }],
+    ['/api/links/targets/end', { id: 'l', origin: '*' }],
+  ]);
+});
+
 test('adds a service with its key', async () => {
   render(<App />);
   await user.click(await button('Add a service'));
@@ -182,8 +215,8 @@ test('links an app: chosen services, a warning, and the code once', async () => 
 test('shows the linked apps, changes them, and removes one after asking', async () => {
   const usage = { last: Date.UTC(2026, 11, 23, 12), bytes: 1_234_567, connections: 0 };
   overview.links = [
-    { id: 'a', name: 'Notes', services: ['m'], usage },
-    { id: 'b', name: 'Other', services: [] },
+    { id: 'a', name: 'Notes', services: ['m'], usage, any: false, targets: [] },
+    { id: 'b', name: 'Other', services: [], any: false, targets: [] },
   ];
   render(<App />);
   await button('Remove Notes');
@@ -191,7 +224,7 @@ test('shows the linked apps, changes them, and removes one after asking', async 
     'listitem',
   );
   expect(first?.textContent).toMatch(/May use Models.*23 Dec 2026.*1\.2 MB/);
-  expect(second?.textContent).toMatch(/May use nothing.*Not used/);
+  expect(second?.textContent).toMatch(/May use no service.*Not used/);
 
   await user.click(await button('Change what Notes may use'));
   await user.click(screen.getByLabelText('Tools'));

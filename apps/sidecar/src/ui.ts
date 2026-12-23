@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
-import { isServiceClass } from 'hestia-protocol';
+import { anyTarget, isServiceClass } from 'hestia-protocol';
 import { type Context, Hono } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import * as v from 'valibot';
 import { Attempts } from './attempts.ts';
 import { headerName, headerValue } from './config.ts';
 import { pageFile } from './files.ts';
-import { EnrolError, type LineState, type Usage } from './line.ts';
-import { addLink, connect, nameOf, Refused } from './links.ts';
+import { EnrolError, type Usage } from './line.ts';
+import { addLink, approveTarget, connect, endTarget, nameOf, Refused } from './links.ts';
 import { type Setup, securityNotes } from './notes.ts';
 import { probe } from './probe.ts';
 import { type ServiceEntry, serviceAddress } from './services.ts';
@@ -23,7 +23,7 @@ export interface Way {
 
 export interface PagesOptions {
   store: Store;
-  line: { readonly state: LineState; usageOf(link: string): Usage | undefined };
+  line: { readonly state: wire.LineState; usageOf(link: string): Usage | undefined };
   fingerprint: () => string;
   setup: Setup;
   /** The built pages. */
@@ -174,9 +174,19 @@ export class Pages {
           ...(header && { header: header.name }),
         })),
         servicesAreFixed: store.servicesAreFixed,
-        links: links.map(({ id, name, services }) => {
+        links: links.map(({ id, name, services, targets }) => {
           const usage = line.usageOf(id);
-          return { id, name, services, ...(usage && { usage }) };
+          return {
+            id,
+            name,
+            services,
+            any: targets.some(({ origin }) => origin === anyTarget),
+            // What waits comes first.
+            targets: targets
+              .filter(({ origin }) => origin !== anyTarget)
+              .sort((a, b) => +a.approved - +b.approved || a.origin.localeCompare(b.origin)),
+            ...(usage && { usage }),
+          };
         }),
         notes: securityNotes(store, setup),
         asksAfterRestart: store.asksAfterRestart,
@@ -258,6 +268,16 @@ export class Pages {
       });
       return c.body(null, 204);
     });
+    for (const [path, act] of [
+      ['approve', approveTarget],
+      ['end', endTarget],
+    ] as const) {
+      app.post(`/api/links/targets/${path}`, async (c) => {
+        const { id, origin } = await body(c, wire.LinkTarget);
+        act(store, id, origin);
+        return c.body(null, 204);
+      });
+    }
     app.post('/api/links/end', async (c) => {
       const { id } = await body(c, wire.Ref);
       const { links } = store.content;

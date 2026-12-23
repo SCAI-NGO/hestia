@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type { Database } from 'bun:sqlite';
-import { isIP } from 'node:net';
-import { isBlocked, parseTarget } from 'hestia-net';
+import { parseOrigin } from 'hestia-net';
 import {
   anyTarget,
   type ProxyAccess,
@@ -56,10 +55,8 @@ export class Targets {
 
   /** An app asks. True if it may go there already. */
   ask({ userId, domain }: Access, raw: string): boolean {
-    const target = parseTarget(raw);
-    const host = target?.url.hostname.replace(/^\[(.*)\]$/, '$1') ?? '';
-    const isOrigin = target?.url.href === `${target?.origin}/`;
-    if (!target || !isOrigin || (isIP(host) && isBlocked(host))) {
+    const wanted = parseOrigin(raw);
+    if (!wanted) {
       throw new ApiError(
         400,
         'bad_target',
@@ -72,7 +69,7 @@ export class Targets {
         const known = this.#rows(userId).filter((row) => row.domain === domain);
         const { any, targets } = summed(known);
         if (any) return true;
-        const same = targets.find(({ origin }) => origin === target.origin);
+        const same = targets.find(({ origin }) => origin === wanted);
         if (same) return same.approved;
         if (targets.filter(({ approved }) => !approved).length >= proxyLimits.waiting) {
           throw new ApiError(
@@ -85,7 +82,7 @@ export class Targets {
           .query(
             'INSERT INTO proxy_targets (user_id, domain, origin, asked_at) VALUES (?, ?, ?, ?)',
           )
-          .run(userId, domain, target.origin, this.#seconds());
+          .run(userId, domain, wanted, this.#seconds());
         return false;
       })
       .immediate();

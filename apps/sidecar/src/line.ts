@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { Forwarder } from 'hestia-net';
 import type { Noise } from 'hestia-noise';
 import {
   EnrolResponse,
@@ -11,12 +12,12 @@ import {
   unpackRelay,
 } from 'hestia-protocol';
 import * as v from 'valibot';
+import { isAroundHere } from './around.ts';
 import { Connection } from './connection.ts';
 import { Budget } from './http.ts';
+import { askForTarget } from './links.ts';
 import type { Home, Store } from './store.ts';
-
-/** `replaced`: another program came with the same credential, so somebody has copied this one's folder. */
-export type LineState = 'none' | 'locked' | 'offline' | 'online' | 'refused' | 'replaced';
+import type { LineState } from './wire.ts';
 
 export interface Usage {
   /** In milliseconds. */
@@ -35,6 +36,7 @@ export class Line {
   readonly #store: Store;
   readonly #noise: Noise;
   readonly #times: typeof usual;
+  readonly #forwarder: Pick<Forwarder, 'forward'>;
   readonly #budget = new Budget();
   readonly #connections = new Map<number, Connection>();
   /** In memory only, by link. */
@@ -47,7 +49,14 @@ export class Line {
   #failures = 0;
   #timer: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(store: Store, noise: Noise, times: Partial<typeof usual> = {}) {
+  /** The last two are for tests. */
+  constructor(
+    store: Store,
+    noise: Noise,
+    times: Partial<typeof usual> = {},
+    forwarder: Pick<Forwarder, 'forward'> = new Forwarder({ isBlocked: isAroundHere }),
+  ) {
+    this.#forwarder = forwarder;
     this.#store = store;
     this.#noise = noise;
     this.#times = { ...usual, ...times };
@@ -163,6 +172,8 @@ export class Line {
       homeId,
       content: () => this.#store.content,
       budget: this.#budget,
+      forwarder: this.#forwarder,
+      onAsk: (link, origin) => askForTarget(this.#store, link, origin),
       send: (sealed) => {
         say(Relay.DATA, sealed);
         this.#count(connection, sealed.length);

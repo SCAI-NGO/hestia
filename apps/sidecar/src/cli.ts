@@ -4,9 +4,10 @@ import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { Hono } from 'hono';
 import encodeQR from 'qr';
-import { EnrolError, type LineState } from './line.ts';
+import { EnrolError } from './line.ts';
 import { addLink, connect, Refused } from './links.ts';
 import { Locked, type Store } from './store.ts';
+import type { LineState } from './wire.ts';
 
 const socketIn = (folder: string) => join(folder, 'control.sock');
 

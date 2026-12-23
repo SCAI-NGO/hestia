@@ -116,6 +116,7 @@ const newLink = (): LinkEntry => ({
   name: 'Notes',
   key: randomBytes(32).toString('base64url'),
   services: ['s', 'mcp'],
+  targets: [],
 });
 const codeFor = ({ id, key }: LinkEntry) => {
   const [home, linkId, secret] = [homeId, id, key].map((part) => fromBase64Url(part));

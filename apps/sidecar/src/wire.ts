@@ -2,7 +2,6 @@
 
 // What the program at home and its own pages say to each other. Only those two speak it, always in the same version.
 import * as v from 'valibot';
-import type { LineState } from './line.ts';
 
 export const shortestPassword = 12;
 
@@ -26,16 +25,20 @@ export const SaveService = v.object({
 });
 export type SaveService = v.InferOutput<typeof SaveService>;
 export const NewLink = v.object({ name: text, services: v.array(id) });
+export const LinkTarget = v.object({ id, origin: text });
 export const LinkServices = v.object({ id, services: v.array(id) });
 
 /** Red: a protection was switched off. Amber: a default that could be stricter. */
 export interface SecurityNote {
-  id: 'plain_http' | 'keys_readable' | 'plain_service';
+  id: 'plain_http' | 'proxy_any' | 'keys_readable' | 'plain_service';
   degree: 'red' | 'amber';
   what: string;
   why: string;
   steps: string[];
 }
+
+/** `replaced`: another program came with the same credential, so somebody has copied this one's folder. */
+export type LineState = 'none' | 'locked' | 'offline' | 'online' | 'refused' | 'replaced';
 
 /** What everybody may know who opens the pages. */
 export interface State {
@@ -56,6 +59,9 @@ export interface Overview {
     id: string;
     name: string;
     services: string[];
+    /** May call any public address. */
+    any: boolean;
+    targets: { origin: string; approved: boolean }[];
     /** Since this program started. `last` in milliseconds. */
     usage?: { last: number; bytes: number; connections: number };
   }[];

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import {
   Frame,
+  type FrameType,
   fromBase64Url,
   LinkAccess,
   type LinkSecret,
@@ -14,6 +15,7 @@ import { type Api, read } from '../api.ts';
 import { HestiaError } from '../http.ts';
 import type { OAuth } from '../oauth.ts';
 import { linkCollection, type Records } from '../records.ts';
+import type { TokenStore } from '../store.ts';
 import { LinkConnection, notLinked, offline } from './connection.ts';
 import { failureOf, fetchOf } from './fetch.ts';
 import { webSocketOf } from './socket.ts';
@@ -54,9 +56,14 @@ export interface Link {
 /** All links in one record. */
 const Kept = v.object({
   links: v.record(v.string(), v.object({ link: v.string(), key: v.string() })),
+  /** Who makes calls to the internet: a home, or `hestia`. Missing until there was a first link or a choice. */
+  route: v.exactOptional(v.string()),
 });
 type Kept = v.InferOutput<typeof Kept>;
 const place = { collection: linkCollection, key: 'links' };
+
+/** What this device has last read of it. */
+const Seen = v.object({ id: v.string(), rev: v.number(), route: v.string() });
 
 /** A name no server has: `.invalid` is reserved for that. One per service, so that a mistake is noticed. */
 function addressOf(id: string): string {
@@ -64,26 +71,53 @@ function addressOf(id: string): string {
   return `https://${label.join('').slice(0, 60)}.home.invalid`;
 }
 
+/** The parts of a client that this needs. */
+export interface LinkParts {
+  readonly api: Api;
+  readonly oauth: OAuth;
+  /** With the SDK's own collection. */
+  readonly records: Records;
+  readonly store: TokenStore;
+  readonly domain: string;
+}
+
 /** `end` closes all connections. They come back with the next request, if the vault is open then. */
-export function linkOf(api: Api, oauth: OAuth, records: Records) {
+export function linkOf({ api, oauth, records, store, domain }: LinkParts) {
+  const seenAt = `route:${domain}`;
   const connections = new Map<string, Promise<LinkConnection>>();
   let ended = 0;
 
   const access = async () => read(await api('/link/homes', { method: 'GET' }), LinkAccess);
 
-  const kept = async (): Promise<{ base: number; links: Kept['links'] }> => {
+  const kept = async (): Promise<{ base: number } & Kept> => {
     const [record] = (await records.get([place])).records;
-    if (record?.state !== 'ok') return { base: record?.rev ?? 0, links: {} };
-    return { base: record.rev, links: v.parse(Kept, record.value).links };
+    const base = record?.rev ?? 0;
+    const known = record?.state === 'ok' ? v.parse(Kept, record.value) : { links: {} };
+    // The server would like to be the one that reads the calls if it meant no good, and could keep the choice of a
+    // home to itself, or bring an older one. What this device has seen before counts then.
+    const id = await records.idOf(place.collection, place.key);
+    const seen = v.safeParse(Seen, await store.get(seenAt));
+    if (seen.success && seen.output.id === id) {
+      if (record?.state !== 'ok' || base < seen.output.rev) {
+        return { base, ...known, route: seen.output.route };
+      }
+      if (base === seen.output.rev) return { base, ...known };
+    }
+    if (known.route !== undefined) await note(base, known.route);
+    return { base, ...known };
   };
+  const note = async (rev: number, route: string) =>
+    store.set(seenAt, { id: await records.idOf(place.collection, place.key), rev, route });
 
   /** Another device may do the same at the same time. */
-  const change = async (edit: (links: Kept['links']) => Kept['links']): Promise<void> => {
+  const change = async (edit: (kept: Kept) => Kept): Promise<void> => {
     for (let attempt = 0; attempt < 5; attempt++) {
-      const { base, links } = await kept();
-      const value: Kept = { links: edit(links) };
+      const { base, ...before } = await kept();
+      const value = edit(before);
       const { results } = await records.write([{ ...place, base, value }]);
-      if (results[0]?.status === 'ok') return;
+      if (results[0]?.status !== 'ok') continue;
+      if (value.route !== undefined) await note(results[0].rev, value.route);
+      return;
     }
     throw new HestiaError('unreachable', 'Another device was faster. Try again.');
   };
@@ -128,18 +162,8 @@ export function linkOf(api: Api, oauth: OAuth, records: Records) {
     return next;
   };
 
-  const servicesAt = (connection: LinkConnection): Promise<Services['services']> =>
-    new Promise((resolve, reject) => {
-      const stream = connection.add({
-        frame(type, payload) {
-          connection.drop(stream);
-          if (type === Frame.SERVICES) resolve(readJson(Services, payload).services);
-          else reject(failureOf(payload, 'home'));
-        },
-        lost: () => reject(new HestiaError('unreachable', 'The connection broke off.')),
-      });
-      connection.mux.post(Frame.SERVICES, stream);
-    });
+  const servicesAt = async (connection: LinkConnection): Promise<Services['services']> =>
+    (await askAt(connection, Frame.SERVICES, undefined, Services)).services;
 
   const homes = async (): Promise<Home[]> => {
     const [{ homes: all }, { links }] = await Promise.all([access(), kept()]);
@@ -177,10 +201,9 @@ export function linkOf(api: Api, oauth: OAuth, records: Records) {
         trial.end();
       }
       const { linkId, key } = secret;
-      await change((links) => ({
-        ...links,
-        [id]: { link: toBase64Url(linkId), key: toBase64Url(key) },
-      }));
+      const link = { link: toBase64Url(linkId), key: toBase64Url(key) };
+      // The first home makes the calls to the internet too, since Hestia would see them. Another one is a choice.
+      await change(({ links, route = id }) => ({ links: { ...links, [id]: link }, route }));
       void connections.get(id)?.then(
         (old) => old.end(),
         () => {},
@@ -190,7 +213,8 @@ export function linkOf(api: Api, oauth: OAuth, records: Records) {
     },
     homes,
     async remove(id) {
-      await change(({ [id]: _, ...others }) => others);
+      // If it was the one for calls to the internet, it stays so: these must not go through Hestia by themselves.
+      await change(({ links: { [id]: _, ...links }, ...rest }) => ({ ...rest, links }));
       const connection = await connections.get(id)?.catch(() => undefined);
       connection?.end();
     },
@@ -239,5 +263,33 @@ export function linkOf(api: Api, oauth: OAuth, records: Records) {
     connections.clear();
   };
 
-  return { link, services, end };
+  return {
+    link,
+    services,
+    end,
+    connect,
+    /** Who makes calls to the internet, if that was ever chosen. */
+    route: async () => (await kept()).route,
+    choose: (route: string) => change((before) => ({ ...before, route })),
+  };
+}
+
+/** Asks something at home that has one short answer of the same type. */
+export function askAt<const S extends v.GenericSchema>(
+  connection: LinkConnection,
+  type: FrameType,
+  question: Uint8Array | undefined,
+  answer: S,
+): Promise<v.InferOutput<S>> {
+  return new Promise((resolve, reject) => {
+    const stream = connection.add({
+      frame(answered, payload) {
+        connection.drop(stream);
+        if (answered === type) resolve(readJson(answer, payload));
+        else reject(failureOf(payload, 'home'));
+      },
+      lost: () => reject(new HestiaError('unreachable', 'The connection broke off.')),
+    });
+    connection.mux.post(type, stream, question);
+  });
 }

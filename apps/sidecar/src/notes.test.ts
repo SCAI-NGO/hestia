@@ -36,6 +36,18 @@ test('the pages without HTTPS in the network', () => {
   expect(found()).toEqual([]);
 });
 
+test('an app that may call every address', async () => {
+  await store.setPassword(password);
+  await store.askAfterRestart(password, true);
+  const link = { id: 'l', name: 'Notes', key: 'k', services: [] };
+  const target = { origin: 'https://api.example.com', approved: true };
+  store.update({ links: [{ ...link, targets: [target] }] });
+  expect(found()).toEqual([]);
+  store.update({ links: [{ ...link, targets: [target, { origin: '*', approved: true }] }] });
+  expect(found()).toEqual(['red proxy_any']);
+  expect(securityNotes(store, strict)[0]?.what).toContain('Notes');
+});
+
 test('keys that are readable on the disk, once there are any', async () => {
   await store.setPassword(password);
   expect(found()).toEqual([]);

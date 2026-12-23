@@ -23,7 +23,7 @@ const content = {
       header: { name: 'X-Key', value: 'marker-header' },
     },
   ],
-  links: [{ id: 'l', name: 'Notes', key: 'marker-key', services: ['s'] }],
+  links: [{ id: 'l', name: 'Notes', key: 'marker-key', services: ['s'], targets: [] }],
 };
 
 let folder: string;
@@ -91,7 +91,10 @@ test('with the password asked for after a restart, the file says nothing', async
 
   // Changes stay encrypted, also under a new password.
   again.update({
-    links: [...content.links, { id: 'm', name: 'N', key: 'marker-key-2', services: [] }],
+    links: [
+      ...content.links,
+      { id: 'm', name: 'N', key: 'marker-key-2', services: [], targets: [] },
+    ],
   });
   await again.setPassword('synthetic other words');
   for (const secret of secrets) expect(text()).not.toContain(secret);

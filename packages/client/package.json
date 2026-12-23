@@ -30,6 +30,8 @@
   "devDependencies": {
     "hestia-core": "workspace:*",
     "hestia-link": "workspace:*",
+    "hestia-net": "workspace:*",
+    "hestia-proxy": "workspace:*",
     "hestia-sidecar": "workspace:*"
   }
 }

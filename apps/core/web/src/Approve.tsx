@@ -1,10 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type { ApprovalDetails, Scope } from 'hestia-protocol';
-import { Address, asFailure, Button, type Failure, FormError, labelClass, Page } from 'hestia-ui';
+import {
+  Address,
+  asFailure,
+  Button,
+  type Failure,
+  FormError,
+  labelClass,
+  Page,
+  useSettled,
+} from 'hestia-ui';
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { readRequest, sendDecision } from './api.ts';
-import { useSettled } from './useSettled.ts';
 
 /** What each right means: nobody should allow what they were not told. */
 const scopeTexts: Record<Scope, string> = {

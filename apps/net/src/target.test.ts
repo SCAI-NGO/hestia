@@ -2,7 +2,7 @@
 
 // Begun as Chatsundere's tests (apps/proxy-service/tests/target.test.ts at 3c9a55b).
 import { describe, expect, test } from 'bun:test';
-import { parseTarget } from './target.ts';
+import { parseOrigin, parseTarget } from './target.ts';
 
 const originOf = (raw: string) => parseTarget(raw)?.origin;
 
@@ -43,4 +43,19 @@ describe('refused', () => {
     ['nothing', ''],
     ['no address', 'not-a-url'],
   ])('%s', (_, raw) => expect(parseTarget(raw)).toBeNull());
+});
+
+test.each([
+  ['https://api.example.com', 'https://api.example.com'],
+  ['https://API.example.com./', 'https://api.example.com'],
+  ['https://api.example.com:8443', 'https://api.example.com:8443'],
+  ['https://1.1.1.1', 'https://1.1.1.1'],
+  ['https://api.example.com/v1', null],
+  ['https://api.example.com/?a', null],
+  ['http://api.example.com', null],
+  ['https://127.0.0.1', null],
+  ['https://[::1]', null],
+  ['*', null],
+])('what may be asked for: %s', (raw, origin) => {
+  expect(parseOrigin(raw)).toBe(origin);
 });

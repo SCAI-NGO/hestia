@@ -8,4 +8,4 @@ export {
   Unreachable,
 } from './forward.ts';
 export { passBack, passOn } from './headers.ts';
-export { parseTarget, type Target } from './target.ts';
+export { parseOrigin, parseTarget, type Target } from './target.ts';

@@ -54,6 +54,7 @@ beforeEach(() => {
     name: 'Notes',
     key: randomBytes(32).toString('base64url'),
     services: ['s'],
+    targets: [],
   };
   store.update({
     services: [{ id: 's', name: 'Synthetic', address: local.url, classes: [] }],

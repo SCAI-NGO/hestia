@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { anyTarget } from 'hestia-protocol';
 import type { Store } from './store.ts';
 import type { SecurityNote } from './wire.ts';
 
@@ -23,6 +24,19 @@ export function securityNotes(store: Store, { plainHttp, inContainer }: Setup): 
         'Open these pages with https:// and port 7443 from now on.',
         'Change your password here, since it may have been read.',
         'Delete the apps you linked in the meantime and link them again, for the same reason.',
+      ],
+    });
+  }
+  const free = links.filter(({ targets }) => targets.some(({ origin }) => origin === anyTarget));
+  if (free.length > 0) {
+    notes.push({
+      id: 'proxy_any',
+      degree: 'red',
+      what: `${free.map(({ name }) => `"${name}"`).join(', ')} may call any address on the internet through this computer.`,
+      why: 'A mistake in the app, or something it was talked into, can send what it knows to anyone. With single addresses it could not.',
+      steps: [
+        'On the overview, press "Ask me for each address" at the app.',
+        'The app asks for what it needs. Allow those addresses there.',
       ],
     });
   }

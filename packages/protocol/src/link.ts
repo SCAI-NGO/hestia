@@ -30,6 +30,8 @@ export const Frame = {
   WS_READY: 10,
   WS_DATA: 11,
   WS_CLOSE: 12,
+  TARGET_OPEN: 13,
+  TARGET_ASK: 14,
 } as const;
 export type FrameType = (typeof Frame)[keyof typeof Frame];
 const frameTypes: ReadonlySet<number> = new Set(Object.values(Frame));
@@ -100,9 +102,11 @@ export function readJson<T extends v.GenericSchema>(
 const Headers = v.array(v.tuple([v.string(), v.string()]));
 const Path = v.pipe(v.string(), v.startsWith('/'));
 
+const Method = v.pipe(v.string(), v.regex(/^[A-Z]{1,20}$/));
+
 export const Open = v.object({
   service: v.string(),
-  method: v.pipe(v.string(), v.regex(/^[A-Z]{1,20}$/)),
+  method: Method,
   /** With the query, and always below the service's own address. */
   path: Path,
   headers: Headers,
@@ -114,6 +118,14 @@ export const Head = v.object({
   headers: Headers,
 });
 export type Head = v.InferOutput<typeof Head>;
+
+/** A call to an address on the internet, made at home. What follows is as after `OPEN`. */
+export const TargetOpen = v.object({
+  method: Method,
+  url: v.string(),
+  headers: Headers,
+});
+export type TargetOpen = v.InferOutput<typeof TargetOpen>;
 
 export const SocketOpen = v.object({
   service: v.string(),
@@ -128,7 +140,17 @@ export type SocketClose = v.InferOutput<typeof SocketClose>;
 
 /** Why a stream failed at home. */
 export const Failure = v.object({
-  code: v.picklist(['not_linked', 'service_unreachable', 'bad_request', 'too_large', 'too_many']),
+  code: v.picklist([
+    'not_linked',
+    'service_unreachable',
+    'bad_request',
+    'too_large',
+    'too_many',
+    'target_not_approved',
+    'target_blocked',
+    'target_unreachable',
+    'too_many_waiting',
+  ]),
 });
 export type Failure = v.InferOutput<typeof Failure>;
 

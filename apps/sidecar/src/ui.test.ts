@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { readLinkCode, writeEnrolmentCode } from 'hestia-protocol';
+import { askForTarget } from './links.ts';
 import { Store } from './store.ts';
 import { Pages } from './ui.ts';
 import type { NewLinkCode, Overview, State } from './wire.ts';
@@ -149,6 +150,8 @@ describe('signing in', () => {
       '/api/links': { name: 'x', services: [] },
       '/api/links/services': { id: 'x', services: [] },
       '/api/links/end': { id: 'x' },
+      '/api/links/targets/approve': { id: 'x', origin: '*' },
+      '/api/links/targets/end': { id: 'x', origin: '*' },
       '/api/restart': { password, on: true },
       '/api/password': { password, newPassword: 'another synthetic one' },
     })) {
@@ -348,8 +351,10 @@ describe('apps', () => {
     expect(told).not.toContain(home.credential);
   });
 
-  test('may use at least one service, and what they may use can change', async () => {
-    expect(await browser.code('/api/links', { name: 'Notes', services: [] })).toBe('no_services');
+  test('what they may use can change, and may be nothing', async () => {
+    expect(await browser.code('/api/links', { name: 'Proxy only', services: [] })).toBe(200);
+    expect(store.content.links[0]?.services).toEqual([]);
+    store.update({ links: [] });
     await browser.ask('/api/links', { name: 'Notes', services: [id] });
     expect(await browser.code('/api/links', { name: 'Notes', services: [id] })).toBe('bad_name');
     const [link] = store.content.links;
@@ -358,6 +363,37 @@ describe('apps', () => {
     expect(await browser.code('/api/links/end', { id: link?.id })).toBe(204);
     expect(await browser.code('/api/links/end', { id: link?.id })).toBe('not_found');
     expect(store.content.links).toEqual([]);
+  });
+
+  test('call the addresses they have asked for and that were allowed', async () => {
+    await browser.ask('/api/links', { name: 'Notes', services: [id] });
+    const link = store.content.links[0]?.id ?? '';
+    const [api, mcp] = ['https://api.example.com', 'https://mcp.example.com'];
+    const answer = (what: 'approve' | 'end', origin: string, app = link) =>
+      browser.code(`/api/links/targets/${what}`, { id: app, origin });
+    const shown = async () => {
+      const [{ any, targets } = {}] = (await browser.overview()).links;
+      return { any, targets };
+    };
+    expect(await answer('approve', api)).toBe('not_found');
+    askForTarget(store, link, api);
+    askForTarget(store, link, mcp);
+    expect(await answer('approve', api)).toBe(204);
+    expect(await shown()).toEqual({
+      any: false,
+      targets: [
+        { origin: mcp, approved: false },
+        { origin: api, approved: true },
+      ],
+    });
+    expect(await answer('end', mcp)).toBe(204);
+    expect(await answer('approve', '*', 'nobody')).toBe('not_found');
+    expect(await answer('approve', '*')).toBe(204);
+    expect(await shown()).toEqual({ any: true, targets: [{ origin: api, approved: true }] });
+    expect((await browser.overview()).notes.map(({ id }) => id)).toContain('proxy_any');
+    await answer('end', '*');
+    await answer('end', api);
+    expect(await shown()).toEqual({ any: false, targets: [] });
   });
 
   test('need a connection with Hestia', async () => {

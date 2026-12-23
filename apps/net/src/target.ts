@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+import { isIP } from 'node:net';
+import { isBlocked } from './addresses.ts';
+
 export interface Target {
   readonly url: URL;
   /** What a person approves: protocol, name and port. */
@@ -14,4 +17,12 @@ export function parseTarget(raw: string): Target | null {
   url.hostname = url.hostname.replace(/\.$/, '');
   url.hash = '';
   return { url, origin: url.origin };
+}
+
+/** What a person is asked to approve: an address without a path. Null if it is none, or cannot be on the internet. */
+export function parseOrigin(raw: string): string | null {
+  const target = parseTarget(raw);
+  if (!target || target.url.href !== `${target.origin}/`) return null;
+  const host = target.url.hostname.replace(/^\[(.*)\]$/, '$1');
+  return isIP(host) && isBlocked(host) ? null : target.origin;
 }

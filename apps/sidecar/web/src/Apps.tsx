@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { anyTarget } from 'hestia-protocol';
 import type { NewLinkCode, Overview } from 'hestia-sidecar/src/wire.ts';
-import { Button, Field, FormError, labelClass, post } from 'hestia-ui';
+import { Button, Field, FormError, labelClass, post, TargetList, useSettled } from 'hestia-ui';
 import encodeQR from 'qr';
 import { useEffect, useRef, useState } from 'react';
 import { Choice, Confirm, cardClass, Section, useSend, useWork } from './parts.tsx';
@@ -12,11 +13,7 @@ type Service = Overview['services'][number];
 export function Apps({ overview: { home, links, services } }: { overview: Overview }) {
   const [linking, setLinking] = useState(false);
   const [code, setCode] = useState<string | null>(null);
-  const missing = !home
-    ? 'Connect with Hestia first.'
-    : services.length === 0
-      ? 'Add a service first.'
-      : null;
+  const missing = home ? null : 'Connect with Hestia first.';
   return (
     <Section title="Apps">
       {links.length === 0 && !missing && <p>No app can reach this computer.</p>}
@@ -50,13 +47,23 @@ export function Apps({ overview: { home, links, services } }: { overview: Overvi
 function Entry({ app, services }: { app: App; services: readonly Service[] }) {
   const [changing, setChanging] = useState(false);
   const { busy, failure, work } = useWork();
+  const waits = app.targets.some(({ approved }) => !approved);
+  // By what is shown, since the page asks again every few seconds.
+  const settled = useSettled(JSON.stringify([app.any, app.targets]));
+  const summary = useRef<HTMLElement>(null);
+  const decide = async (what: 'approve' | 'end', origin: string) => {
+    // The button that had the focus is gone.
+    if (await work(() => post(`/api/links/targets/${what}`, { id: app.id, origin }))) {
+      summary.current?.focus();
+    }
+  };
   const names = services.filter(({ id }) => app.services.includes(id)).map(({ name }) => name);
   return (
     <li className={cardClass}>
       <div className="flex flex-col gap-1">
         <bdi className="break-words text-text">{app.name}</bdi>
         <p className="text-sm break-words">
-          {names.length > 0 ? `May use ${names.join(', ')}` : 'May use nothing'}
+          {names.length > 0 ? `May use ${names.join(', ')}` : 'May use no service'}
         </p>
         <p className="text-sm">{usageOf(app)}</p>
       </div>
@@ -101,6 +108,27 @@ function Entry({ app, services }: { app: App; services: readonly Service[] }) {
           />
         </div>
       )}
+      <details open={waits || app.any || undefined} className="border-t border-line pt-1">
+        <summary ref={summary} className="min-h-11 cursor-pointer py-2 text-text">
+          Calls to the internet{waits && ': the app asks for an address'}
+        </summary>
+        <div className="flex flex-col gap-3">
+          <p>
+            Many services on the internet refuse calls from an app in the browser. This computer
+            makes them instead, to the addresses you allow. Hestia cannot read them.
+          </p>
+          <TargetList
+            of={app.name}
+            targets={app.targets}
+            any={app.any}
+            everyAddress={anyTarget}
+            busy={busy}
+            settled={settled}
+            onApprove={(origin) => decide('approve', origin)}
+            onEnd={(origin) => decide('end', origin)}
+          />
+        </div>
+      </details>
     </li>
   );
 }
@@ -130,8 +158,8 @@ function LinkForm({
       />
       <Choices services={services} chosen={services.length === 1 ? [services[0]?.id ?? ''] : []} />
       <p>
-        The app can do everything these services offer, also change and delete. Link only apps you
-        trust.
+        The app can do everything these services offer, also change and delete. It may also ask to
+        call addresses on the internet through this computer. Link only apps you trust.
       </p>
       {failure && <FormError>{failure.message}</FormError>}
       <div className="grid grid-cols-2 gap-3">
@@ -153,6 +181,7 @@ function Choices({
   services: readonly Service[];
   chosen: readonly string[];
 }) {
+  if (services.length === 0) return <p>There is no service yet. You can choose later.</p>;
   return (
     <fieldset className="flex flex-col gap-2">
       <legend className={`${labelClass} mb-1.5 text-muted`}>It may use</legend>

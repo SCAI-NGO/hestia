@@ -36,6 +36,8 @@ const Link = v.object({
   name: v.string(),
   key: v.string(),
   services: v.array(v.string()),
+  /** Where this program calls for the app: https origins, or `anyTarget`. Those not approved wait for an answer. */
+  targets: v.array(v.object({ origin: v.string(), approved: v.boolean() })),
 });
 export type LinkEntry = v.InferOutput<typeof Link>;
 

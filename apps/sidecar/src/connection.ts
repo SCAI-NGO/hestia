@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+
+import { type Forwarder, parseOrigin, parseTarget } from 'hestia-net';
 import type { Handshake, Noise } from 'hestia-noise';
 import {
+  anyTarget,
   Frame,
   type FrameType,
   framePayloadBytes,
@@ -8,13 +11,18 @@ import {
   linkLimits,
   linkPrologue,
   Mux,
+  Open,
+  proxyLimits,
   readJson,
   SocketOpen,
   type StreamHandler,
+  type TargetAnswer,
+  TargetOpen,
+  TargetRequest,
   toBase64Url,
   writeJson,
 } from 'hestia-protocol';
-import { type Budget, fail, Request, readOpen } from './http.ts';
+import { type Budget, fail, Request, toService, toTarget } from './http.ts';
 import type { ServiceEntry } from './services.ts';
 import { Socket } from './socket.ts';
 import type { Content, LinkEntry } from './store.ts';
@@ -31,11 +39,18 @@ function accessOf({ links, services }: Readonly<Content>, id: string): Access | 
   return link && { link, services: services.filter((entry) => link.services.includes(entry.id)) };
 }
 
+const mayReach = ({ targets }: LinkEntry, origin: string) =>
+  targets.some((one) => one.approved && (one.origin === origin || one.origin === anyTarget));
+
 export interface ConnectionOptions {
   noise: Noise;
   homeId: Uint8Array;
   content: () => Readonly<Content>;
   budget: Budget;
+  /** Makes the calls to the internet. */
+  forwarder: Pick<Forwarder, 'forward'>;
+  /** An app asks for one more address; the owner of these pages decides. */
+  onAsk: (link: string, origin: string) => void;
   send: (message: Uint8Array) => void;
   /** Once, when it is over for whatever reason. */
   onEnd: () => void;
@@ -77,8 +92,16 @@ export class Connection {
   /** After a change in the settings: whoever lost something, or has it at another address now, starts anew. */
   review(): void {
     if (!this.#access) return;
-    const now = accessOf(this.#options.content(), this.#access.link.id);
-    if (JSON.stringify(now) !== JSON.stringify(this.#access)) this.end();
+    const before = this.#access;
+    const now = accessOf(this.#options.content(), before.link.id);
+    const apartFromTargets = (access?: Access) =>
+      JSON.stringify(access && { ...access, link: { ...access.link, targets: [] } });
+    const lost = before.link.targets.some(
+      ({ origin, approved }) => approved && !(now && mayReach(now.link, origin)),
+    );
+    // One more address is no reason to cut the line.
+    if (lost || apartFromTargets(now) !== apartFromTargets(before)) this.end();
+    else this.#access = now;
   }
 
   end(): void {
@@ -126,15 +149,26 @@ export class Connection {
       else fail(mux, stream, 'too_large');
       return;
     }
+    if (type === Frame.TARGET_ASK) return this.#asked(mux, stream, payload);
     // Anything else belongs to a stream that is over here, while the app does not know it yet.
-    if (type !== Frame.OPEN && type !== Frame.WS_OPEN) return;
+    if (type !== Frame.OPEN && type !== Frame.WS_OPEN && type !== Frame.TARGET_OPEN) return;
     if (stream === 0) throw new Error('Not a stream');
     if (mux.size >= linkLimits.streams) return fail(mux, stream, 'too_many');
     let handler: StreamHandler | undefined;
     if (type === Frame.OPEN) {
-      const open = readOpen(payload);
+      const open = readJson(Open, payload);
       const service = this.#find(open.service);
-      handler = service && new Request(mux, stream, service, open, this.#options.budget);
+      const send = service && toService(service, open);
+      handler = send && new Request(mux, stream, open.method, send, this.#options.budget);
+    } else if (type === Frame.TARGET_OPEN) {
+      const open = readJson(TargetOpen, payload);
+      const target = parseTarget(open.url);
+      if (!target) return fail(mux, stream, 'bad_request');
+      if (!mayReach(this.#access.link, target.origin)) {
+        return fail(mux, stream, 'target_not_approved');
+      }
+      const send = toTarget(this.#options.forwarder, target.url, open);
+      handler = new Request(mux, stream, open.method, send, this.#options.budget);
     } else {
       const open = readJson(SocketOpen, payload);
       const service = this.#find(open.service);
@@ -142,6 +176,22 @@ export class Connection {
     }
     if (handler) mux.add(stream, handler);
     else fail(mux, stream, 'not_linked');
+  }
+
+  #asked(mux: Mux, stream: number, payload: Uint8Array): void {
+    if (!this.#access) return;
+    const { link } = this.#access;
+    const origin = parseOrigin(readJson(TargetRequest, payload).origin);
+    const approved = origin !== null && mayReach(link, origin);
+    const isNew = !approved && !link.targets.some((target) => target.origin === origin);
+    const waiting = link.targets.filter((target) => !target.approved).length;
+    if (!origin) fail(mux, stream, 'bad_request');
+    else if (isNew && waiting >= proxyLimits.waiting) fail(mux, stream, 'too_many_waiting');
+    else {
+      if (isNew) this.#options.onAsk(link.id, origin);
+      const answer: TargetAnswer = { status: approved ? 'approved' : 'waiting' };
+      mux.post(Frame.TARGET_ASK, stream, writeJson(answer));
+    }
   }
 
   #find(id: string): ServiceEntry | undefined {

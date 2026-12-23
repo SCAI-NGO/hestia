@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { anyTarget, type TargetRef, type Targets as TargetsAnswer } from 'hestia-protocol';
-import { Address, asFailure, Button, FormError, type SecurityNote, SecurityNotes } from 'hestia-ui';
+import {
+  Address,
+  asFailure,
+  Button,
+  FormError,
+  type SecurityNote,
+  SecurityNotes,
+  TargetList,
+  useSettled,
+} from 'hestia-ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { approveTarget, endTarget, readTargets } from './api.ts';
-import { useSettled } from './useSettled.ts';
-
-type App = TargetsAnswer['apps'][number];
 
 function notesOn({ apps, hasHome }: TargetsAnswer): SecurityNote[] {
   const open = apps.filter(({ any }) => any).map(({ domain }) => domain);
@@ -46,8 +52,6 @@ function notesOn({ apps, hasHome }: TargetsAnswer): SecurityNote[] {
 export function Targets({ onSignedOut }: { onSignedOut: () => Promise<unknown> }) {
   const [answer, setAnswer] = useState<TargetsAnswer | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
-  /** The domain for which the person is about to allow everything. */
-  const [asked, setAsked] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const settled = useSettled(answer);
@@ -77,7 +81,6 @@ export function Targets({ onSignedOut }: { onSignedOut: () => Promise<unknown> }
   const change = async (send: (target: TargetRef) => Promise<void>, target: TargetRef) => {
     // The button that had the focus is gone.
     if (await attempt(() => send(target))) heading.current?.focus();
-    setAsked(null);
   };
 
   if (!answer?.apps.length && !failure) return null;
@@ -115,113 +118,18 @@ export function Targets({ onSignedOut }: { onSignedOut: () => Promise<unknown> }
             )}
             stores its data under <Address>{app.domain}</Address>
           </p>
-          {app.targets.length > 0 && (
-            <ul className="flex flex-col gap-3">
-              {app.targets.map(({ origin, approved }) => (
-                <li key={origin} className="flex flex-col gap-2 border-t border-line pt-3">
-                  <Address>{origin}</Address>
-                  <p className="text-sm">{approved ? 'Allowed' : 'The app asks for this'}</p>
-                  {approved ? (
-                    <Button
-                      look="secondary"
-                      disabled={busy}
-                      aria-label={`Remove ${origin}`}
-                      onClick={() => change(endTarget, { domain: app.domain, origin })}
-                    >
-                      Remove
-                    </Button>
-                  ) : (
-                    <div className="grid grid-cols-2 gap-3">
-                      <Button
-                        look="secondary"
-                        disabled={busy}
-                        aria-label={`Refuse ${origin}`}
-                        onClick={() => change(endTarget, { domain: app.domain, origin })}
-                      >
-                        Refuse
-                      </Button>
-                      <Button
-                        disabled={busy}
-                        aria-disabled={!settled}
-                        aria-label={`Allow ${origin}`}
-                        onClick={() =>
-                          settled && change(approveTarget, { domain: app.domain, origin })
-                        }
-                      >
-                        Allow
-                      </Button>
-                    </div>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-          <AnyAddress
-            app={app}
+          <TargetList
+            of={app.domain}
+            targets={app.targets}
+            any={app.any}
+            everyAddress={anyTarget}
             busy={busy}
-            asked={asked === app.domain}
-            onAsk={(ask) => setAsked(ask ? app.domain : null)}
-            onChange={(on) =>
-              change(on ? approveTarget : endTarget, { domain: app.domain, origin: anyTarget })
-            }
+            settled={settled}
+            onApprove={(origin) => change(approveTarget, { domain: app.domain, origin })}
+            onEnd={(origin) => change(endTarget, { domain: app.domain, origin })}
           />
         </div>
       ))}
     </section>
-  );
-}
-
-function AnyAddress({
-  app: { domain, any },
-  busy,
-  asked,
-  onAsk,
-  onChange,
-}: {
-  app: App;
-  busy: boolean;
-  asked: boolean;
-  onAsk: (ask: boolean) => void;
-  onChange: (on: boolean) => void;
-}) {
-  if (any) {
-    return (
-      <Button
-        look="secondary"
-        disabled={busy}
-        aria-label={`Ask again for ${domain}`}
-        onClick={() => onChange(false)}
-      >
-        Ask me for each address
-      </Button>
-    );
-  }
-  if (!asked) {
-    return (
-      <Button
-        look="secondary"
-        disabled={busy}
-        aria-label={`Allow any address for ${domain}`}
-        onClick={() => onAsk(true)}
-      >
-        Allow any address…
-      </Button>
-    );
-  }
-  return (
-    <>
-      <p>
-        The app can then call every address on the internet without asking you. A mistake in it
-        could send what it knows to anyone.
-      </p>
-      <div className="grid grid-cols-2 gap-3">
-        <Button look="secondary" disabled={busy} autoFocus onClick={() => onAsk(false)}>
-          Cancel
-        </Button>
-        <Button disabled={busy} onClick={() => onChange(true)}>
-          Allow all
-        </Button>
-      </div>
-    </>
   );
 }

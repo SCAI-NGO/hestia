@@ -26,7 +26,7 @@ async function use(): Promise<void> {
         else if (typeof data !== 'string') app?.receive(new Uint8Array(data));
       };
     });
-    app = new App({ id, key, name: '', services: [] }, homeId, (message) =>
+    app = new App({ id, key, name: '', services: [], targets: [] }, homeId, (message) =>
       socket.send(new Uint8Array(message)),
     );
     await app.until(() => app?.mux !== undefined);

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { type Forwarder, NotAllowed, passBack, passOn } from 'hestia-net';
 import {
   type Failure,
   Frame,
@@ -6,9 +7,9 @@ import {
   framePayloadBytes,
   linkLimits,
   type Mux,
-  Open,
-  readJson,
+  type Open,
   type StreamHandler,
+  type TargetOpen,
   writeJson,
 } from 'hestia-protocol';
 import { answerHeaders, requestHeaders, resolveIn, type ServiceEntry } from './services.ts';
@@ -24,6 +25,75 @@ export function fail(mux: Mux, stream: number, code: Failure['code']): void {
   mux.drop(stream);
 }
 
+export interface Answer {
+  status: number;
+  headers: [string, string][];
+  body: ReadableStream<Uint8Array> | null;
+}
+/** Sends a request where it has to go. Throws a `Failed`; anything else counts as "does not answer". */
+export type Send = (body: Buffer<ArrayBuffer> | null, signal: AbortSignal) => Promise<Answer>;
+
+export class Failed extends Error {
+  readonly code: Failure['code'];
+
+  constructor(code: Failure['code']) {
+    super(code);
+    this.code = code;
+  }
+}
+
+const badRequest = () => new Failed('bad_request');
+/** Throws a `Failed` for a method nobody may use, or for what cannot be a header. */
+function checked<T>(method: string, headers: () => T): T {
+  if (method === 'CONNECT' || method === 'TRACE') throw badRequest();
+  try {
+    return headers();
+  } catch {
+    throw badRequest();
+  }
+}
+
+/** To a service at home. */
+export function toService(service: ServiceEntry, { method, path, headers }: Open): Send {
+  return async (body, signal) => {
+    const url = resolveIn(service.address, path);
+    if (!url) throw badRequest();
+    const answer = await fetch(url, {
+      method,
+      headers: checked(method, () => requestHeaders(service, headers)),
+      body,
+      // The app decides: what lies there may be none of its business, and this program must not look for it.
+      redirect: 'manual',
+      signal,
+      // A model may think for longer than Bun would wait.
+      ...{ timeout: false },
+    });
+    const { status } = answer;
+    return {
+      status,
+      headers: answerHeaders(answer.headers, url, service.address),
+      body: answer.body,
+    };
+  };
+}
+
+/** To an address on the internet that the link's owner has approved. */
+export function toTarget(
+  forwarder: Pick<Forwarder, 'forward'>,
+  url: URL,
+  { method, headers }: TargetOpen,
+): Send {
+  return async (body, signal) => {
+    const passed = checked(method, () => passOn(headers));
+    const answer = await forwarder
+      .forward({ url, method, headers: passed, body, signal })
+      .catch((error) => {
+        throw new Failed(error instanceof NotAllowed ? 'target_blocked' : 'target_unreachable');
+      });
+    return { status: answer.status, headers: passBack(answer.headers), body: answer.body };
+  };
+}
+
 /**
  * One request of an app. The body is collected first: sent piece by piece it would have no length, which many small
  * servers cannot take. The answer goes back as it comes.
@@ -31,19 +101,19 @@ export function fail(mux: Mux, stream: number, code: Failure['code']): void {
 export class Request implements StreamHandler {
   readonly #mux: Mux;
   readonly #stream: number;
-  readonly #service: ServiceEntry;
-  readonly #open: Open;
+  readonly #send: Send;
+  readonly #hasBody: boolean;
   readonly #budget: Budget;
   readonly #abort = new AbortController();
   #body: Uint8Array[] = [];
   #size = 0;
   #sent = false;
 
-  constructor(mux: Mux, stream: number, service: ServiceEntry, open: Open, budget: Budget) {
+  constructor(mux: Mux, stream: number, method: string, send: Send, budget: Budget) {
     this.#mux = mux;
     this.#stream = stream;
-    this.#service = service;
-    this.#open = open;
+    this.#hasBody = method !== 'GET' && method !== 'HEAD';
+    this.#send = send;
     this.#budget = budget;
   }
 
@@ -78,37 +148,11 @@ export class Request implements StreamHandler {
   }
 
   async #run(): Promise<void> {
-    const { method, path, headers } = this.#open;
-    const url = resolveIn(this.#service.address, path);
-    let request: RequestInit;
-    if (!url) {
-      this.#release();
-      return fail(this.#mux, this.#stream, 'bad_request');
-    }
+    const body = this.#hasBody && this.#size > 0 ? Buffer.concat(this.#body) : null;
     try {
-      if (method === 'CONNECT' || method === 'TRACE') throw new Error();
-      const hasBody = method !== 'GET' && method !== 'HEAD' && this.#size > 0;
-      request = {
-        method,
-        headers: requestHeaders(this.#service, headers),
-        ...(hasBody && { body: Buffer.concat(this.#body) }),
-        // The app decides: what lies there may be none of its business, and this program must not look for it.
-        redirect: 'manual',
-        signal: this.#abort.signal,
-        // A model may think for longer than Bun would wait.
-        ...{ timeout: false },
-      };
-    } catch {
+      const answer = await this.#send(body, this.#abort.signal);
       this.#release();
-      return fail(this.#mux, this.#stream, 'bad_request');
-    }
-    try {
-      const answer = await fetch(url, request);
-      this.#release();
-      const head = writeJson({
-        status: answer.status,
-        headers: answerHeaders(answer.headers, url, this.#service.address),
-      });
+      const head = writeJson({ status: answer.status, headers: answer.headers });
       if (head.length > Math.min(linkLimits.headBytes, framePayloadBytes)) {
         this.#abort.abort();
         return fail(this.#mux, this.#stream, 'too_large');
@@ -120,11 +164,10 @@ export class Request implements StreamHandler {
       }
       this.#mux.post(Frame.END, this.#stream);
       this.#mux.drop(this.#stream);
-    } catch {
+    } catch (error) {
       this.#release();
-      if (!this.#abort.signal.aborted) fail(this.#mux, this.#stream, 'service_unreachable');
+      if (this.#abort.signal.aborted) return;
+      fail(this.#mux, this.#stream, error instanceof Failed ? error.code : 'service_unreachable');
     }
   }
 }
-
-export const readOpen = (payload: Uint8Array): Open => readJson(Open, payload);

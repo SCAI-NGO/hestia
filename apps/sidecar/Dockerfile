@@ -10,6 +10,7 @@ COPY apps/sidecar apps/sidecar
 COPY apps/ui apps/ui
 # Its tests use the relay, so pnpm wants to see it.
 COPY apps/link apps/link
+COPY apps/net apps/net
 COPY packages/noise packages/noise
 COPY packages/protocol packages/protocol
 RUN pnpm --filter "hestia-sidecar-web..." install --frozen-lockfile && pnpm --filter hestia-sidecar-web build

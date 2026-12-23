@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { passBack, passOn } from 'hestia-net';
 
 /** Something at home that apps may use, as its owner entered it. */
 export interface ServiceEntry {
@@ -57,17 +58,9 @@ export function resolveIn(address: string, path: string): URL | null {
   return url;
 }
 
-// Between two neighbours only, or about the browser and the way the request took, which is nothing for the service.
-const notPassedOn =
-  /^(connection|keep-alive|te|trailer|transfer-encoding|upgrade|host|content-length|accept-encoding|origin|referer|cookie|expect|forwarded|x-real-ip|(proxy|sec|x-forwarded)-.*)$/i;
-const notPassedBack =
-  /^(connection|keep-alive|te|trailer|transfer-encoding|upgrade|set-cookie2?|proxy-.*)$/i;
-
 /** What the service gets. Throws for what cannot be a header. */
 export function requestHeaders(service: ServiceEntry, headers: [string, string][]): Headers {
-  const passed = new Headers(headers.filter(([name]) => !notPassedOn.test(name)));
-  // Compressing makes sense on a slow line only, and the encryption between here and the app comes on top.
-  passed.set('Accept-Encoding', 'identity');
+  const passed = passOn(headers);
   if (service.header) passed.set(service.header.name, service.header.value);
   return passed;
 }
@@ -87,15 +80,8 @@ function placeFor(location: string, asked: URL, address: string): string {
 
 /** What the app gets. `asked` is where the answer comes from. */
 export function answerHeaders(headers: Headers, asked: URL, address: string): [string, string][] {
-  // A service may compress all the same. It is unpacked here, so length and encoding no longer fit.
-  const unpacked = headers.has('Content-Encoding');
-  return [...headers]
-    .filter(
-      ([name]) =>
-        !notPassedBack.test(name) && !(unpacked && /^content-(encoding|length)$/i.test(name)),
-    )
-    .map(([name, value]) => [
-      name,
-      name.toLowerCase() === 'location' ? placeFor(value, asked, address) : value,
-    ]);
+  return passBack(headers).map(([name, value]) => [
+    name,
+    name.toLowerCase() === 'location' ? placeFor(value, asked, address) : value,
+  ]);
 }

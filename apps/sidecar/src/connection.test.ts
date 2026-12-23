@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { randomBytes } from 'node:crypto';
-import { Frame } from 'hestia-protocol';
+import { type Forward, NotAllowed, Unreachable } from 'hestia-net';
+import { Frame, writeJson } from 'hestia-protocol';
 import { Connection } from './connection.ts';
 import { Budget } from './http.ts';
 import type { Content, LinkEntry } from './store.ts';
@@ -16,10 +17,19 @@ let content: Content;
 let link: LinkEntry;
 let budget: Budget;
 let connections: Connection[];
+/** What went to the internet, and how that answers. */
+let calls: Forward[];
+let internet: (call: Forward) => Response | Promise<Response>;
 beforeEach(() => {
   local = service();
   other = service();
-  link = { id: id(), name: 'Notes', key: randomBytes(32).toString('base64url'), services: ['s'] };
+  link = {
+    id: id(),
+    name: 'Notes',
+    key: randomBytes(32).toString('base64url'),
+    services: ['s'],
+    targets: [],
+  };
   content = {
     home: null,
     services: [
@@ -30,12 +40,21 @@ beforeEach(() => {
   };
   budget = new Budget();
   connections = [];
+  calls = [];
+  internet = () => new Response('hello');
 });
 afterEach(() => {
   for (const connection of connections) connection.end();
   local.stop();
   other.stop();
 });
+
+const forwarder = {
+  forward: async (call: Forward) => {
+    calls.push(call);
+    return internet(call);
+  },
+};
 
 /** Each message in a turn of its own, as over a network. */
 function connect(as: LinkEntry = link, home = homeId): App {
@@ -45,6 +64,13 @@ function connect(as: LinkEntry = link, home = homeId): App {
     homeId,
     content: () => content,
     budget,
+    forwarder,
+    onAsk: (id, origin) => {
+      content.links = content.links.map((one) =>
+        one.id === id ? { ...one, targets: [...one.targets, { origin, approved: false }] } : one,
+      );
+      for (const connection of connections) connection.review();
+    },
     send: (message) => queueMicrotask(() => app?.receive(message)),
     onEnd: () => queueMicrotask(() => app?.closed()),
   });
@@ -91,6 +117,8 @@ describe('who comes in', () => {
         homeId,
         content: () => content,
         budget,
+        forwarder,
+        onAsk: () => {},
         send: () => {},
         onEnd: () => {},
       });
@@ -391,6 +419,139 @@ describe('after a change', () => {
     connections[0]?.review();
     await app.request(1, {});
     expect((await app.answer(1)).status).toBe(200);
+  });
+});
+
+describe('the proxy', () => {
+  const api = 'https://api.example.com';
+  const approve = (...origins: string[]) => {
+    link = { ...link, targets: origins.map((origin) => ({ origin, approved: true })) };
+    content.links = [link];
+  };
+  const call = async (app: App, stream: number, url: string, more = {}, body?: Uint8Array) => {
+    app.start(Frame.TARGET_OPEN, stream, { method: 'GET', url, headers: [], ...more });
+    if (body) await app.mux.data(Frame.DATA, stream, body);
+    app.mux.post(Frame.END, stream);
+    return app.answer(stream);
+  };
+  const ask = async (app: App, stream: number, origin: string) => {
+    app.mux.post(Frame.TARGET_ASK, stream, writeJson({ origin }));
+    await app.until(() => app.has(stream, Frame.TARGET_ASK) || app.has(stream, Frame.ERROR));
+    return app.json(stream, Frame.TARGET_ASK) ?? app.json(stream, Frame.ERROR);
+  };
+
+  test('makes a call to an approved address, without what is about the browser', async () => {
+    approve(api);
+    internet = () =>
+      new Response('made', { status: 201, headers: { 'X-Kind': 'a', 'Set-Cookie': 'b=c' } });
+    const headers = [
+      ['authorization', 'Bearer of-the-app'],
+      ['cookie', 'a=b'],
+      ['origin', 'https://app.example'],
+    ];
+    const app = await connected();
+    const body = new TextEncoder().encode('synthetic');
+    const answer = await call(app, 1, `${api}/v1/chat?x=1`, { method: 'POST', headers }, body);
+    expect(answer).toMatchObject({ status: 201, text: 'made', headers: { 'x-kind': 'a' } });
+    expect(answer.headers).not.toHaveProperty('set-cookie');
+    const [seen] = calls;
+    expect(seen).toMatchObject({ method: 'POST' });
+    expect(seen?.url.href).toBe(`${api}/v1/chat?x=1`);
+    expect(Buffer.from(seen?.body as Uint8Array).toString()).toBe('synthetic');
+    expect(Object.fromEntries(seen?.headers ?? [])).toEqual({
+      authorization: 'Bearer of-the-app',
+      'accept-encoding': 'identity',
+    });
+    expect(budget.left).toBe(new Budget().left);
+  });
+
+  test('goes nowhere else: not asked, only asked, of another app, not https', async () => {
+    approve(api);
+    link.targets.push({ origin: 'https://waiting.example', approved: false });
+    const other = { ...link, id: id(), targets: [{ origin: 'https://o.example', approved: true }] };
+    content.links = [link, other];
+    const app = await connected();
+    const codes = [];
+    for (const [i, url] of [
+      'https://waiting.example/',
+      'https://o.example/',
+      `${api}:8443/`,
+      'http://api.example.com/',
+      'https://user@api.example.com/',
+      local.url,
+      'nonsense',
+    ].entries()) {
+      codes.push((await call(app, i + 1, url)).error);
+    }
+    expect(codes).toEqual([
+      'target_not_approved',
+      'target_not_approved',
+      'target_not_approved',
+      ...Array(4).fill('bad_request'),
+    ]);
+    expect(calls).toEqual([]);
+  });
+
+  test('any public address, once that is allowed', async () => {
+    approve('*');
+    const app = await connected();
+    expect((await call(app, 1, 'https://somewhere.example/')).status).toBe(200);
+    expect(await ask(app, 2, 'https://else.example')).toEqual({ status: 'approved' });
+    expect(content.links[0]?.targets).toHaveLength(1);
+  });
+
+  test('a redirect is for the app to follow', async () => {
+    approve(api);
+    internet = () => new Response(null, { status: 307, headers: { Location: '/there' } });
+    const answer = await call(await connected(), 1, `${api}/here`);
+    expect(answer).toMatchObject({ status: 307, headers: { location: '/there' } });
+  });
+
+  test('says what went wrong', async () => {
+    approve(api);
+    const app = await connected();
+    internet = () => Promise.reject(new NotAllowed('10.0.0.1'));
+    expect((await call(app, 1, api)).error).toBe('target_blocked');
+    internet = () => Promise.reject(new Unreachable('No answer'));
+    expect((await call(app, 2, api)).error).toBe('target_unreachable');
+    expect((await call(app, 3, api, { headers: [['bad name', 'x']] })).error).toBe('bad_request');
+  });
+
+  test('keeps what an app asks for until somebody answers, at most 20', async () => {
+    const app = await connected();
+    expect(await ask(app, 1, api)).toEqual({ status: 'waiting' });
+    expect(await ask(app, 2, `${api}/`)).toEqual({ status: 'waiting' });
+    expect(content.links[0]?.targets).toEqual([{ origin: api, approved: false }]);
+    for (const [i, bad] of [`${api}/path`, 'http://a.example', 'https://10.0.0.1'].entries()) {
+      expect(await ask(app, 10 + i, bad)).toEqual({ code: 'bad_request' });
+    }
+    for (let i = 0; i < 19; i++) await ask(app, 20 + i, `https://n${i}.example`);
+    expect(await ask(app, 50, 'https://more.example')).toEqual({ code: 'too_many_waiting' });
+    expect(await ask(app, 51, api)).toEqual({ status: 'waiting' });
+    // Asking has not cut the line.
+    expect(app.ended).toBe(false);
+    approve(api);
+    connections[0]?.review();
+    expect(await ask(app, 52, api)).toEqual({ status: 'approved' });
+    expect((await call(app, 53, api)).status).toBe(200);
+  });
+
+  test('an address that is taken back ends what runs there', async () => {
+    approve(api, 'https://b.example');
+    let left = false;
+    internet = ({ signal }) => {
+      signal.addEventListener('abort', () => {
+        left = true;
+      });
+      return new Response(new ReadableStream({ start: (c) => c.enqueue(new Uint8Array(3)) }));
+    };
+    const app = await connected();
+    app.start(Frame.TARGET_OPEN, 1, { method: 'GET', url: api, headers: [] });
+    app.mux.post(Frame.END, 1);
+    await app.until(() => app.content(1).length === 3);
+    approve('https://b.example');
+    connections[0]?.review();
+    await app.until(() => app.ended && left);
   });
 });
 

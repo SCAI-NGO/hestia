@@ -5,8 +5,10 @@ import {
   type FrameType,
   Head,
   linkLimits,
+  type Open,
   readJson,
   type StreamHandler,
+  type TargetOpen,
   writeJson,
 } from 'hestia-protocol';
 import { HestiaError } from '../http.ts';
@@ -18,6 +20,12 @@ export function asTypeError(error: unknown): unknown {
 }
 
 const brokenOff = () => new HestiaError('unreachable', 'The connection to your home broke off.');
+
+export const notApproved = (origin: string) =>
+  new HestiaError(
+    'target_not_approved',
+    `This app may not call ${origin} yet. It has to ask, and you allow it.`,
+  );
 
 export function failureOf(payload: Uint8Array, name: string): HestiaError {
   switch (readJson(Failure, payload).code) {
@@ -31,11 +39,19 @@ export function failureOf(payload: Uint8Array, name: string): HestiaError {
       return new HestiaError('refused', 'Too many requests at the same time.');
     case 'bad_request':
       return new HestiaError('refused', 'The program at home cannot send this request.');
+    case 'target_not_approved':
+      return notApproved(name);
+    case 'target_blocked':
+      return new HestiaError('refused', `${name} is not on the internet, or lies in your network.`);
+    case 'target_unreachable':
+      return new HestiaError('unreachable', `${name} does not answer.`);
+    case 'too_many_waiting':
+      return new HestiaError('refused', 'Too many addresses are waiting for an answer at home.');
   }
 }
 
 /** Resolves with the connection, or throws the reason as soon as the app gives up. */
-async function unlessAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+export async function unlessAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
   signal.throwIfAborted();
   let stop = () => {};
   const aborted = new Promise<never>((_, reject) => {
@@ -69,38 +85,50 @@ export function pathIn(service: Reached, address: string): string {
 }
 
 const followsAtMost = 5;
+/** What a redirect takes along to another address: how to answer, never who asks. */
+const harmless = /^(accept|accept-language|content-.*|range|if-.*)$/i;
 
-/** A `fetch` that asks a service at home. */
-export function fetchOf(service: Reached, connect: () => Promise<LinkConnection>): typeof fetch {
+/** One request as it is sent, after those before it were answered with a redirect. */
+export interface Outgoing {
+  readonly method: string;
+  readonly url: string;
+  readonly headers: [string, string][];
+  readonly body: Uint8Array<ArrayBuffer> | undefined;
+  readonly signal: AbortSignal;
+}
+export interface Way {
+  /** What is asked, for the person. */
+  readonly name: string;
+  /** Throws a HestiaError if there is no answer. The status is the one of whoever was asked, redirects included. */
+  send(request: Outgoing): Promise<Response>;
+  /** The address a redirect leads to, or null if the app has to see to it. */
+  next(place: string, from: string): string | null;
+}
+
+/** A `fetch` that takes this way. No browser is involved that would follow a redirect, so it is done here. */
+export function fetchBy(way: Way): typeof fetch {
   const ask = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const request = new Request(input, init);
     const { signal, redirect } = request;
-    let { method } = request;
-    let path = pathIn(service, request.url);
+    let { method, url } = request;
     let headers = [...request.headers];
-    let body: Uint8Array | undefined;
+    let body: Uint8Array<ArrayBuffer> | undefined;
     if (method !== 'GET' && method !== 'HEAD') {
       body = new Uint8Array(await request.arrayBuffer());
       if (body.length > linkLimits.bodyBytes) {
-        throw new HestiaError('too_large', 'A request to your home can hold 64 MiB at most.');
+        throw new HestiaError('too_large', 'A request can hold 64 MiB at most.');
       }
     }
     for (let followed = 0; ; followed++) {
-      const connection = await unlessAborted(connect(), signal);
-      const open = writeJson({ service: service.id, method, path, headers });
-      if (open.length > linkLimits.headBytes) {
-        throw new HestiaError('too_large', 'The headers of this request are too long.');
-      }
-      const call = new Call(connection, service, signal);
-      const response = await call.run(open, body, service.url + path);
+      const response = await way.send({ method, url, headers, body, signal });
       const { status } = response;
-      const place = status >= 300 && status < 400 && response.headers.get('Location');
+      const place = isRedirect(status) && response.headers.get('Location');
       if (!place || redirect === 'manual') return response;
-      // Elsewhere is not behind this link. What to do about it is up to the app.
-      if (redirect !== 'error' && !place.startsWith('/')) return response;
+      const next = way.next(place, url);
+      if (redirect !== 'error' && next === null) return response;
       void response.body?.cancel();
-      if (redirect === 'error' || followed === followsAtMost) {
-        throw new HestiaError('refused', `"${service.name}" sends this request elsewhere.`);
+      if (next === null || redirect === 'error' || followed === followsAtMost) {
+        throw new HestiaError('refused', `"${way.name}" sends this request elsewhere.`);
       }
       // As the standard has it.
       const becomesGet = status === 303 ? method !== 'HEAD' : status < 303 && method === 'POST';
@@ -109,7 +137,11 @@ export function fetchOf(service: Reached, connect: () => Promise<LinkConnection>
         body = undefined;
         headers = headers.filter(([name]) => !/^content-/i.test(name));
       }
-      path = place.split('#', 1)[0] ?? '/';
+      // Stricter than the standard, which would keep every header but `Authorization`: many keys are in others.
+      if (new URL(next).origin !== new URL(url).origin) {
+        headers = headers.filter(([name]) => harmless.test(name));
+      }
+      url = next;
     }
   };
   return ((input: RequestInfo | URL, init?: RequestInit) =>
@@ -118,10 +150,48 @@ export function fetchOf(service: Reached, connect: () => Promise<LinkConnection>
     })) as typeof fetch;
 }
 
+const isRedirect = (status: number) => [301, 302, 303, 307, 308].includes(status);
+
+/** A `fetch` that asks a service at home. */
+export function fetchOf(service: Reached, connect: () => Promise<LinkConnection>): typeof fetch {
+  return fetchBy({
+    name: service.name,
+    async send({ method, url, headers, body, signal }) {
+      const path = pathIn(service, url);
+      const connection = await unlessAborted(connect(), signal);
+      const open = opened({ service: service.id, method, path, headers });
+      const call = new Call(connection, service.name, signal);
+      return call.run(Frame.OPEN, open, body, service.url + path);
+    },
+    // Elsewhere is not behind this link. What to do about it is up to the app.
+    next: (place) => (place.startsWith('/') ? service.url + (place.split('#', 1)[0] ?? '') : null),
+  });
+}
+
+export function opened(open: Open | TargetOpen): Uint8Array {
+  const bytes = writeJson(open);
+  if (bytes.length > linkLimits.headBytes) {
+    throw new HestiaError('too_large', 'The headers of this request are too long.');
+  }
+  return bytes;
+}
+
+/** A `Response` as the standard one, which cannot be made with an address. */
+export function responseFrom(
+  url: string,
+  body: ReadableStream<Uint8Array<ArrayBuffer>> | null,
+  { status, headers }: { status: number; headers: Headers | [string, string][] },
+): Response {
+  const hasBody = status !== 204 && status !== 205 && status !== 304;
+  const response = new Response(hasBody ? body : null, { status, headers });
+  Object.defineProperty(response, 'url', { value: url });
+  return response;
+}
+
 /** One request and its answer. */
-class Call implements StreamHandler {
+export class Call implements StreamHandler {
   readonly #connection: LinkConnection;
-  readonly #service: Reached;
+  readonly #name: string;
   readonly #signal: AbortSignal;
   readonly #stream: number;
   readonly #chunks: Uint8Array<ArrayBuffer>[] = [];
@@ -132,18 +202,23 @@ class Call implements StreamHandler {
   #over = false;
   #error: unknown;
 
-  constructor(connection: LinkConnection, service: Reached, signal: AbortSignal) {
+  constructor(connection: LinkConnection, name: string, signal: AbortSignal) {
     this.#connection = connection;
-    this.#service = service;
+    this.#name = name;
     this.#signal = signal;
     this.#stream = connection.add(this);
   }
 
-  run(open: Uint8Array, body: Uint8Array | undefined, url: string): Promise<Response> {
+  run(
+    type: typeof Frame.OPEN | typeof Frame.TARGET_OPEN,
+    open: Uint8Array,
+    body: Uint8Array | undefined,
+    url: string,
+  ): Promise<Response> {
     this.#url = url;
     this.#signal.addEventListener('abort', this.#giveUp);
     const { mux } = this.#connection;
-    mux.post(Frame.OPEN, this.#stream, open);
+    mux.post(type, this.#stream, open);
     void (async () => {
       if (body?.length && !(await mux.data(Frame.DATA, this.#stream, body))) return;
       mux.post(Frame.END, this.#stream);
@@ -160,7 +235,7 @@ class Call implements StreamHandler {
       this.#wake();
     } else if (type === Frame.END && !this.#answer) this.#finish();
     else if (type === Frame.ERROR) {
-      this.#finish(asTypeError(failureOf(payload, this.#service.name)));
+      this.#finish(asTypeError(failureOf(payload, this.#name)));
     } else throw new Error('Not now');
   }
 
@@ -177,14 +252,12 @@ class Call implements StreamHandler {
   #begin({ status, headers }: Head): void {
     const answer = this.#answer;
     this.#answer = undefined;
-    const hasBody = status !== 204 && status !== 205 && status !== 304;
-    const response = new Response(hasBody ? this.#body() : null, { status, headers });
-    Object.defineProperty(response, 'url', { value: this.#url });
-    answer?.resolve(response);
+    const body = this.#body();
+    answer?.resolve(responseFrom(this.#url, body, { status, headers }));
   }
 
   /** Nothing is taken before the app reads, so that a slow reader slows down the service. */
-  #body(): ReadableStream<Uint8Array> {
+  #body(): ReadableStream<Uint8Array<ArrayBuffer>> {
     return new ReadableStream(
       {
         pull: async (controller) => {

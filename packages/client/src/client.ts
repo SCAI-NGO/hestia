@@ -8,6 +8,7 @@ import { type OnChange, onChangeOf } from './events.ts';
 import { HestiaError, sender } from './http.ts';
 import { type Link, linkOf, type Service } from './link/links.ts';
 import { OAuth, type SignInResult } from './oauth.ts';
+import { type CorsProxy, proxyOf } from './proxy.ts';
 import { rawRecordsOf } from './raw-records.ts';
 import { linkCollection, type Records, recordsOf, stepsOf } from './records.ts';
 import { indexedDbStore, type Locks, pageLocks, type TokenStore } from './store.ts';
@@ -18,7 +19,7 @@ export interface HestiaOptions {
   server: string;
   /** `name` is what the person reads when they decide, `domain` where the data lives, such as `example.notes`. */
   app: { name: string; domain: string };
-  /** `records` is always needed, `blobs` for files, `link` for services at the person's home. */
+  /** `records` is always needed, `blobs` for files, `link` for services at the person's home, `proxy` for the server's proxy. */
   scopes: Scope[];
   /** Every collection of records the app uses, by name. The server sees no names, so it cannot list them. */
   collections: readonly string[];
@@ -55,6 +56,8 @@ export interface Hestia {
    * away are left out: `link.homes` tells which.
    */
   services(classes?: readonly string[]): Promise<Service[]>;
+  /** For addresses on the internet that refuse calls from a page. The person allows each of them. */
+  readonly proxy: CorsProxy;
   /**
    * Calls the listener whenever something may have changed on the server: at the start, after a write of any device,
    * this one included, and when the page or the network comes back. Then ask `records.changes`. Returns what ends it. It
@@ -86,6 +89,7 @@ export function connectionOf(options: Omit<HestiaOptions, 'collections' | 'passk
     locks,
     api,
     oauth,
+    fetchWith,
     signIn: () => oauth.signIn(),
     completeSignIn: () => oauth.completeSignIn(),
     signedIn: async () => (await oauth.tokens()) !== undefined,
@@ -106,7 +110,7 @@ export function createHestia(options: HestiaOptions): Hestia {
   }
   const connection = connectionOf(options);
   const { server, store, locks, api, oauth, envelopes, records, blobs } = connection;
-  let homes: { link: Link; services: Hestia['services']; end: () => void } | undefined;
+  let homes: ReturnType<typeof linkOf> | undefined;
   const withBlobs = scopes.includes('blobs') ? blobs : undefined;
   const { vault, format } = vaultOf({
     // By the app's data, not by the server: the same vault can move to another one.
@@ -119,7 +123,13 @@ export function createHestia(options: HestiaOptions): Hestia {
     onLock: () => homes?.end(),
   });
   const nextStep = stepsOf(store, locks, app.domain);
-  homes = linkOf(api, oauth, recordsOf(records, [linkCollection], format, nextStep));
+  homes = linkOf({
+    api,
+    oauth,
+    records: recordsOf(records, [linkCollection], format, nextStep),
+    store,
+    domain: app.domain,
+  });
   return {
     signIn: connection.signIn,
     completeSignIn: connection.completeSignIn,
@@ -133,6 +143,7 @@ export function createHestia(options: HestiaOptions): Hestia {
     blobs: blobsOf(api, blobs, format),
     link: homes.link,
     services: homes.services,
+    proxy: proxyOf({ api, oauth, scopes, homes, fetchWith: connection.fetchWith }),
     onChange: connection.onChange,
   };
 }

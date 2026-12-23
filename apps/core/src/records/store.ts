@@ -52,7 +52,7 @@ export function getRecords(
       throw new ApiError(
         413,
         'answer_too_large',
-        'These records are too large for one answer. Ask for fewer at a time.',
+        'The answer would be too large. Send fewer records at a time.',
       );
     }
     const find = db.query<Row, Key>(

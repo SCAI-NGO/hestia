@@ -1,0 +1,29 @@
+{
+  "name": "hestia-client",
+  "version": "0.0.0",
+  "private": true,
+  "description": "How a web app signs in to Hestia and stores its records there.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "src",
+    "!src/**/*.test.ts",
+    "LICENSE",
+    "README.md"
+  ],
+  "scripts": {
+    "typecheck": "tsc",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "hestia-protocol": "workspace:*",
+    "oauth4webapi": "3.8.9",
+    "valibot": "1.6.0"
+  },
+  "devDependencies": {
+    "hestia-core": "workspace:*"
+  }
+}

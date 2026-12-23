@@ -59,7 +59,7 @@ test('two clients: a write of one calls the listener of the other', async () => 
   stop = device.hestia.onChange(listener);
   await until(() => heard === 1);
   const other = await Device.connect(core, cookie);
-  await other.hestia.records.write([item(1)]);
+  await other.raw.records.write([item(1)]);
   await until(() => heard === 2);
   expect(device.count(path)).toBe(1);
 });
@@ -154,7 +154,7 @@ test('after stop() nothing is called and nothing reconnects', async () => {
   await until(() => heard === 1);
   stop();
   await until(() => core.signals.size === 0);
-  await device.hestia.records.write([item(1)]);
+  await device.raw.records.write([item(1)]);
   document.dispatchEvent(new Event('visibilitychange'));
   globalThis.dispatchEvent(new Event('online'));
   await pass(600_000);
@@ -199,7 +199,7 @@ test('a listener that fails does not end the line', async () => {
     throw new Error('synthetic');
   });
   await until(() => heard === 1);
-  await device.hestia.records.write([item(1)]);
+  await device.raw.records.write([item(1)]);
   await until(() => heard === 2);
   expect(report).toHaveBeenCalledTimes(2);
 });

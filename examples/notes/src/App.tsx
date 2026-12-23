@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { HestiaError } from 'hestia-client';
+import { HestiaError, type VaultState } from 'hestia-client';
 import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { Devices, Locked } from './Keys.tsx';
 import type { Found, Saved } from './note.ts';
 import { inWords, type Message, type Started } from './start.ts';
 
@@ -9,7 +10,9 @@ type Question = Exclude<Found, { kind: 'none' }>;
 
 export function App(app: Started) {
   const [connected, setConnected] = useState(app.connected);
-  const [text, setText] = useState(app.draft);
+  /** `join`: this browser has to take over the key from another device. */
+  const [vault, setVault] = useState<VaultState | 'join'>(app.vaultState);
+  const [text, setText] = useState('');
   /** The text the server is known to hold, '' for none, and the revision the next write builds on. */
   const [synced, setSynced] = useState({ text: '', rev: 0 });
   const [question, setQuestion] = useState<Question | null>(null);
@@ -32,6 +35,10 @@ export function App(app: Started) {
         // Nobody can ask the server any more, so the text stays on the page.
         doubt();
       }
+      // Another tab or device has changed something. What is typed stays on the page.
+      if (error instanceof HestiaError && error.code === 'locked') setVault('locked');
+      if (error instanceof HestiaError && error.code === 'key_changed') setVault('join');
+      if (error instanceof HestiaError && error.code === 'vault_exists') setVault('join');
       setMessage({ tone: 'alert', text: inWords(error) });
     }
     setBusy(false);
@@ -43,17 +50,18 @@ export function App(app: Started) {
     setQuestion(null);
     app.forgetDraft();
   };
-  const show = (found: Found | Saved) => {
+  /** `mine` is the text on the page, which a render from before may not know yet. */
+  const show = (found: Found | Saved, mine = text) => {
     if (found.kind === 'saved') {
-      take({ text, rev: found.rev });
-      say(`Saved, encrypted, as revision ${found.rev}.`);
+      take({ text: mine, rev: found.rev });
+      say('Saved, encrypted.');
     } else if (found.kind === 'none') {
       setSynced({ text: '', rev: 0 });
       setQuestion(null);
-      say('This browser has no note on the server yet.');
-    } else if (found.kind === 'note' && (!unsaved || found.text === text)) {
+      say('There is no note on the server yet.');
+    } else if (found.kind === 'note' && (mine === synced.text || found.text === mine)) {
       take(found);
-      say(`Loaded revision ${found.rev}.`);
+      say('Loaded from your server.');
     } else {
       doubt();
       setQuestion(found);
@@ -62,11 +70,16 @@ export function App(app: Started) {
   const load = () => run(async () => show(await app.store.load()));
   const save = (base: number) => run(async () => show(await app.store.save(text, base)));
 
-  // Without this, someone could type into an empty field without knowing that there is a note already.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the page opens
-  useEffect(() => {
-    if (app.connected) load();
-  }, []);
+  /** What unlocks the vault or brings it here. Then the note is loaded at once, so that nobody writes a second one. */
+  const enter = (work: () => Promise<void>) =>
+    run(async () => {
+      await work();
+      const mine = text || (await app.draft());
+      setText(mine);
+      setVault('unlocked');
+      show(await app.store.load(), mine);
+    });
+  const open = connected && vault === 'unlocked';
 
   /** On the way to the server, with the text handed over. */
   const leaving = useRef(false);
@@ -136,11 +149,22 @@ export function App(app: Started) {
         <Connect suggestion={app.suggestion} busy={busy} onConnect={connect} />
       )}
 
-      {/* Also without a connection, as long as there is something to lose. */}
-      {(connected || unsaved) && (
+      {(connected || unsaved) && vault !== 'unlocked' && (
+        <Locked
+          key={vault}
+          state={vault}
+          vault={app.vault}
+          busy={busy}
+          onEnter={enter}
+          onJoin={() => setVault('join')}
+        />
+      )}
+
+      {/* Also without a connection or locked, as long as there is something to lose. */}
+      {(open || unsaved) && (
         <section>
           <TextField label="Your note" value={text} onChange={setText} busy={busy} field={field} />
-          {connected && question && (
+          {open && question && (
             <Decision
               // A new one for each answer of the server, so that it takes the focus again.
               key={`${question.kind} ${question.rev}`}
@@ -154,7 +178,7 @@ export function App(app: Started) {
               }}
             />
           )}
-          {connected && (
+          {open && (
             <div className="buttons">
               {!question && (
                 <button
@@ -174,6 +198,8 @@ export function App(app: Started) {
         </section>
       )}
 
+      {open && <Devices vault={app.vault} busy={busy} run={run} say={say} />}
+
       {message?.tone === 'alert' && (
         <p role="alert" className="notice">
           {message.text}
@@ -184,8 +210,8 @@ export function App(app: Started) {
 
       <footer>
         <p>
-          This example keeps its key only in this browser. Clear the browser's data and your note is
-          lost. Another browser has another key, and so a note of its own.
+          The key to your note is on your devices only. Nobody can reset it: without a device or the
+          recovery key, your note is lost.
         </p>
         <p>Its encryption has not been reviewed yet: write only made-up text.</p>
       </footer>
@@ -231,7 +257,7 @@ function Connect({
   );
 }
 
-function TextField({
+export function TextField({
   label,
   value,
   onChange,
@@ -300,7 +326,7 @@ function Decision({
           theirs: <TextField label="On the server" value={question.text} />,
         };
       case 'older': {
-        const words = `The server sent revision ${question.rev}, but this browser has already seen revision ${question.seen}. It may have been restored from a backup, you may be connected to a different server, or it holds the newer note back.`;
+        const words = `The server sent an older note than this browser has already seen. It may have been restored from a backup, you may be connected to a different server, or it holds the newer note back.`;
         if (question.text === null) {
           return {
             title: 'An older note this browser cannot read',
@@ -327,7 +353,7 @@ function Decision({
         return {
           title: 'A note this browser cannot read',
           words:
-            "The note on the server cannot be opened: someone changed it, or it was not written with this browser's key. It is still there. If you replace it, it is lost for good.",
+            'The note on the server cannot be opened: someone changed it, or it was not written with your key. It is still there. If you replace it, it is lost for good.',
           action: 'Replace it with my note',
           danger: true,
         };

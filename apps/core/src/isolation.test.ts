@@ -56,6 +56,8 @@ const attempts: Record<string, Attempt> = {
     stranger: { status: 'ok', rev: 1 },
   },
   'DELETE /api/v1/envelopes/:label': { shows: '', status: 204, stranger: {} },
+  // The owner's own access goes on, and nobody else's is ended: the next request shows both.
+  'POST /api/v1/connections/end-others': { shows: '', status: 204, stranger: {} },
   // Of the live signal, the first event.
   'GET /api/v1/events': { shows: '"seq":1', stranger: { epoch, seq: 0 } },
   // `done` is a whole blob, `half` one on its way.
@@ -98,6 +100,7 @@ const middleware = [
   // The token.
   'ALL /api/v1/events/*',
   'ALL /api/v1/link/*',
+  'ALL /api/v1/connections/*',
   // The token and the size of the request.
   'ALL /api/v1/blobs/*',
   'ALL /api/v1/blobs/*',

@@ -25,8 +25,8 @@ async function call(method: string, label: string, content?: unknown) {
   const text = await response.text();
   return { status: response.status, answer: text ? JSON.parse(text) : null };
 }
-const put = (label: string, base: number, fill = 1, expiresAt?: number) =>
-  call('PUT', label, { base, body: body(fill), ...(expiresAt && { expiresAt }) });
+const put = (label: string, base: number, fill = 1, expiresIn?: number) =>
+  call('PUT', label, { base, body: body(fill), ...(expiresIn && { expiresIn }) });
 const labels = async () =>
   (await call('GET', '')).answer.envelopes.map(({ label }: { label: string }) => label);
 async function refused(attempt: Promise<{ status: number; answer: unknown }>) {
@@ -74,21 +74,19 @@ test('an envelope that was deleted and made again is another one', async () => {
 
 test('an expired envelope is gone from GET and from the list', async () => {
   const now = Math.floor(server.time / 1000);
-  await put('setup', 0, 1, now + 60);
+  await put('setup', 0, 1, 60);
   server.time += 59_000;
   expect((await call('GET', 'setup')).answer.expiresAt).toBe(now + 60);
   server.time += 1000;
   expect(await refused(call('GET', 'setup'))).toEqual([404, 'not_found']);
   expect(await labels()).toEqual([]);
   expect((await put('setup', 0, 2)).status).toBe(200);
-  expect(await refused(put('late', 0, 1, now))).toEqual([400, 'already_expired']);
 });
 
 test('the 101st is refused, an expired one makes room, and replacing always works', async () => {
-  const now = Math.floor(server.time / 1000);
   const { rev } = (await put('n.0', 0)).answer;
   for (let n = 1; n < envelopeLimits.count - 1; n++) await put(`n.${n}`, 0);
-  await put('short', 0, 1, now + 60);
+  await put('short', 0, 1, 60);
   expect(await refused(put('more', 0))).toEqual([400, 'too_many_envelopes']);
   expect((await put('n.0', rev, 2)).status).toBe(200);
   server.time += 60_000;
@@ -114,7 +112,9 @@ test('what has the wrong form is refused', async () => {
     {},
     { base: -1, body: body(1) },
     { base: 0, body: 'not base64url!' },
-    { base: 0, body: body(1), expiresAt: 'tomorrow' },
+    { base: 0, body: body(1), expiresIn: 'an hour' },
+    { base: 0, body: body(1), expiresIn: 0 },
+    { base: 0, body: body(1), expiresIn: 1e12 },
   ]) {
     expect(await refused(call('PUT', 'a', wrong))).toEqual([400, 'bad_request']);
   }

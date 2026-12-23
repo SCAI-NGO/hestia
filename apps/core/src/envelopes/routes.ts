@@ -45,14 +45,11 @@ export function envelopeRoutes(
 
   app.put('/:label', async (c) => {
     const label = labelOf(c);
-    const { base, body, expiresAt } = await readRequest(c, EnvelopeRequest);
+    const { base, body, expiresIn } = await readRequest(c, EnvelopeRequest);
     if (Buffer.byteLength(body, 'base64url') > envelopeLimits.bodyBytes) {
       throw new ApiError(413, 'too_large', 'The key envelope is too large.');
     }
-    // Written all the same it would be gone at once, and a device whose clock is wrong would never know.
-    if (expiresAt !== null && expiresAt <= seconds()) {
-      throw new ApiError(400, 'already_expired', 'The key envelope would have expired already.');
-    }
+    const expiresAt = expiresIn === undefined ? null : seconds() + expiresIn;
     const { orgId, spaceId: space, domain } = c.var.access;
     const result = tenants.use(orgId, (db) =>
       putEnvelope(db, { space, domain }, { label, base, body, expiresAt }, seconds()),

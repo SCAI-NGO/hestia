@@ -117,9 +117,11 @@ describe('an upload', () => {
     const [one, two] = [Buffer.alloc(50, 1), Buffer.alloc(50, 2)];
     await start(100);
     const answers = await Promise.all([add(0, one), add(0, two)]);
-    expect(answers.map(({ status }) => status)).toEqual([200, 409]);
+    // Which of the two comes first is open.
+    expect(answers.map(({ status }) => status).sort()).toEqual([200, 409]);
     await add(50, two);
-    expect((await commit(Buffer.concat([one, two]))).status).toBe(200);
+    const written = answers[0]?.status === 200 ? one : two;
+    expect((await commit(Buffer.concat([written, two]))).status).toBe(200);
   });
 
   test('a part at another offset says where to go on', async () => {

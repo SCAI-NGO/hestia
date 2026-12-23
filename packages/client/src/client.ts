@@ -1,26 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { Scope } from 'hestia-protocol';
+import type { Passkeys } from 'hestia-vault';
 import { apiOf } from './api.ts';
-import { type Envelopes, envelopesOf } from './envelopes.ts';
+import { type Blobs, blobsOf, rawBlobsOf } from './blobs.ts';
+import { envelopesOf } from './envelopes.ts';
 import { type OnChange, onChangeOf } from './events.ts';
 import { HestiaError, sender } from './http.ts';
 import { OAuth, type SignInResult } from './oauth.ts';
-import { type Records, recordsOf } from './records.ts';
+import { rawRecordsOf } from './raw-records.ts';
+import { type Records, recordsOf, stepsOf } from './records.ts';
 import { indexedDbStore, type Locks, pageLocks, type TokenStore } from './store.ts';
+import { backendOf, type Vault, vaultOf } from './vault.ts';
 
 export interface HestiaOptions {
   /** The server's address, such as `https://hestia.example`. */
   server: string;
   /** `name` is what the person reads when they decide, `domain` where the data lives, such as `example.notes`. */
   app: { name: string; domain: string };
+  /** `records` is always needed, `blobs` for files. */
   scopes: Scope[];
+  /** Every collection of records the app uses, by name. The server sees no names, so it cannot list them. */
+  collections: readonly string[];
   /** Where Hestia sends the person back to. Default: this page, without query and hash. */
   redirectUri?: string;
-  /** Default: IndexedDB. */
+  /** Where this device keeps its access and the locked vault. Default: IndexedDB. */
   store?: TokenStore;
   fetch?: typeof fetch;
   /** Default: Web Locks. */
   locks?: Locks;
+  /** Default: the browser's. */
+  passkeys?: Passkeys;
 }
 
 export interface Hestia {
@@ -30,10 +39,14 @@ export interface Hestia {
   completeSignIn(): Promise<SignInResult>;
   /** Whether there is an access to use. The server is not asked. */
   signedIn(): Promise<boolean>;
-  /** Ends the access, or at least forgets it on this device if the server does not answer within five seconds. */
+  /**
+   * Ends the access, or at least forgets it on this device if the server does not answer within five seconds. The vault
+   * stays as it is: `vault.lock` closes it, `vault.forget` removes it from this device.
+   */
   signOut(): Promise<void>;
+  readonly vault: Vault;
   readonly records: Records;
-  readonly envelopes: Envelopes;
+  readonly blobs: Blobs;
   /**
    * Calls the listener whenever something may have changed on the server: at the start, after a write of any device,
    * this one included, and when the page or the network comes back. Then ask `records.changes`. Returns what ends it. It
@@ -42,28 +55,63 @@ export interface Hestia {
   readonly onChange: OnChange;
 }
 
-/** Connects an app to one server. Throws a HestiaError if the address cannot be one. */
-export function createHestia(options: HestiaOptions): Hestia {
+/** What talks to the server, without the vault. Not for apps: whatever goes through here is not encrypted yet. */
+export function connectionOf(options: Omit<HestiaOptions, 'collections' | 'passkeys'>) {
   const fetchWith = options.fetch ?? ((url: string, init: RequestInit) => fetch(url, init));
   const send = sender(fetchWith);
+  const server = originOf(options.server);
+  const store = options.store ?? indexedDbStore;
+  const locks = options.locks ?? globalThis.navigator?.locks ?? pageLocks();
   const oauth = new OAuth({
-    server: originOf(options.server),
+    server,
     app: options.app,
     scopes: options.scopes,
     redirectUri: options.redirectUri,
-    store: options.store ?? indexedDbStore,
-    locks: options.locks ?? globalThis.navigator?.locks ?? pageLocks(),
+    store,
+    locks,
     send,
   });
   const api = apiOf(oauth, send);
   return {
+    server,
+    store,
+    locks,
+    api,
     signIn: () => oauth.signIn(),
     completeSignIn: () => oauth.completeSignIn(),
     signedIn: async () => (await oauth.tokens()) !== undefined,
     signOut: () => oauth.signOut(),
-    records: recordsOf(api),
+    records: rawRecordsOf(api),
     envelopes: envelopesOf(api),
+    blobs: rawBlobsOf(api),
     onChange: onChangeOf(oauth, fetchWith),
+  };
+}
+
+/** Connects an app to one server. Throws a HestiaError if the address cannot be one. */
+export function createHestia(options: HestiaOptions): Hestia {
+  const { app, scopes, collections, passkeys } = options;
+  const connection = connectionOf(options);
+  const { server, store, locks, api, envelopes, records, blobs } = connection;
+  const withBlobs = scopes.includes('blobs') ? blobs : undefined;
+  const { vault, format } = vaultOf({
+    // By the app's data, not by the server: the same vault can move to another one.
+    name: app.domain,
+    appName: app.name,
+    store,
+    backend: backendOf(server, api, envelopes, records, withBlobs),
+    locks,
+    ...(passkeys && { passkeys }),
+  });
+  return {
+    signIn: connection.signIn,
+    completeSignIn: connection.completeSignIn,
+    signedIn: connection.signedIn,
+    signOut: connection.signOut,
+    vault,
+    records: recordsOf(records, collections, format, stepsOf(store, locks, app.domain)),
+    blobs: blobsOf(api, blobs, format),
+    onChange: connection.onChange,
   };
 }
 

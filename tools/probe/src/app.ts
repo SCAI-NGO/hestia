@@ -9,6 +9,8 @@ import { type Call, type Connection, parse } from './connection.ts';
 
 /** Nobody can ever have an address under .invalid (RFC 2606), so no page can call Hestia in this tool's name. */
 export const origin = 'https://hestia-probe.invalid';
+/** All there is something behind. */
+export const scopes: readonly Scope[] = ['records', 'blobs'];
 const redirectUri = `${origin}/`;
 
 /** What it takes to come back later without a password. */
@@ -25,7 +27,7 @@ export class App {
   #tokens: TokenResponse | undefined;
   #refreshToken: string;
   #expiresAt = 0;
-  #renewal: Promise<void> | undefined;
+  #renewal: Promise<boolean> | undefined;
 
   private constructor(connection: Connection, kept: Kept, keep: (kept: Kept) => void) {
     this.#connection = connection;
@@ -39,7 +41,6 @@ export class App {
     connection: Connection,
     account: Account,
     domain: string,
-    scopes: readonly Scope[],
     keep: (kept: Kept) => void = () => {},
   ): Promise<App> {
     const scope = scopes.join(' ');
@@ -104,8 +105,10 @@ export class App {
     return { ...call, headers: { ...call.headers, ...(await this.headers()) } };
   }
 
-  /** Several at once share one renewal: a refresh token works once. */
-  renew(): Promise<void> {
+  /**
+   * Whether a new refresh token came with it, as it must. Several at once share one renewal: a refresh token works once.
+   */
+  renew(): Promise<boolean> {
     this.#renewal ??= this.#fetchTokens({
       grant_type: 'refresh_token',
       refresh_token: this.#refreshToken,
@@ -115,13 +118,15 @@ export class App {
     return this.#renewal;
   }
 
-  async #fetchTokens(grant: Record<string, string>): Promise<void> {
+  async #fetchTokens(grant: Record<string, string>): Promise<boolean> {
+    const before = this.#refreshToken;
     const answer = await this.#form('/oauth/token', grant);
     const tokens = await parse(TokenResponse, answer, '/oauth/token');
     this.#tokens = tokens;
     this.#refreshToken = tokens.refresh_token;
     this.#expiresAt = Date.now() + (tokens.expires_in - 30) * 1000;
     this.#keep({ clientId: this.#clientId, refreshToken: tokens.refresh_token });
+    return tokens.refresh_token !== before;
   }
 
   /** Ends the access, as an app does when a person disconnects it. */

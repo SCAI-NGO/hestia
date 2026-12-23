@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { randomBytes } from 'node:crypto';
 import type { App } from './app.ts';
 import type { Connection } from './connection.ts';
+import { download, remove, upload } from './files.ts';
 import { round } from './metrics.ts';
-import { content, Shelf } from './records.ts';
+import { content, idOf, Shelf } from './records.ts';
 import { Signal } from './signal.ts';
 
 export interface Measurement {
@@ -34,7 +36,7 @@ interface Scenario {
 
 interface Tools extends Load {
   readonly shelf: Shelf;
-  readonly closing: (() => void)[];
+  readonly closing: (() => unknown)[];
 }
 
 /** The first records belong to the workers, ten to each; those from here on are what the reads find. */
@@ -52,6 +54,16 @@ const readOne = async ({ shelf }: Tools) => {
   let turn = 0;
   return () => shelf.get([stock + (turn++ % stocked)]);
 };
+
+const fileBytes = 4 * 1024 * 1024;
+
+async function storedFile({ app, closing }: Tools): Promise<string> {
+  const id = idOf('bench file, read');
+  await remove(app, id);
+  closing.push(() => remove(app, id));
+  await upload(app, id, randomBytes(fileBytes));
+  return id;
+}
 
 const scenarios: readonly Scenario[] = [
   {
@@ -104,6 +116,35 @@ const scenarios: readonly Scenario[] = [
     },
   },
   {
+    // Together, or a long measurement would fill the server's disk.
+    name: 'store and delete a file of 4 MiB',
+    prepare: async ({ app, closing }) => {
+      const id = idOf('bench file, written');
+      const bytes = randomBytes(fileBytes);
+      await remove(app, id);
+      closing.push(() => remove(app, id));
+      return async () => {
+        await upload(app, id, bytes);
+        await remove(app, id);
+      };
+    },
+  },
+  {
+    name: 'fetch a file of 4 MiB',
+    prepare: async (tools) => {
+      const id = await storedFile(tools);
+      return () => download(tools.app, id);
+    },
+  },
+  {
+    name: 'fetch 64 KiB from the middle of a file',
+    prepare: async (tools) => {
+      const id = await storedFile(tools);
+      const middle = fileBytes / 2;
+      return () => download(tools.app, id, middle, middle + 64 * 1024 - 1);
+    },
+  },
+  {
     name: 'from a write to the live signal on another device',
     prepare: async ({ connection, app, shelf, closing }) => {
       const signal = await Signal.open(connection, app);
@@ -131,7 +172,7 @@ export async function measure(
     }
     for (const { name, parallel, prepare } of scenarios) {
       if (!wanted(name)) continue;
-      const closing: (() => void)[] = [];
+      const closing: (() => unknown)[] = [];
       try {
         const work = await prepare({ ...load, shelf, closing });
         const workers = parallel ? load.parallel : 1;
@@ -139,7 +180,7 @@ export async function measure(
         measurements.push(measurement);
         done(measurement);
       } finally {
-        for (const close of closing) close();
+        for (const close of closing) await close();
       }
     }
   } finally {

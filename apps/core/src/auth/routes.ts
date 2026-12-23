@@ -31,6 +31,10 @@ import {
 import { checkSetupToken, hasAccount } from './setup-token.ts';
 
 const attemptsPerMinute = 10;
+/**
+ * Higher, since anyone can use up someone else's: it only has to stop guessing from many addresses at once.
+ */
+const attemptsPerName = 100;
 
 interface User {
   readonly id: string;
@@ -53,7 +57,12 @@ export function normaliseUsername(raw: string): string {
 
 /** Setting up, signing in and out, under `/auth`. */
 export function authRoutes(
-  { config, control, tenants, now }: Required<Omit<AppDeps, 'pagesDir' | 'signals'>>,
+  {
+    config,
+    control,
+    tenants,
+    now,
+  }: Required<Pick<AppDeps, 'config' | 'control' | 'tenants' | 'now'>>,
   limiter: Limiter,
 ): Hono<AppEnv> {
   const keys = opaqueKeys(control);
@@ -63,8 +72,8 @@ export function authRoutes(
   // Apart from the addresses, so that neither can fill up the other.
   const usernames = new Limiter(now);
 
-  const limit = (counter: Limiter, key: string) => {
-    if (counter.allow(key, attemptsPerMinute)) return;
+  const limit = (counter: Limiter, key: string, perMinute = attemptsPerMinute) => {
+    if (counter.allow(key, perMinute)) return;
     throw new ApiError(429, 'too_many_requests', 'Too many attempts. Wait a minute.', {
       'Retry-After': '60',
     });
@@ -75,12 +84,13 @@ export function authRoutes(
   const badMessage = () =>
     new ApiError(400, 'bad_request', 'The request does not have the expected form.');
 
+  const secure = config.publicUrl.protocol === 'https:';
   const signIn = (c: Context, token: string) =>
-    setCookie(c, sessionCookie, token, {
+    setCookie(c, sessionCookie(config), token, {
       httpOnly: true,
       sameSite: 'Lax',
       path: '/',
-      secure: config.publicUrl.protocol !== 'http:',
+      secure,
       maxAge: sessionSeconds,
     });
 
@@ -99,7 +109,7 @@ export function authRoutes(
   );
 
   app.get('/state', (c) => {
-    const session = readSession(control, c.req.raw, now);
+    const session = readSession(control, config, c.req.raw, now);
     const user =
       session &&
       control
@@ -183,7 +193,7 @@ export function authRoutes(
     limit(limiter, `login:${c.var.address}`);
     const body = await readBody(c, LoginStartRequest);
     const username = normaliseUsername(body.username);
-    limit(usernames, username);
+    limit(usernames, username, attemptsPerName);
     const user = control
       .query<User, [string]>('SELECT id, opaque_record, status FROM users WHERE username = ?')
       .get(username);
@@ -222,20 +232,20 @@ export function authRoutes(
   });
 
   app.get('/apps', (c) => {
-    const { userId } = requireSession(control, c.req.raw, now);
+    const { userId } = requireSession(control, config, c.req.raw, now);
     const answer: ConnectedApps = { apps: connectedApps(control, userId) };
     return c.json(answer);
   });
 
   app.post('/apps/end', async (c) => {
-    const { userId } = requireSession(control, c.req.raw, now);
+    const { userId } = requireSession(control, config, c.req.raw, now);
     endApp(control, userId, await readBody(c, AppRef), Math.floor(now() / 1000));
     return c.body(null, 204);
   });
 
   app.post('/logout', (c) => {
-    endSession(control, c.req.raw);
-    deleteCookie(c, sessionCookie, { path: '/' });
+    endSession(control, config, c.req.raw);
+    deleteCookie(c, sessionCookie(config), { path: '/', secure });
     return c.body(null, 204);
   });
 

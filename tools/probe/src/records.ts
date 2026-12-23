@@ -10,7 +10,7 @@ import {
 import type { App } from './app.ts';
 import { parse } from './connection.ts';
 
-const idOf = (text: string) =>
+export const idOf = (text: string) =>
   createHash('sha256')
     .update(`hestia-probe:${text}`)
     .digest()

@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { afterEach, beforeEach, expect, test } from 'bun:test';
-import { createLocalJWKSet, type JSONWebKeySet, jwtVerify } from 'jose';
 import { TestServer } from '../testing.ts';
-import { signingKey } from './keys.ts';
-import { signedIn, TestApp } from './testing.ts';
+import { tokenKey } from './keys.ts';
 
 let server: TestServer;
 beforeEach(() => {
@@ -11,45 +9,20 @@ beforeEach(() => {
 });
 afterEach(() => server.stop());
 
-const jwks = async () => (await (await server.get('/oauth/jwks')).json()) as JSONWebKeySet;
-
-test('the signing key survives a restart', async () => {
-  const before = await jwks();
+test('the key has 256 bits, survives a restart and is only read then', () => {
+  const key = tokenKey(server.control);
+  expect(key).toHaveLength(32);
   server.restart();
-  expect(await jwks()).toEqual(before);
-});
-
-test('a stored key is only read', () => {
-  const stored = signingKey(server.control);
   server.control.run('PRAGMA query_only = ON');
-  expect(signingKey(server.control)).toEqual(stored);
+  expect(tokenKey(server.control)).toEqual(key);
 });
 
-test('each server has a key of its own', async () => {
+test('each server has a key of its own', () => {
   const other = new TestServer();
-  expect(await (await other.get('/oauth/jwks')).json()).not.toEqual(await jwks());
+  expect(tokenKey(other.control)).not.toEqual(tokenKey(server.control));
   other.stop();
 });
 
-test('the public key is ES256, without its private part, and checks our tokens', async () => {
-  const keys = await jwks();
-  expect(keys).toEqual({
-    keys: [
-      {
-        kty: 'EC',
-        crv: 'P-256',
-        x: expect.any(String),
-        y: expect.any(String),
-        kid: expect.any(String),
-        alg: 'ES256',
-        use: 'sig',
-      },
-    ],
-  });
-  const app = await TestApp.register(server);
-  const { access_token } = await app.connect(await signedIn(server));
-  const { protectedHeader } = await jwtVerify(access_token, createLocalJWKSet(keys), {
-    currentDate: new Date(server.time),
-  });
-  expect(protectedHeader).toEqual({ alg: 'ES256', kid: keys.keys[0]?.kid ?? '' });
+test('nobody can ask for it', async () => {
+  expect((await server.get('/oauth/jwks')).status).toBe(404);
 });

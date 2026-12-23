@@ -3,6 +3,8 @@ import type { Database } from 'bun:sqlite';
 import { join } from 'node:path';
 import { Hono } from 'hono';
 import { authRoutes } from './auth/routes.ts';
+import { blobRoutes } from './blobs/routes.ts';
+import type { BlobStore } from './blobs/store.ts';
 import type { Config } from './config.ts';
 import type { TenantPool } from './db/pool.ts';
 import { envelopeRoutes } from './envelopes/routes.ts';
@@ -23,6 +25,7 @@ export interface AppDeps {
   readonly control: Database;
   readonly tenants: TenantPool;
   readonly signals: Signals;
+  readonly blobs: BlobStore;
   /** The time in milliseconds. */
   readonly now?: () => number;
   /** The folder with the built pages. */
@@ -43,6 +46,7 @@ export function createApp({
   control,
   tenants,
   signals,
+  blobs,
   now = Date.now,
   pagesDir = join(import.meta.dir, '../web/dist'),
   metrics,
@@ -55,7 +59,7 @@ export function createApp({
 
   // Outermost, to see what all the others answer.
   if (metrics) app.use(metrics.middleware);
-  app.use(securityHeaders);
+  app.use(securityHeaders(config.publicUrl));
   app.use(async (c, next) => {
     // Only the last value is the proxy's own; the ones before it are whatever the client sent.
     const forwarded = config.behindProxy
@@ -68,7 +72,7 @@ export function createApp({
   app.use('/auth/*', sameOrigin(config.publicUrl));
   app.use('/oauth/approve/*', sameOrigin(config.publicUrl));
   // An app must find the server and register before anyone can approve it.
-  for (const path of ['/.well-known/*', '/oauth/jwks', '/oauth/register']) {
+  for (const path of ['/.well-known/*', '/oauth/register']) {
     app.use(path, openToAll);
   }
   for (const path of ['/oauth/token', '/oauth/revoke', '/api/v1/*'])
@@ -85,6 +89,7 @@ export function createApp({
     eventRoutes({ control, tenants, signals, now }, requireBearer('records')),
   );
   app.route('/api/v1/envelopes', envelopeRoutes({ tenants, now }, requireBearer('records')));
+  app.route('/api/v1/blobs', blobRoutes({ config, blobs }, requireBearer('blobs')));
   app.route('/', pages(pagesDir));
   return app;
 }

@@ -61,6 +61,8 @@ describe('the rest', () => {
       port: 8080,
       brandName: 'Hestia',
       behindProxy: false,
+      maxBlobBytes: 1_073_741_824,
+      metricsAt: undefined,
       version: `${versionTxt.trim()}-source`,
     });
   });
@@ -73,12 +75,14 @@ describe('the rest', () => {
       HESTIA_BRAND_NAME: 'Synthetic Brand',
       HESTIA_BEHIND_PROXY: 'true',
       HESTIA_VERSION: '1.2.3',
+      HESTIA_MAX_BLOB_BYTES: '5000',
     });
     expect(config).toMatchObject({
       dataDir: '/tmp/x',
       port: 9000,
       brandName: 'Synthetic Brand',
       behindProxy: true,
+      maxBlobBytes: 5000,
       version: '1.2.3',
     });
   });
@@ -117,3 +121,9 @@ describe('where the metrics are', () => {
   test("refuses the server's own port", () =>
     expect(() => at('127.0.0.1:8080')).toThrow('a port of its own'));
 });
+
+test.each(['0', '-1', '1 GB', '1e9', '1.5'])('refuses %j as the largest blob', (value) =>
+  expect(() => loadConfig({ ...url, HESTIA_MAX_BLOB_BYTES: value })).toThrow(
+    'HESTIA_MAX_BLOB_BYTES',
+  ),
+);

@@ -2,6 +2,7 @@
 import { randomBytes } from 'node:crypto';
 import {
   AuthState,
+  BlobsResponse,
   ChangesResponse,
   Discovery,
   EnvelopeResult,
@@ -13,8 +14,9 @@ import {
 import { Account, type Credentials } from './account.ts';
 import { App, origin } from './app.ts';
 import { type Connection, parse, Refused } from './connection.ts';
+import { download, remove, sendPart, start, upload } from './files.ts';
 import { readMetrics } from './metrics.ts';
-import { content, feedEnd, type Shelf } from './records.ts';
+import { content, feedEnd, idOf, type Shelf } from './records.ts';
 import { Signal } from './signal.ts';
 
 /** An app of its own beside the main one, for what ends an access or must not be shared. */
@@ -76,6 +78,9 @@ export const checks: readonly Check[] = [
       const policy = page.headers.get('Content-Security-Policy') ?? '';
       expect(policy.includes("frame-ancestors 'none'"), 'the page may be framed by others');
       expect(page.headers.get('X-Content-Type-Options') === 'nosniff', 'nosniff is missing');
+      // Over http there would be nothing to insist on.
+      const insists = page.headers.has('Strict-Transport-Security');
+      expect(insists === connection.origin.startsWith('https:'), 'https is not insisted on');
       return undefined;
     },
   },
@@ -130,9 +135,8 @@ export const checks: readonly Check[] = [
   {
     name: 'access is renewed',
     run: async ({ app }) => {
-      const { Authorization: before } = await app.headers();
-      await app.renew();
-      expect((await app.headers()).Authorization !== before, 'the token stayed the same');
+      // Not the access token: two made in the same second are equal.
+      expect(await app.renew(), 'the refresh token stayed the same');
       await app.ask('/records/changes?since=0&bodies=false');
       return undefined;
     },
@@ -270,12 +274,57 @@ export const checks: readonly Check[] = [
     },
   },
   {
+    name: 'a file is stored, also after a break, and given out whole or in part',
+    run: async ({ app }) => {
+      const id = idOf('file');
+      // An earlier run may have been stopped here.
+      await remove(app, id);
+      const bytes = randomBytes(6 * 1024 * 1024 + 7);
+      try {
+        await start(app, id, bytes.length);
+        const half = 3 * 1024 * 1024;
+        await sendPart(app, id, 0, bytes.subarray(0, half));
+        const there = await start(app, id, bytes.length);
+        expect(there === half, `after a break the server has ${there} bytes instead of ${half}`);
+        const { size } = await upload(app, id, bytes);
+        expect(size === bytes.length, 'its size is wrong');
+        expect(bytes.equals(await download(app, id)), 'it comes back different');
+        const part = await download(app, id, half - 5, half + 5);
+        expect(bytes.subarray(half - 5, half + 6).equals(part), 'a part of it is wrong');
+        const list = await parse(BlobsResponse, await app.ask('/blobs'), '/blobs');
+        expect(
+          list.blobs.some((blob) => blob.id === id && blob.size === size),
+          'the list lacks it',
+        );
+      } finally {
+        await remove(app, id);
+      }
+      const { status } = await app.fetch(`/blobs/${id}`);
+      expect(status === 404, `after deleting it, the server still answers ${status}`);
+      return undefined;
+    },
+  },
+  {
+    name: 'a file that arrives damaged is refused',
+    run: async ({ app }) => {
+      const id = idOf('damaged file');
+      await remove(app, id);
+      await start(app, id, 1000);
+      await sendPart(app, id, 0, randomBytes(1000));
+      const call = { method: 'POST', body: { sha256: content(32) } } as const;
+      const status = await refusal(app.ask(`/blobs/${id}/commit`, call));
+      expect(status === 409, `a wrong checksum gets ${status}`);
+      expect((await app.fetch(`/blobs/${id}`)).status === 404, 'it was stored all the same');
+      return undefined;
+    },
+  },
+  {
     name: 'two apps of one person cannot see each other',
     needs: 'password',
     run: async (subject) => {
       const { connection, shelf } = subject;
       await shelf.write([9], { body: content(100) });
-      const other = await App.connect(connection, accountOf(subject), secondDomain, ['records']);
+      const other = await App.connect(connection, accountOf(subject), secondDomain);
       try {
         const records = [{ collection: shelf.collection, id: shelf.id(9) }];
         const call = { method: 'POST', body: { records } } as const;
@@ -297,7 +346,7 @@ export const checks: readonly Check[] = [
     needs: 'password',
     run: async (subject) => {
       const account = accountOf(subject);
-      const other = await App.connect(subject.connection, account, secondDomain, ['records']);
+      const other = await App.connect(subject.connection, account, secondDomain);
       const listed = async () => (await account.apps()).some((app) => app.domain === secondDomain);
       expect(await listed(), 'the list of apps lacks it');
       await account.removeApp({ origin, domain: secondDomain });

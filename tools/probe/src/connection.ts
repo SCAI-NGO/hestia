@@ -18,9 +18,9 @@ export class Refused extends Error {
 }
 
 export interface Call {
-  readonly method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
+  readonly method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   readonly headers?: Record<string, string>;
-  /** Sent as JSON, unless it is text already. */
+  /** Sent as JSON, unless it is text or bytes already. */
   readonly body?: unknown;
 }
 
@@ -47,12 +47,14 @@ export class Connection {
 
   /** The bare answer, whatever its status. */
   async fetch(path: string, { method = 'GET', headers = {}, body }: Call = {}): Promise<Response> {
-    const json = body !== undefined && typeof body !== 'string';
+    const json = body !== undefined && typeof body !== 'string' && !(body instanceof Uint8Array);
     try {
       return await fetch(this.origin + path, {
         method,
         headers: { ...(json && { 'Content-Type': 'application/json' }), ...headers },
-        body: json ? JSON.stringify(body) : ((body as string | undefined) ?? null),
+        body: json
+          ? JSON.stringify(body)
+          : ((body as string | Uint8Array<ArrayBuffer> | undefined) ?? null),
         redirect: 'manual',
         signal: AbortSignal.timeout(timeoutMs),
       });

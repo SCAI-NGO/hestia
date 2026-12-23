@@ -9,6 +9,8 @@ import { Address, Button, FormError, labelClass, Page } from './components.tsx';
 const scopeTexts: Partial<Record<Scope, string>> = {
   records:
     "Store and read its data here. This server can't read the content if the app encrypts it.",
+  blobs:
+    "Store and read files here. The same goes for them: this server can't read what is encrypted.",
 };
 
 type View =

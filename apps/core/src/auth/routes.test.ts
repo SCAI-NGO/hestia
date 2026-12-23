@@ -79,7 +79,7 @@ describe('setting up', () => {
     expect(existsSync(join(server.dir, 'orgs', user?.org_id ?? '', 'data.sqlite'))).toBe(true);
 
     const request = new Request(origin, { headers: { Cookie: cookie } });
-    expect(readSession(server.control, request, () => server.time)).toEqual({
+    expect(readSession(server.control, server.config, request, () => server.time)).toEqual({
       userId: user?.id ?? '',
       orgId: user?.org_id ?? '',
       spaceId: spaces[0]?.id ?? '',
@@ -221,11 +221,12 @@ describe('signing in', () => {
     const { startLoginRequest } = client.startLogin({ password: 'x' });
     const start = (username: string, address: string) =>
       server.post('/auth/login/start', { username, startLoginRequest }, {}, address);
-    for (let i = 0; i < 10; i++) {
+    // Generous: whoever knows a name could otherwise keep its owner out with a few attempts.
+    for (let i = 0; i < 100; i++) {
       expect((await start(i % 2 ? 'chris' : ' CHRIS', `192.0.2.${i}`)).status).toBe(200);
     }
-    expect((await start('chris', '192.0.2.99')).status).toBe(429);
-    expect((await start('robin', '192.0.2.99')).status).toBe(200);
+    expect((await start('chris', '192.0.2.200')).status).toBe(429);
+    expect((await start('robin', '192.0.2.200')).status).toBe(200);
   });
 
   test('an address over its limit uses up nothing of a username', async () => {
@@ -309,7 +310,7 @@ describe('signing out', () => {
     const two = cookieFrom(await server.signIn());
     const response = await server.post('/auth/logout', {}, { Cookie: one });
     expect(response.status).toBe(204);
-    expect(response.headers.get('Set-Cookie')).toContain('hestia_session=;');
+    expect(response.headers.get('Set-Cookie')).toMatch(/^__Host-hestia_session=;.*Secure/);
     expect((await stateFor(one)).signedIn).toBe(false);
     expect((await stateFor(two)).signedIn).toBe(true);
   });

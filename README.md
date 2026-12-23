@@ -153,15 +153,17 @@ With Docker Compose the settings go into a file `.env`; [`.env.example`](.env.ex
 | `HESTIA_LOCAL_PORT` | The port on your own computer | `8080` |
 | `HESTIA_BRAND_NAME` | The name people see | `Hestia` |
 | `HESTIA_METRICS_PORT` | With `compose.metrics.yaml`: the port for [metrics](#metrics) on this computer | `9464` |
+| `HESTIA_MAX_BLOB_BYTES` | The largest file an app may store, in bytes | `1073741824` (1 GiB) |
 
 The server itself, started without Compose, reads these. Compose sets all but the name for you.
 
 | Variable | Meaning | Default |
 |---|---|---|
 | `HESTIA_PUBLIC_URL` | The address people open: scheme, host and port. `https`, or `http` for `localhost` and `127.0.0.1` only, in small letters and without a slash at the end. Requests that change something are accepted only from pages at this address. | none, **required** |
-| `HESTIA_DATA_DIR` | Where the databases live. They hold the server's login keys: losing them makes every password useless. They also hold the key that signs access tokens, so keep copies private. | `/data` |
+| `HESTIA_DATA_DIR` | Where the databases and the apps' files live. The databases hold the server's login keys: losing them makes every password useless. They also hold the key that signs access tokens, so keep copies private. | `/data` |
 | `HESTIA_PORT` | The port to listen on | `8080` |
 | `HESTIA_BRAND_NAME` | The name people see | `Hestia` |
+| `HESTIA_MAX_BLOB_BYTES` | The largest file an app may store, in bytes | `1073741824` (1 GiB) |
 | `HESTIA_HTTPS_ONLY` | `true` refuses an `http` address for `localhost` too, as `compose.server.yaml` has it | `false` |
 | `HESTIA_BEHIND_PROXY` | `true` behind a reverse proxy: attempts are then counted by the last address in `X-Forwarded-For`. Without a proxy leave it off, or anyone can choose their address. | `false` |
 | `HESTIA_METRICS_LISTEN` | Address and port to answer with [metrics](#metrics) at, such as `127.0.0.1:9464`. There is no password: keep it off the network. | none, metrics are off |

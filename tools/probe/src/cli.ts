@@ -110,7 +110,7 @@ async function main(): Promise<number> {
         : await Account.signIn(connection, credentials);
     // Not two of them: the earlier one would live on unseen.
     await account.removeApp({ origin, domain }).catch(ignoreRefusal);
-    await App.connect(connection, account, domain, ['records'], memory.write);
+    await App.connect(connection, account, domain, memory.write);
     await account.signOut();
     return finish(
       `Signed in at ${connection.origin}. "check", "bench" and "all" work from now on.`,
@@ -229,7 +229,7 @@ async function enter() {
     const connection = new Connection(address, say);
     const credentials = { username: 'probe', password: randomBytes(24).toString('base64url') };
     const account = await Account.create(connection, setupToken, credentials);
-    const app = await App.connect(connection, account, domain, ['records']);
+    const app = await App.connect(connection, account, domain);
     return { connection, metricsUrl, account, credentials, app, leave: async () => {} };
   }
 
@@ -239,7 +239,7 @@ async function enter() {
   if (username && password) {
     const credentials: Credentials = { username, password };
     const account = await Account.signIn(connection, credentials);
-    const app = await App.connect(connection, account, domain, ['records']);
+    const app = await App.connect(connection, account, domain);
     const leave = async () => {
       await app.disconnect();
       await account.signOut();

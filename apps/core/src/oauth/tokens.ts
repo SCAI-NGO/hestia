@@ -3,10 +3,12 @@ import type { Database } from 'bun:sqlite';
 import { createHash, randomBytes } from 'node:crypto';
 import { jwtVerify, SignJWT } from 'jose';
 import * as v from 'valibot';
-import type { SigningKey } from './keys.ts';
 
 export const accessTokenSeconds = 600;
 const audience = 'hestia-core';
+/** How long a renewal may be repeated. */
+const graceSeconds = 60;
+const daySeconds = 24 * 60 * 60;
 
 /** What a person has allowed one app on one device. */
 export interface Grant {
@@ -57,7 +59,7 @@ export function addRefreshToken(control: Database, grantId: string, seconds: num
 
 /**
  * Replaces a refresh token by its successor; null if it is not good. A second use ends the grant: one of the two
- * users is a thief, and nobody can tell which.
+ * users is a thief, and nobody can tell which. Unless it comes within a minute and nobody has used the successor.
  */
 export function rotateRefreshToken(
   control: Database,
@@ -70,19 +72,45 @@ export function rotateRefreshToken(
   return control
     .transaction(() => {
       const row = control
-        .query<{ grantId: string; usedAt: number | null }, [Uint8Array]>(
-          'SELECT grant_id AS grantId, used_at AS usedAt FROM refresh_tokens WHERE hash = ?',
+        .query<
+          { grantId: string; usedAt: number | null; unusedSuccessor: Uint8Array | null },
+          [Uint8Array]
+        >(
+          `SELECT token.grant_id AS grantId, token.used_at AS usedAt,
+             successor.hash AS unusedSuccessor
+           FROM refresh_tokens AS token
+           LEFT JOIN refresh_tokens AS successor
+             ON successor.hash = token.replaced_by AND successor.used_at IS NULL
+           WHERE token.hash = ?`,
         )
         .get(tokenHash);
       if (!row) return null;
-      if (row.usedAt !== null) {
-        endGrant(control, row.grantId, seconds);
+      const { grantId, usedAt, unusedSuccessor } = row;
+      // The answer was probably lost: docs/adr/0024.
+      const repeated = usedAt !== null && seconds - usedAt <= graceSeconds && unusedSuccessor;
+      if (usedAt !== null && !repeated) {
+        endGrant(control, grantId, seconds);
         return null;
       }
-      const grant = findGrant(control, row.grantId);
+      const grant = findGrant(control, grantId);
       if (!grant || grant.clientId !== presented.clientId) return null;
-      control.query('UPDATE refresh_tokens SET used_at = ? WHERE hash = ?').run(seconds, tokenHash);
-      return { grant, refreshToken: addRefreshToken(control, grant.id, seconds) };
+      if (repeated) {
+        // Used, and without a successor of its own: should it turn up after all, there are two holders.
+        control
+          .query('UPDATE refresh_tokens SET used_at = ? WHERE hash = ?')
+          .run(seconds, repeated);
+      }
+      // By then nobody waits for an answer any more, and for a thief they are as useless as unknown ones.
+      control.query('DELETE FROM refresh_tokens WHERE used_at < ?').run(seconds - daySeconds);
+      control.query('DELETE FROM codes WHERE expires_at < ?').run(seconds - daySeconds);
+      const refreshToken = addRefreshToken(control, grant.id, seconds);
+      // The first use counts for the time, so that nobody can stay in it by repeating.
+      control
+        .query(
+          'UPDATE refresh_tokens SET used_at = coalesce(used_at, ?), replaced_by = ? WHERE hash = ?',
+        )
+        .run(seconds, hash(refreshToken), tokenHash);
+      return { grant, refreshToken };
     })
     .immediate();
 }
@@ -102,53 +130,40 @@ export function revokeRefreshToken(
   if (row) endGrant(control, row.grantId, seconds);
 }
 
-const Claims = v.object({
-  sub: v.string(),
-  org: v.string(),
-  space: v.string(),
-  domain: v.string(),
-  scope: v.string(),
-  grant: v.string(),
-  exp: v.number(),
-});
+const Claims = v.object({ grant: v.string(), exp: v.number() });
 export type Claims = v.InferOutput<typeof Claims>;
 
-/** Signs an access token for the grant. `nowMs` is in milliseconds. */
+/**
+ * Signs an access token for the grant, which it only names: whose data it reaches and what it may do is looked up at
+ * each request. `nowMs` is in milliseconds.
+ */
 export function signAccessToken(
-  { privateKey }: SigningKey,
+  key: Uint8Array,
   issuer: string,
   grant: Grant,
   nowMs: number,
 ): Promise<string> {
   const seconds = Math.floor(nowMs / 1000);
-  return new SignJWT({
-    org: grant.orgId,
-    space: grant.spaceId,
-    domain: grant.domain,
-    scope: grant.scopes,
-    client_id: grant.clientId,
-    grant: grant.id,
-  })
-    .setProtectedHeader({ alg: 'ES256', kid: privateKey.kid ?? '' })
+  return new SignJWT({ grant: grant.id })
+    .setProtectedHeader({ alg: 'HS256' })
     .setIssuer(issuer)
     .setAudience(audience)
-    .setSubject(grant.userId)
     .setIssuedAt(seconds)
     .setExpirationTime(seconds + accessTokenSeconds)
-    .sign(privateKey);
+    .sign(key);
 }
 
 /** What the token says, or null if it is not ours, not for us or expired. The grant is for the caller to check. */
 export async function verifyAccessToken(
-  { publicKey }: SigningKey,
+  key: Uint8Array,
   issuer: string,
   token: string,
   nowMs: number,
 ): Promise<Claims | null> {
-  const verified = await jwtVerify(token, publicKey, {
+  const verified = await jwtVerify(token, key, {
     issuer,
     audience,
-    algorithms: ['ES256'],
+    algorithms: ['HS256'],
     // Without this a token that names no end would last for ever.
     requiredClaims: ['exp'],
     currentDate: new Date(nowMs),

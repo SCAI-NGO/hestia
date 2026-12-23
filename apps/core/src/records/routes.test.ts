@@ -15,10 +15,8 @@ import {
   HeadsResponse,
   type WriteItem,
 } from 'hestia-protocol';
-import { SignJWT } from 'jose';
 import * as v from 'valibot';
-import { signingKey } from '../oauth/keys.ts';
-import { appOrigin, decode, signedIn, TestApp } from '../oauth/testing.ts';
+import { appOrigin, signedIn, TestApp } from '../oauth/testing.ts';
 import { TestServer } from '../testing.ts';
 
 const MiB = 1024 * 1024;
@@ -61,6 +59,8 @@ const get = async (n: number, withToken = token) => {
   expect(response.status).toBe(200);
   return v.parse(GetResponse, await response.json()).records[0];
 };
+const orgId = () =>
+  server.control.query<{ id: string }, []>('SELECT id FROM organisations').get()?.id ?? '';
 const resultsOf = async (response: Response) =>
   v.parse(BatchResponse, await response.json()).results;
 
@@ -75,8 +75,7 @@ test('a record goes there and back', async () => {
   expect(written.headers.get('Access-Control-Allow-Origin')).toBe(appOrigin);
   const answer = v.parse(BatchResponse, await written.json());
   expect(answer.results).toEqual([{ status: 'ok', seq: 1 }]);
-  const { org } = decode(token);
-  const stored = server.tenants.use(`${org}`, (db) =>
+  const stored = server.tenants.use(orgId(), (db) =>
     db.query<{ epoch: string }, []>('SELECT epoch FROM meta').get(),
   );
   expect(answer.epoch).toBe(stored?.epoch ?? '');
@@ -123,7 +122,7 @@ test('of two writes at the same moment one wins', async () => {
 
 test('the day a deletion came is counted in UTC', async () => {
   const day = () =>
-    server.tenants.use(`${decode(token).org}`, (db) =>
+    server.tenants.use(orgId(), (db) =>
       db.query<{ received_day: number }, []>('SELECT received_day FROM records').get(),
     )?.received_day;
   // A token of that evening, since the one from noon has ended by then.
@@ -152,16 +151,6 @@ describe('whose data it is comes from the token', () => {
     const written = await batch([item(1, { body: bytes(9) })], other);
     expect(await resultsOf(written)).toEqual([{ status: 'ok', seq: 1 }]);
     expect((await get(1))?.body).toBe(bytes(1, 100));
-  });
-
-  test.each(['org', 'space'])('another %s sees nothing', async (claim) => {
-    await batch([item(1)]);
-    const other = await new SignJWT({ ...decode(token), [claim]: 'other' })
-      .setProtectedHeader({ alg: 'ES256' })
-      .sign(signingKey(server.control).privateKey);
-    expect(await get(1, other)).toBeNull();
-    const written = await batch([item(1)], other);
-    expect(await resultsOf(written)).toEqual([{ status: 'ok', seq: 1 }]);
   });
 
   test.each(['space', 'domain', 'org', 'orgId', 'seq', '__proto__', 'constructor'])(
@@ -333,7 +322,7 @@ test('content never reaches the log', async () => {
   expect(logs.every((log) => log.mock.calls.length === 0)).toBe(true);
 
   // An unexpected failure is logged, but not what was being written.
-  server.tenants.use(`${decode(token).org}`, (db) => db.run('DROP TABLE records'));
+  server.tenants.use(orgId(), (db) => db.run('DROP TABLE records'));
   expect((await batch([marked])).status).toBe(500);
   const logged = logs.flatMap((log) => log.mock.calls.map((call) => Bun.inspect(call)));
   expect(logged).toHaveLength(1);

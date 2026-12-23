@@ -158,7 +158,7 @@ test('an app name may have 60 characters of any script', async () =>
   expect((await register({ client_name: '📝'.repeat(60) })).status).toBe(201));
 
 test.each([
-  { scope: 'blobs' },
+  { scope: 'proxy' },
   { scope: 'records proxy' },
   { scope: 'everything' },
   { scope: '' },

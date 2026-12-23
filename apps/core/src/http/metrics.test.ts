@@ -10,9 +10,9 @@ let app: ReturnType<typeof createApp>;
 
 beforeEach(() => {
   server = new TestServer();
-  const { config, control, tenants, signals } = server;
+  const { config, control, tenants, signals, blobs } = server;
   metrics = new Metrics({ config, tenants, signals });
-  app = createApp({ config, control, tenants, signals, metrics });
+  app = createApp({ config, control, tenants, signals, blobs, metrics });
 });
 afterEach(() => server.stop());
 

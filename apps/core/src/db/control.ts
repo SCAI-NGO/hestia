@@ -78,7 +78,13 @@ const schema = `
   ) STRICT;
 `;
 
+// The old signing key goes: tokens have a key of another kind since (docs/adr/0025), and live ten minutes at most.
+const repeatedRenewals = `
+  ALTER TABLE refresh_tokens ADD COLUMN replaced_by BLOB;
+  DELETE FROM settings WHERE key = 'signing_key';
+`;
+
 /** The database of the installation: who exists, which apps may do what. */
 export function openControl(dataDir: string): Database {
-  return openDatabase(dataDir, 'control.sqlite', [schema]);
+  return openDatabase(dataDir, 'control.sqlite', [schema, repeatedRenewals]);
 }

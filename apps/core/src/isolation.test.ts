@@ -4,9 +4,8 @@
 // server itself, so a new one fails here until someone has said how to try it.
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { Hono } from 'hono';
-import { SignJWT } from 'jose';
-import { signingKey } from './oauth/keys.ts';
-import { appOrigin, decode, signedIn, TestApp } from './oauth/testing.ts';
+import { createSession, sessionCookie } from './auth/sessions.ts';
+import { appOrigin, signedIn, TestApp } from './oauth/testing.ts';
 import { TestServer } from './testing.ts';
 
 const bytes = (fill: number, length = 16) => Buffer.alloc(length, fill).toString('base64url');
@@ -18,6 +17,9 @@ const secret = bytes(3, 100);
 const epoch = expect.any(String);
 /** Likewise, in the key envelope `key`. */
 const wrapped = bytes(5);
+const [done, half] = [bytes(7), bytes(8)];
+/** What is in `done`. */
+const file = Buffer.from('a synthetic file');
 const missing = { error: { code: 'not_found', message: expect.any(String) } };
 
 interface Attempt {
@@ -49,6 +51,27 @@ const attempts: Record<string, Attempt> = {
   'DELETE /api/v1/envelopes/:label': { shows: '', status: 204, stranger: {} },
   // Of the live signal, the first event.
   'GET /api/v1/events': { shows: '"seq":1', stranger: { epoch, seq: 0 } },
+  // `done` is a whole blob, `half` one on its way.
+  'POST /api/v1/blobs': {
+    body: { id: half, size: 20 },
+    shows: '"received":10',
+    stranger: { received: 0 },
+  },
+  'PATCH /api/v1/blobs/:half': {
+    body: Buffer.from('0123456789'),
+    shows: '"received":20',
+    status: 404,
+    stranger: missing,
+  },
+  'POST /api/v1/blobs/:done/commit': {
+    body: { sha256: new Bun.CryptoHasher('sha256').update(file).digest('base64url') },
+    shows: `"size":${file.length}`,
+    status: 404,
+    stranger: missing,
+  },
+  'GET /api/v1/blobs': { shows: done, stranger: { epoch, blobs: [], more: false } },
+  'GET /api/v1/blobs/:done': { shows: `${file}`, status: 404, stranger: missing },
+  'DELETE /api/v1/blobs/:done': { shows: '', status: 204, stranger: {} },
   'POST /api/v1/records/get': { body: { records: [names] }, stranger: { epoch, records: [null] } },
   // The record exists, so its owner gets a conflict with it.
   'POST /api/v1/records/batch': {
@@ -68,6 +91,8 @@ const middleware = [
   // The token.
   'ALL /api/v1/events/*',
   // The token and the size of the request.
+  'ALL /api/v1/blobs/*',
+  'ALL /api/v1/blobs/*',
   'ALL /api/v1/envelopes/*',
   'ALL /api/v1/envelopes/*',
   'ALL /api/v1/records/*',
@@ -89,18 +114,22 @@ let token: string;
 beforeEach(async () => {
   server = new TestServer();
   cookie = await signedIn(server);
-  token = (await (await TestApp.register(server)).connect(cookie)).access_token;
+  token = (await (await register()).connect(cookie)).access_token;
 });
+const register = (origin?: string, domain?: string) =>
+  TestApp.register(server, origin, domain, 'records blobs');
 afterEach(() => server.stop());
 
-async function send(route: string, body?: unknown, withToken?: string, query = '') {
+async function send(route: string, body?: unknown, withToken?: string, query = '', offset = 10) {
   const [method = '', path = ''] = route.split(' ');
   const headers = {
     'Content-Type': 'application/json',
+    'Upload-Offset': `${offset}`,
     Origin: appOrigin,
     ...(withToken && { Authorization: `Bearer ${withToken}` }),
   };
-  const init = body === undefined ? {} : { body: JSON.stringify(body) };
+  const sent = body instanceof Uint8Array ? new Uint8Array(body) : JSON.stringify(body);
+  const init = body === undefined ? {} : { body: sent };
   const response = await server.request(path + query, { method, headers, ...init });
   const isStream = response.headers.get('Content-Type') === 'text/event-stream';
   return { status: response.status, text: await (isStream ? firstEvent : text)(response) };
@@ -115,23 +144,32 @@ async function firstEvent(response: Response): Promise<string> {
   return '';
 }
 
-/** The owner's token with one claim changed. Easy Mode has a single organisation, so there is no honest way to one. */
-const forge = (claim: 'org' | 'space') =>
-  new SignJWT({ ...decode(token), [claim]: 'other' })
-    .setProtectedHeader({ alg: 'ES256' })
-    .sign(signingKey(server.control).privateKey);
+/** Another person, whom Easy Mode has no honest way to make, with a grant for the same app. */
+async function otherPerson(org: string): Promise<string> {
+  server.control.run(`
+    INSERT OR IGNORE INTO organisations VALUES ('other', 'other', 'active', 0);
+    INSERT INTO users SELECT 'other', ${org}, 'other', opaque_record, 'member', 'active', 0
+      FROM users;
+    INSERT INTO spaces SELECT 'other', org_id, 'other' FROM users WHERE id = 'other';
+  `);
+  const session = createSession(server.control, 'other', () => server.time);
+  const theirs = `${sessionCookie(server.config)}=${session}`;
+  return (await (await register()).connect(theirs)).access_token;
+}
 
 const strangers: Record<string, () => Promise<string>> = {
-  'another organisation': () => forge('org'),
-  'another space': () => forge('space'),
+  'another organisation': () => otherPerson("'other'"),
+  'another space of the same organisation': () => otherPerson('org_id'),
   'another domain of the same person': async () => {
-    const app = await TestApp.register(server, 'https://other.example', 'example.other');
+    const app = await register('https://other.example', 'example.other');
     return (await app.connect(cookie)).access_token;
   },
 };
 
 test('every route of the API is tried here', () =>
-  expect(apiRoutes(server.routes)).toEqual([...middleware, ...Object.keys(attempts)].sort()));
+  expect(apiRoutes(server.routes)).toEqual(
+    [...middleware, ...Object.keys(attempts).map((r) => r.replace(/:done|:half/, ':id'))].sort(),
+  ));
 
 test('a new route would be noticed, however it is added', () => {
   const app = new Hono();
@@ -158,24 +196,39 @@ test('a new route would be noticed, however it is added', () => {
 async function fill() {
   await send('POST /api/v1/records/batch', { items: [{ ...item, body: secret }] }, token);
   await send('PUT /api/v1/envelopes/key', { base: 0, body: wrapped }, token);
+  for (const id of [done, half]) {
+    const size = id === done ? file.length : 20;
+    await send('POST /api/v1/blobs', { id, size }, token);
+    await send(
+      `PATCH /api/v1/blobs/${id}`,
+      id === done ? file : file.subarray(0, 10),
+      token,
+      '',
+      0,
+    );
+  }
+  await send(`POST /api/v1/blobs/${done}/commit`, attempts[commitRoute]?.body, token);
 }
+const commitRoute = 'POST /api/v1/blobs/:done/commit';
 /** All of the owner's data. */
 const owned = () =>
   Promise.all([
     send('POST /api/v1/records/get', { records: [names] }, token),
     send('GET /api/v1/envelopes/key', undefined, token),
+    send(`GET /api/v1/blobs/${done}`, undefined, token),
+    send('POST /api/v1/blobs', { id: half, size: 20 }, token),
   ]);
 
 for (const [route, attempt] of Object.entries(attempts)) {
   const { body, query, shows = secret, status = 200, stranger } = attempt;
-  const real = route.replace(':label', 'key');
+  const real = route.replace(':label', 'key').replace(':done', done).replace(':half', half);
 
   test.each(Object.keys(strangers))(`${route} shows and changes nothing for %s`, async (who) => {
     await fill();
     expect((await send(real, body, token, query)).text).toContain(shows);
     await fill();
     const before = await owned();
-    expect(before.map(({ status }) => status)).toEqual([200, 200]);
+    expect(before.map(({ status }) => status)).toEqual([200, 200, 200, 200]);
 
     const answer = await send(real, body, await strangers[who]?.(), query);
     expect(answer.status).toBe(status);

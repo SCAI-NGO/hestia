@@ -3,7 +3,7 @@
 // The vault against the real server, as an app sees it. Its details are tested in hestia-vault.
 import { afterEach, beforeEach, expect, setSystemTime, test } from 'bun:test';
 import { cookieFrom, TestServer } from 'hestia-core/src/testing.ts';
-import { HestiaError, type HestiaErrorCode } from '../src/index.ts';
+import { HestiaError, type HestiaErrorCode, readDeviceCode } from '../src/index.ts';
 import { Device, passphrase } from './device.ts';
 
 let core: TestServer;
@@ -78,6 +78,15 @@ test('the second device joins by code, the third by recovery key', async () => {
   expect(await read(three)).toMatchObject({ value: 'synthetic' });
 });
 
+test('a new device learns from a code where to sign in', async () => {
+  await one.hestia.vault.create(passphrase);
+  const { code } = await one.hestia.vault.createDeviceCode({ passphrase });
+  expect(readDeviceCode(code)).toEqual({ address: 'https://hestia.example' });
+  for (const text of ['', 'https://hestia.example', code.slice(0, 40)]) {
+    expect(readDeviceCode(text)).toBeNull();
+  }
+});
+
 test('a code ends by the server’s clock', async () => {
   await one.hestia.vault.create(passphrase);
   const { code } = await one.hestia.vault.createDeviceCode({ passphrase });
@@ -108,6 +117,12 @@ test('a lost device is out, and what is written afterwards is closed to it', asy
   }
   await again.hestia.vault.unlock({ passphrase });
   await fails(read(again), 'key_changed');
+  // Another tab of it was open all the time. It has the new access from the store they share, but no new key.
+  for (const [key, value] of again.store.entries) two.store.entries.set(key, value);
+  await fails(
+    two.hestia.records.write([{ ...note, base, value: 'with the old key' }]),
+    'key_changed',
+  );
   const next = await one.hestia.vault.createDeviceCode({ passphrase });
   await again.hestia.vault.join(next.code, passphrase);
   expect(await read(again)).toMatchObject({ value: 'after' });

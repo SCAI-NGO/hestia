@@ -74,7 +74,11 @@ export function blobRoutes(
     c.header('Accept-Ranges', 'bytes');
     c.header('ETag', `"${sha256}"`);
     const range = rangeOf(c.req.header('Range'), size);
-    if (range === null) return c.body(file.stream(), 200, { 'Content-Length': `${size}` });
+    if (range === null) {
+      // Small ones from memory, as below.
+      const body = size <= blobPartBytes ? await file.arrayBuffer() : file.stream();
+      return c.body(body, 200, { 'Content-Length': `${size}` });
+    }
     if (range === 'outside') {
       throw new ApiError(416, 'wrong_range', `The blob has ${size} bytes.`, {
         'Content-Range': `bytes */${size}`,

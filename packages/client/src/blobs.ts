@@ -86,8 +86,8 @@ export function blobsOf(api: Api, raw: RawBlobs, format: () => Promise<Format>):
     ...raw,
     async upload(key, content, { onProgress, signal } = {}) {
       const vault = await format();
-      const name = await vault.fileId(key, content);
-      const id = toBase64url(name);
+      const file = await translated(() => vault.readFile(key, content));
+      const id = toBase64url(file.id);
       const size = sealedSize(content.size);
       const result = { id, size: content.size };
       const start = await begin(id, size, signal);
@@ -98,7 +98,10 @@ export function blobsOf(api: Api, raw: RawBlobs, format: () => Promise<Format>):
       let received = start;
       let at = 0;
       const hasher = await createSHA256();
-      for await (const piece of vault.sealFile(name, content)) {
+      const sealing = vault.sealFile(file);
+      for (;;) {
+        const { done, value: piece } = await translated(() => sealing.next());
+        if (done) break;
         signal?.throwIfAborted();
         hasher.update(piece);
         const end = at + piece.length;

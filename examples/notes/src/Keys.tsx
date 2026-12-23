@@ -119,7 +119,7 @@ export function Devices({
   say: (words: string) => void;
 }) {
   const [passphrase, setPassphrase] = useState('');
-  const [shown, setShown] = useState<{ label: string; text: string; words: string } | null>(null);
+  const [shown, setShown] = useState<{ label: string; text?: string; words: string } | null>(null);
   const [passkeys, setPasskeys] = useState(false);
   useEffect(() => {
     vault.passkeysWork().then(setPasskeys, () => {});
@@ -132,7 +132,13 @@ export function Devices({
       setPassphrase('');
     });
   const recoveryKey = async (proof: Proof) => {
-    const text = await vault.createRecoveryKey(proof);
+    const text = await vault.createRecoveryKey(proof).catch((error) => {
+      // Its answer may have been lost, or it was to follow the one that ended when the others were signed out.
+      const words =
+        'No recovery key was made, and an older one may have ended. Make one as soon as your server answers.';
+      setShown({ label: 'Recovery key', words });
+      throw error;
+    });
     const words =
       'Write it down and keep it safe. It is shown only now, and any older one has ended.';
     setShown({ label: 'Recovery key', text, words });
@@ -192,7 +198,7 @@ export function Devices({
         </div>
         {shown && (
           <>
-            <Field label={shown.label} value={shown.text} />
+            {shown.text && <Field label={shown.label} value={shown.text} />}
             <p>{shown.words}</p>
           </>
         )}

@@ -37,6 +37,8 @@ const Tokens = v.object({
   accessToken: v.string(),
   refreshToken: v.string(),
   expiresAt: v.number(),
+  /** The same as long as the access lives, another one after signing in anew. */
+  session: v.optional(v.string(), ''),
 });
 export type Tokens = v.InferOutput<typeof Tokens>;
 
@@ -220,6 +222,7 @@ export class OAuth {
     const tokens = await attempt('The sign-in did not work. Connect again.', async () =>
       tokensFrom(
         client,
+        crypto.randomUUID(),
         await oauth.processAuthorizationCodeResponse(
           metadata,
           client,
@@ -329,6 +332,7 @@ export class OAuth {
       try {
         return tokensFrom(
           client,
+          tokens.session,
           await oauth.processRefreshTokenResponse(metadata, client, answer),
         );
       } catch (error) {
@@ -410,11 +414,16 @@ function removeAnswer(): () => void {
   };
 }
 
-function tokensFrom(client: oauth.Client, answer: oauth.TokenEndpointResponse): Tokens {
+function tokensFrom(
+  client: oauth.Client,
+  session: string,
+  answer: oauth.TokenEndpointResponse,
+): Tokens {
   const { access_token, refresh_token, expires_in } = answer;
   if (!refresh_token || expires_in === undefined) throw new Error('Tokens are missing.');
   return {
     clientId: client.client_id,
+    session,
     accessToken: access_token,
     refreshToken: refresh_token,
     expiresAt: Date.now() + expires_in * 1000,

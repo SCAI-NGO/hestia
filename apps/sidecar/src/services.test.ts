@@ -8,7 +8,11 @@ test.each([
   ['http://h:1/v1', '/chat', 'http://h:1/v1/chat'],
   ['http://h:1/v1', '/v1x', 'http://h:1/v1/v1x'],
   ['http://h:1', '/v1/chat?q=1&r=%2F', 'http://h:1/v1/chat?q=1&r=%2F'],
-  ['http://h:1/v1', '/', 'http://h:1/v1/'],
+  // The address itself, slash or no slash: MCP servers know only the one they are given.
+  ['http://h:1/mcp', '/', 'http://h:1/mcp'],
+  ['http://h:1/mcp/', '/', 'http://h:1/mcp/'],
+  ['http://h:1/mcp', '/?a=1', 'http://h:1/mcp?a=1'],
+  ['http://h:1/v1/', '/chat', 'http://h:1/v1/chat'],
   ['http://h:1', '//evil', 'http://h:1//evil'],
   ['http://h:1/v1', '/a/../b', 'http://h:1/v1/b'],
   ['http://h:1', '/a#b', 'http://h:1/a'],
@@ -36,7 +40,8 @@ test.each([
 
 test.each([
   ['http://192.168.1.5:11434/', 'http://192.168.1.5:11434'],
-  [' https://nas.local/ollama/ ', 'https://nas.local/ollama'],
+  [' https://nas.local/ollama/ ', 'https://nas.local/ollama/'],
+  ['http://nas.local/ollama', 'http://nas.local/ollama'],
   ['http://169.254.1.2:11434', 'http://169.254.1.2:11434'],
   ['http://localhost:1/v1', 'http://localhost:1/v1'],
 ])('takes %s', (text, kept) => {

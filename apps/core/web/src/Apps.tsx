@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type { ConnectedApps } from 'hestia-protocol';
+import { Address, asFailure, Button, FormError } from 'hestia-ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { asFailure, readApps, removeApp } from './api.ts';
-import { Address, Button, FormError } from './components.tsx';
+import { readApps, removeApp } from './api.ts';
 
 type App = ConnectedApps['apps'][number];
 

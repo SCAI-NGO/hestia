@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { Button, FormError, Page, useForm } from 'hestia-ui';
 import { Apps } from './Apps.tsx';
 import { signOut } from './api.ts';
-import { Button, FormError, Page } from './components.tsx';
 import { Homes } from './Homes.tsx';
-import { useForm } from './useForm.ts';
 
 export function Home({ username, onDone }: { username: string; onDone: () => Promise<unknown> }) {
   const { form, busy, failure } = useForm(async () => {

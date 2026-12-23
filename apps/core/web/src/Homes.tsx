@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type { Homes as HomesAnswer } from 'hestia-protocol';
+import { asFailure, Button, Field, FormError } from 'hestia-ui';
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
-import { addHome, asFailure, readHomes, removeHome } from './api.ts';
-import { Button, Field, FormError } from './components.tsx';
+import { addHome, readHomes, removeHome } from './api.ts';
 
 type Home = HomesAnswer['homes'][number];
 

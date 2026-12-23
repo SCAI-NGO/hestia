@@ -28,23 +28,26 @@ const metadata = new Set([
   'metadata.google.internal',
 ]);
 
-/** The address as it is kept, without a slash at its end, or null if it cannot be one. */
+const withoutSlash = (text: string) => text.replace(/\/+$/, '');
+
+/** The address as it is kept, or null if it cannot be one. */
 export function serviceAddress(text: string): string | null {
   const url = URL.canParse(text.trim()) ? new URL(text.trim()) : null;
   if (url?.protocol !== 'http:' && url?.protocol !== 'https:') return null;
   // The browser's rules have spelled out numbers and shortened addresses by now.
   if (metadata.has(url.hostname.replace(/\.$/, ''))) return null;
   if (url.username || url.password || url.search || url.hash) return null;
-  return url.origin + url.pathname.replace(/\/+$/, '');
+  return url.origin + (url.pathname === '/' ? '' : url.pathname);
 }
 
-/** Joins the two, or null if the path would leave the address. */
+/** Joins the two, or null if the path would leave the address. `/` is the address itself, with or without its slash. */
 export function resolveIn(address: string, path: string): URL | null {
-  if (!path.startsWith('/') || !URL.canParse(address + path)) return null;
+  const whole = /^\/([?#]|$)/.test(path) ? address + path.slice(1) : withoutSlash(address) + path;
+  if (!path.startsWith('/') || !URL.canParse(whole)) return null;
   const base = new URL(address);
-  const url = new URL(address + path);
+  const url = new URL(whole);
   url.hash = '';
-  const below = base.pathname.replace(/\/+$/, '');
+  const below = withoutSlash(base.pathname);
   if (url.origin !== base.origin) return null;
   if (url.pathname !== below && !url.pathname.startsWith(`${below}/`)) return null;
   // `..%2f` is an ordinary name for a URL, but some servers decode it first and then walk up.
@@ -77,7 +80,7 @@ function placeFor(location: string, asked: URL, address: string): string {
   if (!URL.canParse(location, asked.href)) return location;
   const { origin, pathname, search, hash, href } = new URL(location, asked);
   const base = new URL(address);
-  const below = base.pathname.replace(/\/+$/, '');
+  const below = withoutSlash(base.pathname);
   if (origin !== base.origin || !pathname.startsWith(`${below}/`)) return href;
   return pathname.slice(below.length) + search + hash;
 }

@@ -36,3 +36,4 @@ To add one: copy [`template.md`](template.md) to `NNNN-short-title.md` with the 
 | [0028](0028-snow-as-webassembly.md) | Encrypt the home link with snow, compiled to WebAssembly | Accepted |
 | [0029](0029-the-relay-asks-with-the-callers-token.md) | Let the relay ask core with the caller's own token | Accepted |
 | [0030](0030-the-sdk-keeps-the-link-keys.md) | Let the SDK keep the keys of the home link | Accepted |
+| [0031](0031-the-pages-at-home-over-https.md) | Reach the sidecar's interface over HTTPS in the home network | Accepted |

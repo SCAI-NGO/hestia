@@ -18,8 +18,16 @@ export const BrandName = createContext('');
 /** Small capitals above a field or a fact. */
 export const labelClass = 'font-mono text-[0.6875rem] uppercase tracking-[0.08em]';
 
-/** The frame of every page. It takes the focus when it appears, so that a screen reader reads where one is now. */
-export function Page({ title, children }: { title: string; children: ReactNode }) {
+/** The frame of every page. `aside` stands at the end of its first line. It takes the focus when it appears, so that a screen reader reads where one is now. */
+export function Page({
+  title,
+  aside,
+  children,
+}: {
+  title: string;
+  aside?: ReactNode;
+  children: ReactNode;
+}) {
   const brand = useContext(BrandName);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -30,7 +38,10 @@ export function Page({ title, children }: { title: string; children: ReactNode }
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center gap-6 px-4 py-10">
       <header>
-        {brand && <p className={`${labelClass} break-words text-accent-text`}>{brand}</p>}
+        <div className="flex items-center justify-between gap-3">
+          {brand && <p className={`${labelClass} break-words text-accent-text`}>{brand}</p>}
+          {aside}
+        </div>
         <h1
           ref={heading}
           tabIndex={-1}
@@ -43,6 +54,9 @@ export function Page({ title, children }: { title: string; children: ReactNode }
     </main>
   );
 }
+
+export const inputClass =
+  'h-12 w-full rounded-[10px] border border-line bg-surface px-3 text-base text-text placeholder:text-dim focus:border-accent focus:outline-none aria-invalid:border-danger';
 
 /** A labelled input. `hint` and `error` are read together with it. */
 export function Field({
@@ -74,7 +88,7 @@ export function Field({
         id={id}
         aria-invalid={error !== undefined}
         aria-describedby={described || undefined}
-        className={`h-12 w-full rounded-[10px] border border-line bg-surface px-3 text-base text-text placeholder:text-dim focus:border-accent focus:outline-none aria-invalid:border-danger ${mono ? 'font-mono' : ''}`}
+        className={`${inputClass} ${mono ? 'font-mono' : ''}`}
       />
       {error && (
         <p id={`${id}-error`} role="alert" className="text-sm text-danger">

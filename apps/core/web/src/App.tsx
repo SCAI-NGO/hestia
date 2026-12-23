@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type { AuthState } from 'hestia-protocol';
+import { asFailure, BrandName, Button, FormError, Page } from 'hestia-ui';
 import { useCallback, useEffect, useState } from 'react';
 import { Approve } from './Approve.tsx';
-import { asFailure, readState } from './api.ts';
-import { BrandName, Button, FormError, Page } from './components.tsx';
+import { readState } from './api.ts';
 import { Home } from './Home.tsx';
 import { addressFor, isApprovalPage } from './route.ts';
 import { Setup } from './Setup.tsx';

@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type { AuthState } from 'hestia-protocol';
+import { Button, Failure, Field, FormError, Page, useForm } from 'hestia-ui';
 import { useEffect } from 'react';
-import { Failure } from './api.ts';
-import { Button, Field, FormError, Page } from './components.tsx';
 import { loadOpaque, signIn } from './opaque.ts';
-import { useForm } from './useForm.ts';
 
 const noCookies = (before: string, after: string) =>
   new Failure(

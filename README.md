@@ -128,6 +128,8 @@ After that you can delete the folder.
 | `apps/core` | The server: so far the account (`/auth/…`), connecting apps (`/.well-known/…`, `/oauth/…`), their records (`/api/v1/records/batch`, `/get` and `/changes`), files (`/api/v1/blobs`), a live signal when something changes (`/api/v1/events`), key envelopes (`/api/v1/envelopes`), ending all other accesses (`/api/v1/connections/end-others`) and `GET /healthz` | AGPL-3.0-only |
 | `apps/core/web` | The server's own pages: set up, sign in and approve an app | AGPL-3.0-only |
 | `apps/link` | The relay of the home link: passes on what it cannot read, and keeps nothing | AGPL-3.0-only |
+| `apps/sidecar` | The program at home: holds the line to Hestia, and lets in the apps you linked. With pages of its own in `apps/sidecar/web` | AGPL-3.0-only |
+| `apps/ui` | Colours, fonts, shapes and forms that both sets of pages share | AGPL-3.0-only |
 | `packages/protocol` | The list of service classes and the wire format, as far as it exists | Apache-2.0 |
 | `packages/client` | The client library for web apps, `hestia-client`: signing in, the key, encrypted records and files ([how to use it](packages/client/README.md)) | Apache-2.0 |
 | `packages/vault` | Encryption and the lock on the key, `hestia-vault`; works with any backend ([the format](packages/vault/README.md)) | Apache-2.0 |
@@ -140,7 +142,7 @@ After that you can delete the folder.
 | `spikes` | Throwaway experiments, not product code; results in [docs/spikes/](docs/spikes/) | Apache-2.0 |
 | `docs` | Design, decisions, spike results, plans | |
 
-The proxy and the sidecar get their folders when their first code is written.
+The proxy gets its folder when its first code is written.
 
 ## Development
 
@@ -150,7 +152,7 @@ You need [Bun](https://bun.sh) 1.4.5 exactly, Node 26 and pnpm 10.32.1; [mise](h
 pnpm install
 pnpm check                       # lint, licences, types, builds and tests
 pnpm e2e                         # the whole way in three browsers; see below
-pnpm build                       # the server's pages into apps/core/web/dist, the example into examples/notes/dist
+pnpm build                       # the pages into apps/core/web/dist and apps/sidecar/web/dist, the example into examples/notes/dist
 HESTIA_PUBLIC_URL=http://localhost:8080 HESTIA_DATA_DIR="$PWD/data" pnpm --filter hestia-core start
 ```
 

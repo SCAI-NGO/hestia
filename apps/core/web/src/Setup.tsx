@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { Button, Failure, Field, FormError, Page, useForm } from 'hestia-ui';
 import { useEffect } from 'react';
-import { Failure } from './api.ts';
-import { Button, Field, FormError, Page } from './components.tsx';
 import { createAccount, loadOpaque, normalised } from './opaque.ts';
-import { useForm } from './useForm.ts';
 
 const minimumLength = 12;
 

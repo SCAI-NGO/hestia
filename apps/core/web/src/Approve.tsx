@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type { ApprovalDetails, Scope } from 'hestia-protocol';
+import { Address, asFailure, Button, Failure, FormError, labelClass, Page } from 'hestia-ui';
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { asFailure, Failure, readRequest, sendDecision } from './api.ts';
-import { Address, Button, FormError, labelClass, Page } from './components.tsx';
+import { readRequest, sendDecision } from './api.ts';
 
 /** What a right means. One that is missing here cannot be given: nobody should allow what they were not told. */
 const scopeTexts: Partial<Record<Scope, string>> = {

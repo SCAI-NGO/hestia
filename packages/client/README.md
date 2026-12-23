@@ -43,6 +43,12 @@ const { records } = await hestia.records.get([{ collection: 'notes', key: 'shopp
 
 `createHestia` itself throws a `HestiaError` if the address cannot be one: it must be `https://`, or `http://` for `localhost` and `127.0.0.1`.
 
+## Whose data it is
+
+`await hestia.space()` names the space the app reaches: 22 characters, the same on all devices of a person, another one for anybody else, `undefined` without an access. The name is for your app's `domain` only and says nothing about the account.
+
+**An app that keeps data on the device should store it, and compare after each sign-in.** On a server for several people somebody else may sign in, in the same browser. Their space is empty, and looks to the app like a new server: it would upload one person's data into the other's account.
+
 ## The key
 
 `hestia.vault` holds the key to the app's data. There is no way past it: without an unlocked vault, `records` and `blobs` throw `locked` or `no_vault`. The key is random. The server never gets it, and signing in to Hestia does not bring it. **Whoever loses every device and the recovery key has lost the data,** so tell people to make one.
@@ -63,6 +69,18 @@ const { records } = await hestia.records.get([{ collection: 'notes', key: 'shopp
 A code holds the server's address as well: `readDeviceCode(text)` gives it, or null if the text is no code. A new device can so be told where to sign in.
 
 `vault.seal(name, value)` and `vault.open(name, bytes)` encrypt what the app keeps on the device itself, a cache or a draft. **Don't put readable data into IndexedDB or the like;** browsers write it to the disk.
+
+**Without WebAssembly on the page.** The passphrase goes through Argon2id, which is WebAssembly, so a page with a Content Security Policy needs `'wasm-unsafe-eval'`. If yours should not have it, hand in `stretch` and do the work elsewhere, such as in a worker with a policy of its own:
+
+```ts
+createHestia({
+  // …
+  // Argon2id, version 1.3, one lane, 32 bytes; `memory` in KiB. `bytes` is the passphrase, already normalised.
+  stretch: (bytes, { salt, memory, passes }) => askWorker({ bytes, salt, memory, passes }),
+});
+```
+
+It must give exactly what Argon2id gives: anything weaker makes the passphrase easy to guess, and a device can't be unlocked with one after being locked with the other. `test-vectors.json` in [`hestia-vault`](../vault) has an example to check against. Files (`blobs`) and services at home (`link`) use WebAssembly for other things and need the policy in any case.
 
 What lies behind this, and what to look out for in a client of your own: [Client security](../../docs/client-security.md).
 

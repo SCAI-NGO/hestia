@@ -188,6 +188,7 @@ export class FakeDevice implements Hestia {
   readonly signIn = async () => {};
   readonly completeSignIn = async () => 'nothing-to-do' as const;
   readonly signedIn = async () => this.connected;
+  readonly space = async () => ((await this.signedIn()) ? 'synthetic' : undefined);
   readonly signOut = async () => {
     this.connected = false;
   };

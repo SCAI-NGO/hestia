@@ -40,6 +40,7 @@ export class FakeHestia implements Hestia {
     return this.completed;
   };
   readonly signedIn = async () => this.connected;
+  readonly space = async () => (this.connected ? 'synthetic' : undefined);
   readonly signOut = async () => {
     this.connected = false;
   };

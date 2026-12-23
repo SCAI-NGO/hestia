@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { Scope } from 'hestia-protocol';
-import type { Passkeys } from 'hestia-vault';
+import type { Passkeys, Stretch } from 'hestia-vault';
 import { apiOf } from './api.ts';
 import { type Blobs, blobsOf, rawBlobsOf } from './blobs.ts';
 import { envelopesOf } from './envelopes.ts';
@@ -32,6 +32,11 @@ export interface HestiaOptions {
   locks?: Locks;
   /** Default: the browser's. */
   passkeys?: Passkeys;
+  /**
+   * Does the Argon2id for the passphrase, for a page whose Content Security Policy forbids WebAssembly: in a worker with
+   * a policy of its own. Default: on the page.
+   */
+  stretch?: Stretch;
 }
 
 export interface Hestia {
@@ -41,6 +46,12 @@ export interface Hestia {
   completeSignIn(): Promise<SignInResult>;
   /** Whether there is an access to use. The server is not asked. */
   signedIn(): Promise<boolean>;
+  /**
+   * Names whose data the app reaches: the same on all of this person's devices, another one for anybody else, and
+   * undefined without an access. Keep it with what the app has on the device, and compare after `completeSignIn`: if it
+   * differs, somebody else has signed in, and nothing of the one must go to the other.
+   */
+  space(): Promise<string | undefined>;
   /**
    * Ends the access, or at least forgets it on this device if the server does not answer within five seconds. The vault
    * stays as it is: `vault.lock` closes it, `vault.forget` removes it from this device.
@@ -67,7 +78,7 @@ export interface Hestia {
 }
 
 /** What talks to the server, without the vault. Not for apps: whatever goes through here is not encrypted yet. */
-export function connectionOf(options: Omit<HestiaOptions, 'collections' | 'passkeys'>) {
+export function connectionOf(options: Omit<HestiaOptions, 'collections' | 'passkeys' | 'stretch'>) {
   const fetchWith = options.fetch ?? ((url: string, init: RequestInit) => fetch(url, init));
   const send = sender(fetchWith);
   const server = originOf(options.server);
@@ -93,6 +104,7 @@ export function connectionOf(options: Omit<HestiaOptions, 'collections' | 'passk
     signIn: () => oauth.signIn(),
     completeSignIn: () => oauth.completeSignIn(),
     signedIn: async () => (await oauth.tokens()) !== undefined,
+    space: () => oauth.space(),
     signOut: () => oauth.signOut(),
     session: async () => (await oauth.tokens())?.session ?? '',
     records: rawRecordsOf(api),
@@ -104,7 +116,7 @@ export function connectionOf(options: Omit<HestiaOptions, 'collections' | 'passk
 
 /** Connects an app to one server. Throws a HestiaError if the address cannot be one. */
 export function createHestia(options: HestiaOptions): Hestia {
-  const { app, scopes, collections, passkeys } = options;
+  const { app, scopes, collections, passkeys, stretch } = options;
   if (collections.some((name) => name.startsWith('hestia.'))) {
     throw new HestiaError('refused', 'Names of collections cannot begin with "hestia.".');
   }
@@ -120,6 +132,7 @@ export function createHestia(options: HestiaOptions): Hestia {
     backend: backendOf(server, api, envelopes, records, withBlobs, connection.session),
     locks,
     ...(passkeys && { passkeys }),
+    ...(stretch && { stretch }),
     onLock: () => homes?.end(),
   });
   const nextStep = stepsOf(store, locks, app.domain);
@@ -134,6 +147,7 @@ export function createHestia(options: HestiaOptions): Hestia {
     signIn: connection.signIn,
     completeSignIn: connection.completeSignIn,
     signedIn: connection.signedIn,
+    space: connection.space,
     async signOut() {
       homes?.end();
       await connection.signOut();

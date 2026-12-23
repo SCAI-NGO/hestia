@@ -28,13 +28,16 @@ export function checkStrength(passphrase: string): void {
   }
 }
 
-/** A key from the passphrase, for AES-GCM. It takes a moment on purpose: each guess takes as long. */
-export async function stretch(
-  passphrase: string,
-  { salt, memory, passes }: Stretching,
-): Promise<CryptoKey> {
-  const bytes = (await argon2id({
-    password: utf8(normalised(passphrase)),
+/**
+ * Argon2id (version 1.3, one lane, 32 bytes) of the bytes given, for an app that has it done elsewhere, such as in a
+ * worker. Nothing weaker: with it whoever copies the device's storage guesses the passphrase.
+ */
+export type Stretch = (passphrase: Bytes, how: Stretching) => Promise<Bytes>;
+
+/** The default. */
+export const argon2: Stretch = async (passphrase, { salt, memory, passes }) =>
+  (await argon2id({
+    password: passphrase,
     salt,
     parallelism: 1,
     iterations: passes,
@@ -42,6 +45,16 @@ export async function stretch(
     hashLength: 32,
     outputType: 'binary',
   })) as Bytes;
+
+/** A key from the passphrase, for AES-GCM. It takes a moment on purpose: each guess takes as long. */
+export async function stretch(
+  passphrase: string,
+  how: Stretching,
+  by: Stretch = argon2,
+): Promise<CryptoKey> {
+  const bytes = await by(utf8(normalised(passphrase)), how);
+  // AES would take 16 as well, and nobody would notice.
+  if (bytes.length !== 32) throw new Error('Stretching the passphrase must give 32 bytes.');
   const key = await crypto.subtle.importKey('raw', bytes, 'AES-GCM', false, [
     'wrapKey',
     'unwrapKey',

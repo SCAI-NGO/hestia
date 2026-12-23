@@ -29,3 +29,4 @@ To add one: copy [`template.md`](template.md) to `NNNN-short-title.md` with the 
 | [0021](0021-change-feed-without-bodies.md) | Offer the change feed without bodies | Accepted |
 | [0022](0022-blobs-show-their-day-and-give-parts.md) | Show the day of a blob, and give parts of it | Accepted |
 | [0023](0023-no-memory-of-requests.md) | Remember no requests: a repeated write shows itself | Accepted |
+| [0030](0030-metrics-on-a-port-of-their-own.md) | Answer with metrics on a port of their own, and test through the front door | Accepted |

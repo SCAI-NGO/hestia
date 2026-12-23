@@ -5,6 +5,7 @@ import { loadConfig } from './config.ts';
 import { openControl } from './db/control.ts';
 import { TenantPool } from './db/pool.ts';
 import { Signals } from './events/signals.ts';
+import { Metrics } from './http/metrics.ts';
 
 // The databases hold login and signing keys, and SQLite makes its files as readable as this allows.
 process.umask(0o077);
@@ -13,7 +14,8 @@ const config = loadConfig(process.env);
 const control = openControl(config.dataDir);
 const tenants = new TenantPool(config.dataDir);
 const signals = new Signals();
-const app = createApp({ config, control, tenants, signals });
+const metrics = config.metricsAt ? new Metrics({ config, tenants, signals }) : undefined;
+const app = createApp({ config, control, tenants, signals, metrics });
 
 const server = Bun.serve({
   port: config.port,
@@ -29,6 +31,12 @@ const server = Bun.serve({
 setInterval(() => signals.tick(), 25_000);
 
 console.log(`hestia-core listening on port ${server.port}`);
+if (metrics && config.metricsAt) {
+  Bun.serve({ ...config.metricsAt, fetch: (request) => metrics.answer(request) });
+  console.log(
+    `Metrics at port ${config.metricsAt.port}, without a password: keep it off the network`,
+  );
+}
 const setupToken = issueSetupToken(control);
 if (setupToken) console.log(`Setup token: ${setupToken}`);
 

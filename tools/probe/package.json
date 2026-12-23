@@ -1,0 +1,16 @@
+{
+  "name": "hestia-probe",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Checks a running Hestia and measures it, from the command line.",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "bin": {
+    "hestia-probe": "./src/cli.ts"
+  },
+  "dependencies": {
+    "@serenity-kit/opaque": "1.1.0",
+    "hestia-protocol": "workspace:*",
+    "valibot": "1.6.0"
+  }
+}

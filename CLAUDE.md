@@ -43,7 +43,9 @@ pnpm test
 Two more checks, not part of `pnpm check`:
 
 - `pnpm e2e` builds, then walks the whole way in Chromium, Firefox and WebKit (`e2e/`, a job of its own in `ci.yml`). It needs Playwright's browsers; the README says how to get them. Run it after changes to the pages, the SDK, the example app or OAuth. `@playwright/test` and the image in `ci.yml` move together.
-- `tools/compose-check.sh` starts the whole stack in Docker and checks it, as `docker.yml` does.
+- `pnpm -s probe all --throwaway --json` tries every function of the server and measures it, in about a minute (`tools/probe/README.md`). Run it after a change to `apps/core`; a new endpoint gets its check in `tools/probe/src/checks.ts`.
+
+`tools/compose-check.sh` starts the whole stack in Docker and checks it, as `docker.yml` does.
 
 A new route under `/api/v1` needs a line in `apps/core/src/isolation.test.ts`, which tries it as a stranger.
 

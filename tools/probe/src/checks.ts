@@ -1,0 +1,344 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { randomBytes } from 'node:crypto';
+import {
+  AuthState,
+  ChangesResponse,
+  Discovery,
+  EnvelopeResult,
+  EnvelopesResponse,
+  HeadsResponse,
+  KeyEnvelope,
+  limits,
+} from 'hestia-protocol';
+import { Account, type Credentials } from './account.ts';
+import { App, origin } from './app.ts';
+import { type Connection, parse, Refused } from './connection.ts';
+import { readMetrics } from './metrics.ts';
+import { content, feedEnd, type Shelf } from './records.ts';
+import { Signal } from './signal.ts';
+
+/** An app of its own beside the main one, for what ends an access or must not be shared. */
+export const secondDomain = 'hestia.probe.second';
+
+export interface Subject {
+  readonly connection: Connection;
+  readonly app: App;
+  readonly shelf: Shelf;
+  /** Only if this run was given the password. */
+  readonly account: Account | undefined;
+  readonly credentials: Credentials | undefined;
+  readonly metricsUrl: string | undefined;
+}
+
+export interface Check {
+  readonly name: string;
+  /** What it cannot do without. */
+  readonly needs?: 'password' | 'metrics';
+  /** Throws if something is wrong. May say more about what it saw. */
+  readonly run: (subject: Subject) => Promise<string | undefined>;
+}
+
+function expect(condition: unknown, otherwise: string): asserts condition {
+  if (!condition) throw new Error(otherwise);
+}
+
+/** The status with which the server refuses `work`. */
+async function refusal(work: Promise<unknown>): Promise<number> {
+  try {
+    await work;
+  } catch (error) {
+    if (error instanceof Refused) return error.status;
+    throw error;
+  }
+  return 200;
+}
+
+const accountOf = ({ account }: Subject): Account => {
+  expect(account, 'this check needs the password');
+  return account;
+};
+
+export const checks: readonly Check[] = [
+  {
+    name: 'server answers and says what it is',
+    run: async ({ connection }) => {
+      const health = await connection.ask('/healthz');
+      expect(((await health.json()) as { status?: unknown }).status === 'ok', 'it is not well');
+      const { version, mode } = await connection.read(Discovery, '/.well-known/hestia');
+      return `version ${version}, ${mode} mode`;
+    },
+  },
+  {
+    name: 'pages are there, with their security headers',
+    run: async ({ connection }) => {
+      const page = await connection.ask('/');
+      expect((await page.text()).includes('<html'), 'there is no page at /');
+      const policy = page.headers.get('Content-Security-Policy') ?? '';
+      expect(policy.includes("frame-ancestors 'none'"), 'the page may be framed by others');
+      expect(page.headers.get('X-Content-Type-Options') === 'nosniff', 'nosniff is missing');
+      return undefined;
+    },
+  },
+  {
+    name: 'account exists, and the public address shows no metrics',
+    run: async ({ connection }) => {
+      const state = await connection.read(AuthState, '/auth/state');
+      expect(!state.needsSetup, 'the server says that it has no account');
+      expect(!state.signedIn, 'the server takes a stranger for signed in');
+      const { status } = await connection.fetch('/metrics');
+      expect(status === 404, `/metrics answers ${status} on the public address`);
+      return undefined;
+    },
+  },
+  {
+    name: 'a wrong password is refused',
+    needs: 'password',
+    run: async ({ connection, credentials }) => {
+      const password = `${credentials?.password}-wrong`;
+      const username = credentials?.username ?? '';
+      const entered = await Account.signIn(connection, { username, password }).then(
+        () => true,
+        (error: Error) => {
+          if (!error.message.includes('wrong')) throw error;
+          return false;
+        },
+      );
+      expect(!entered, 'a wrong password signs in');
+      return undefined;
+    },
+  },
+  {
+    name: 'nobody gets in without a token, or from an unknown origin',
+    run: async ({ connection, app }) => {
+      const path = '/api/v1/records/changes?since=0';
+      expect((await connection.fetch(path)).status === 401, 'records without a token');
+      const forged = { Authorization: `Bearer ${randomBytes(32).toString('base64url')}` };
+      expect(
+        (await connection.fetch(path, { headers: forged })).status === 401,
+        'records with a forged token',
+      );
+      const allowed = async (from: string) => {
+        const headers = { ...(await app.headers()), Origin: from };
+        const answer = await connection.fetch(path, { headers });
+        return answer.headers.get('Access-Control-Allow-Origin');
+      };
+      expect((await allowed(origin)) === origin, 'an approved app is shut out by CORS');
+      expect((await allowed('https://stranger.invalid')) === null, 'any origin may read answers');
+      return undefined;
+    },
+  },
+  {
+    name: 'access is renewed',
+    run: async ({ app }) => {
+      const { Authorization: before } = await app.headers();
+      await app.renew();
+      expect((await app.headers()).Authorization !== before, 'the token stayed the same');
+      await app.ask('/records/changes?since=0&bodies=false');
+      return undefined;
+    },
+  },
+  {
+    name: 'a record is written, read and changed',
+    run: async ({ shelf }) => {
+      for (const bytes of [900, 1200]) {
+        const body = content(bytes);
+        await shelf.write([0], { body });
+        const [record] = await shelf.get([0]);
+        expect(record?.body === body, 'it comes back different');
+        expect(record.rev === shelf.revision(0), 'it comes back with another revision');
+      }
+      return undefined;
+    },
+  },
+  {
+    name: 'the second of two writers is told, and overwrites nothing',
+    run: async ({ shelf }) => {
+      const late = shelf.item(0, { body: content(300) });
+      const body = content(300);
+      await shelf.write([0], { body });
+      const [result] = (await shelf.send([late])).results;
+      expect(result?.status === 'conflict', `the answer is ${result?.status}`);
+      expect(result.current?.body === body, 'the conflict does not show the current record');
+      expect((await shelf.get([0]))[0]?.body === body, 'the record was overwritten');
+      return undefined;
+    },
+  },
+  {
+    name: 'a batch is written whole or not at all, unless asked otherwise',
+    run: async ({ shelf }) => {
+      const wrong = { ...shelf.item(1, { body: content(100) }), base: shelf.revision(1) + 7 };
+      const items = [shelf.item(2, { body: content(100) }), { ...wrong, rev: wrong.base + 1 }];
+      const before = (await shelf.get([2]))[0]?.rev;
+      const whole = (await shelf.send(items)).results.map(({ status }) => status);
+      expect(`${whole}` === 'not_written,conflict', `mode all answers ${whole}`);
+      expect((await shelf.get([2]))[0]?.rev === before, 'mode all wrote a part');
+      const each = (await shelf.send(items, 'each')).results.map(({ status }) => status);
+      expect(`${each}` === 'ok,conflict', `mode each answers ${each}`);
+      await shelf.open(shelfSize);
+      await shelf.write([2], { body: content(100) });
+      return undefined;
+    },
+  },
+  {
+    name: 'other devices learn what has changed, in order',
+    run: async ({ app, shelf }) => {
+      const since = await feedEnd(app);
+      const body = content(500);
+      await shelf.write([3, 4, 5], { body });
+      await shelf.write([3], { body });
+      const path = `/records/changes?since=${since}`;
+      const full = await parse(ChangesResponse, await app.ask(path), path);
+      const ids = full.records.map(({ id }) => id);
+      expect(`${ids}` === `${[4, 5, 3].map((i) => shelf.id(i))}`, 'not each record once, by time');
+      expect(
+        full.records.every((record) => record.body === body),
+        'a body is wrong',
+      );
+      const heads = await parse(HeadsResponse, await app.ask(`${path}&bodies=false`), path);
+      expect(
+        `${heads.records.map(({ id }) => id)}` === `${ids}`,
+        'the feed without bodies differs',
+      );
+      return undefined;
+    },
+  },
+  {
+    name: 'a deleted record leaves a marker',
+    run: async ({ shelf }) => {
+      await shelf.write([5], { body: 'AAAA', deleted: true });
+      const [record] = await shelf.get([5]);
+      expect(record?.deleted === true, 'it is not marked as deleted');
+      return undefined;
+    },
+  },
+  {
+    name: 'the limits hold',
+    run: async ({ app, shelf }) => {
+      const big = content(limits.recordBytes);
+      await shelf.write([6], { body: big });
+      expect((await shelf.get([6]))[0]?.body === big, 'a record of 2 MiB comes back different');
+      const send = (items: readonly unknown[]) =>
+        refusal(app.ask('/records/batch', { method: 'POST', body: { items } }));
+      const larger = await send([shelf.item(6, { body: content(limits.recordBytes + 1) })]);
+      expect(larger === 413, `a record over 2 MiB gets ${larger} instead of 413`);
+      const item = shelf.item(7, { body: 'AAAA' });
+      const many = await send(new Array(limits.batchItems + 1).fill(item));
+      expect(many >= 400 && many < 500, `101 records in one batch get ${many}`);
+      return undefined;
+    },
+  },
+  {
+    name: 'other devices hear of a change at once',
+    run: async ({ connection, app, shelf }) => {
+      const signal = await Signal.open(connection, app);
+      try {
+        const start = performance.now();
+        await signal.until(await shelf.write([8], { body: content(100) }), 2000);
+        return `${Math.round(performance.now() - start)} ms from sending to hearing`;
+      } finally {
+        signal.close();
+      }
+    },
+  },
+  {
+    name: 'key envelopes are kept, and two devices cannot overwrite each other',
+    run: async ({ app }) => {
+      const path = '/envelopes/hestia-probe';
+      const put = async (base: number, body: string, expiresAt: number | null = null) => {
+        const call = { method: 'PUT', body: { base, body, expiresAt } } as const;
+        return parse(EnvelopeResult, await app.ask(path, call, [200, 409]), path);
+      };
+      // An earlier run may have been stopped here.
+      await app.ask(path, { method: 'DELETE' }, [200, 204, 404]);
+      const body = content(64);
+      const first = await put(0, body);
+      expect(first.status === 'ok', 'it cannot be stored');
+      const stored = await parse(KeyEnvelope, await app.ask(path), path);
+      expect(stored.body === body, 'it comes back different');
+      expect((await put(0, content(64))).status === 'conflict', 'it was overwritten');
+      const list = await parse(EnvelopesResponse, await app.ask('/envelopes'), '/envelopes');
+      expect(
+        list.envelopes.some(({ label }) => label === 'hestia-probe'),
+        'the list lacks it',
+      );
+      const second = await put(first.rev, body, Math.floor(Date.now() / 1000) + 2);
+      expect(second.status === 'ok', 'it cannot be replaced');
+      await Bun.sleep(3100);
+      const { status } = await app.fetch(path);
+      expect(status === 404, `after its end it still answers ${status}`);
+      return undefined;
+    },
+  },
+  {
+    name: 'two apps of one person cannot see each other',
+    needs: 'password',
+    run: async (subject) => {
+      const { connection, shelf } = subject;
+      await shelf.write([9], { body: content(100) });
+      const other = await App.connect(connection, accountOf(subject), secondDomain, ['records']);
+      try {
+        const records = [{ collection: shelf.collection, id: shelf.id(9) }];
+        const call = { method: 'POST', body: { records } } as const;
+        const answer = (await (await other.ask('/records/get', call)).json()) as {
+          records: unknown[];
+        };
+        expect(answer.records[0] === null, 'one reads what the other has stored');
+        expect((await feedEnd(other)) === 0, 'one is told what the other has changed');
+      } finally {
+        await other.disconnect();
+      }
+      const { status } = await other.fetch('/records/changes?since=0');
+      expect(status === 401, `after disconnecting, the app still gets ${status}`);
+      return undefined;
+    },
+  },
+  {
+    name: 'a removed app can reach nothing more',
+    needs: 'password',
+    run: async (subject) => {
+      const account = accountOf(subject);
+      const other = await App.connect(subject.connection, account, secondDomain, ['records']);
+      const listed = async () => (await account.apps()).some((app) => app.domain === secondDomain);
+      expect(await listed(), 'the list of apps lacks it');
+      await account.removeApp({ origin, domain: secondDomain });
+      expect(!(await listed()), 'the list of apps still has it');
+      const { status } = await other.fetch('/records/changes?since=0');
+      expect(status === 401, `its token still gets ${status}`);
+      const renewed = await refusal(other.renew());
+      expect(renewed === 400, `its renewal gets ${renewed}`);
+      return undefined;
+    },
+  },
+  {
+    name: 'signing out ends the sign-in',
+    needs: 'password',
+    run: async ({ connection, credentials }) => {
+      expect(credentials, 'this check needs the password');
+      const account = await Account.signIn(connection, credentials);
+      expect(await account.signedIn(), 'the sign-in does not count');
+      await account.signOut();
+      expect(!(await account.signedIn()), 'the cookie still works');
+      return undefined;
+    },
+  },
+  {
+    name: 'metrics count, and name nobody',
+    needs: 'metrics',
+    run: async ({ connection, shelf, credentials, metricsUrl = '' }) => {
+      const before = await readMetrics(metricsUrl);
+      await connection.fetch('/healthz');
+      const after = await readMetrics(metricsUrl);
+      const count = (metrics: typeof before) => metrics.routes.get('GET /healthz 200')?.count ?? 0;
+      expect(count(after) > count(before), 'a request was not counted');
+      for (const known of ['hestia.probe', origin, shelf.collection, shelf.id(0)]) {
+        expect(!after.text.includes(known), 'they name an app or its data');
+      }
+      const label = `"${credentials?.username ?? ''}"`;
+      expect(label === '""' || !after.text.includes(label), 'they name the person');
+      return undefined;
+    },
+  },
+];
+
+/** How many records the checks use. */
+export const shelfSize = 10;

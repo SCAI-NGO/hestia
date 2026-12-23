@@ -34,6 +34,10 @@
 		max_size 8MiB
 	}
 
+	# The two lines of the home link. If its container is missing, only these fail.
+	@link path /api/v1/link/connect /link/connect
+	reverse_proxy @link link:8080
+
 	# Replaces whatever X-Forwarded-For the client sent with the client's address.
 	reverse_proxy core:8080
 }

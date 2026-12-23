@@ -40,6 +40,7 @@ test('has the tables of the plan, all strict', () => {
     'clients',
     'codes',
     'grants',
+    'homes',
     'organisations',
     'refresh_tokens',
     'sessions',

@@ -29,6 +29,8 @@ interface Attempt {
   /** What a stranger gets; 200 unless given. */
   readonly status?: number;
   readonly stranger: object;
+  /** It belongs to the person, not to one app's domain: every app they have given the right sees it. */
+  readonly personal?: true;
 }
 
 /**
@@ -37,6 +39,11 @@ interface Attempt {
  * first ever to name this record, whole, so that not even its existence or its revision shows.
  */
 const attempts: Record<string, Attempt> = {
+  'GET /api/v1/link/homes': {
+    shows: '"name":"diimitra"',
+    stranger: { origin: expect.any(String), expiresAt: expect.any(Number), homes: [] },
+    personal: true,
+  },
   'GET /api/v1/records/changes': {
     query: '?since=0',
     stranger: { epoch, records: [], next: 0, more: false, oldest: 0 },
@@ -90,6 +97,7 @@ const middleware = [
   'ALL /api/v1/*',
   // The token.
   'ALL /api/v1/events/*',
+  'ALL /api/v1/link/*',
   // The token and the size of the request.
   'ALL /api/v1/blobs/*',
   'ALL /api/v1/blobs/*',
@@ -117,7 +125,7 @@ beforeEach(async () => {
   token = (await (await register()).connect(cookie)).access_token;
 });
 const register = (origin?: string, domain?: string) =>
-  TestApp.register(server, origin, domain, 'records blobs');
+  TestApp.register(server, origin, domain, 'records blobs link');
 afterEach(() => server.stop());
 
 async function send(route: string, body?: unknown, withToken?: string, query = '', offset = 10) {
@@ -194,6 +202,9 @@ test('a new route would be noticed, however it is added', () => {
 
 /** Whatever is missing of the owner's data. */
 async function fill() {
+  server.control.run(
+    "INSERT OR IGNORE INTO homes SELECT 'home', id, 'diimitra', NULL, NULL, x'00', 0 FROM users WHERE username = 'chris'",
+  );
   await send('POST /api/v1/records/batch', { items: [{ ...item, body: secret }] }, token);
   await send('PUT /api/v1/envelopes/key', { base: 0, body: wrapped }, token);
   for (const id of [done, half]) {
@@ -220,10 +231,11 @@ const owned = () =>
   ]);
 
 for (const [route, attempt] of Object.entries(attempts)) {
-  const { body, query, shows = secret, status = 200, stranger } = attempt;
+  const { body, query, shows = secret, status = 200, stranger, personal } = attempt;
   const real = route.replace(':label', 'key').replace(':done', done).replace(':half', half);
 
-  test.each(Object.keys(strangers))(`${route} shows and changes nothing for %s`, async (who) => {
+  const who = Object.keys(strangers).filter((who) => !(personal && who.includes('domain')));
+  test.each(who)(`${route} shows and changes nothing for %s`, async (who) => {
     await fill();
     expect((await send(real, body, token, query)).text).toContain(shows);
     await fill();

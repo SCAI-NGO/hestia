@@ -62,9 +62,13 @@ describe('the rest', () => {
       brandName: 'Hestia',
       behindProxy: false,
       maxBlobBytes: 1_073_741_824,
+      homeLink: true,
       version: `${versionTxt.trim()}-source`,
     });
   });
+
+  test('refuses a word it does not know for the home link', () =>
+    expect(() => loadConfig({ ...url, HESTIA_HOME_LINK: 'false' })).toThrow('"on" or "off"'));
 
   test('takes what the environment says', () => {
     const config = loadConfig({

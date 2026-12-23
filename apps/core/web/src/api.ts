@@ -8,6 +8,8 @@ import {
   AuthState,
   ConnectedApps,
   ErrorBody,
+  Homes,
+  NewHomeResponse,
 } from 'hestia-protocol';
 import * as v from 'valibot';
 
@@ -81,4 +83,17 @@ export async function readApps(): Promise<ConnectedApps['apps']> {
 
 export async function removeApp({ origin, domain }: AppRef): Promise<void> {
   await post('/auth/apps/end', { origin, domain });
+}
+
+/** The person's home links. */
+export async function readHomes(): Promise<Homes['homes']> {
+  return v.parse(Homes, await (await request('/auth/homes')).json()).homes;
+}
+
+export async function addHome(name: string) {
+  return v.parse(NewHomeResponse, await (await post('/auth/homes', { name })).json());
+}
+
+export async function removeHome(id: string): Promise<void> {
+  await post('/auth/homes/end', { id });
 }

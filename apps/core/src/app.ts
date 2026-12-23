@@ -10,6 +10,8 @@ import type { TenantPool } from './db/pool.ts';
 import { envelopeRoutes } from './envelopes/routes.ts';
 import { eventRoutes } from './events/routes.ts';
 import type { Signals } from './events/signals.ts';
+import { Homes } from './homes/homes.ts';
+import { accessRoutes, homeRoutes, linkRoutes } from './homes/routes.ts';
 import { bearer } from './http/bearer.ts';
 import { openToAll, openToApproved } from './http/cors.ts';
 import { ApiError, onError } from './http/errors.ts';
@@ -85,6 +87,12 @@ export function createApp({
   );
   app.route('/api/v1/envelopes', envelopeRoutes({ tenants, now }, requireBearer('records')));
   app.route('/api/v1/blobs', blobRoutes({ config, blobs }, requireBearer('blobs')));
+  if (config.homeLink) {
+    const homes = new Homes(control, now);
+    app.route('/auth/homes', homeRoutes({ config, control, now }, homes));
+    app.route('/link', linkRoutes(homes, limiter));
+    app.route('/api/v1/link', accessRoutes(homes, requireBearer('link')));
+  }
   app.route('/', pages(pagesDir));
   return app;
 }

@@ -94,6 +94,15 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@types/node@26.6.12)(jsdom@31.3.0)(vite@8.4.5(@types/node@26.6.12)(jiti@2.7.0))
 
+  apps/link:
+    dependencies:
+      hestia-protocol:
+        specifier: workspace:*
+        version: link:../../packages/protocol
+      valibot:
+        specifier: 1.6.0
+        version: 1.6.0(typescript@7.1.2)
+
   e2e:
     devDependencies:
       '@playwright/test':

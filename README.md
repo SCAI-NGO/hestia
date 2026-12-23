@@ -99,8 +99,10 @@ After that you can delete the folder.
 |---|---|---|
 | `apps/core` | The server: so far the account (`/auth/…`), connecting apps (`/.well-known/…`, `/oauth/…`), their records (`/api/v1/records/batch`, `/get` and `/changes`), a live signal when they change (`/api/v1/events`), key envelopes (`/api/v1/envelopes`) and `GET /healthz` | AGPL-3.0-only |
 | `apps/core/web` | The server's own pages: set up, sign in and approve an app | AGPL-3.0-only |
+| `apps/link` | The relay of the home link: passes on what it cannot read, and keeps nothing | AGPL-3.0-only |
 | `packages/protocol` | The list of service classes and the wire format, as far as it exists | Apache-2.0 |
 | `packages/client` | The client library for web apps, `hestia-client`: signing in and records so far ([how to use it](packages/client/README.md)) | Apache-2.0 |
+| `packages/noise` | The encryption of the home link: [snow](https://github.com/mcginty/snow), a Noise library in Rust, as WebAssembly ([why and how](packages/noise/README.md)) | Apache-2.0 |
 | `examples/notes` | An example app on an origin of its own: one note, encrypted in the browser ([how it works](examples/notes/README.md)) | Apache-2.0 |
 | `compose.yaml`, `compose.server.yaml`, `caddy` | Starting it all: Hestia behind [Caddy](https://caddyserver.com), which does https | AGPL-3.0-only |
 | `e2e` | Browser tests of the whole way, from setting up to a saved note | AGPL-3.0-only |
@@ -108,7 +110,7 @@ After that you can delete the folder.
 | `spikes` | Throwaway experiments, not product code; results in [docs/spikes/](docs/spikes/) | Apache-2.0 |
 | `docs` | Design, decisions, spike results, plans | |
 
-The proxy, the link and the sidecar get their folders when their first code is written.
+The proxy and the sidecar get their folders when their first code is written.
 
 ## Development
 
@@ -150,6 +152,7 @@ With Docker Compose the settings go into a file `.env`; [`.env.example`](.env.ex
 | `HESTIA_LOCAL_PORT` | The port on your own computer | `8080` |
 | `HESTIA_BRAND_NAME` | The name people see | `Hestia` |
 | `HESTIA_MAX_BLOB_BYTES` | The largest file an app may store, in bytes | `1073741824` (1 GiB) |
+| `HESTIA_HOME_LINK` | `off` if nobody shall reach their own computers through this server | `on` |
 
 The server itself, started without Compose, reads these. Compose sets all but the name for you.
 
@@ -160,6 +163,7 @@ The server itself, started without Compose, reads these. Compose sets all but th
 | `HESTIA_PORT` | The port to listen on | `8080` |
 | `HESTIA_BRAND_NAME` | The name people see | `Hestia` |
 | `HESTIA_MAX_BLOB_BYTES` | The largest file an app may store, in bytes | `1073741824` (1 GiB) |
+| `HESTIA_HOME_LINK` | `off` leaves out everything for home links | `on` |
 | `HESTIA_HTTPS_ONLY` | `true` refuses an `http` address for `localhost` too, as `compose.server.yaml` has it | `false` |
 | `HESTIA_BEHIND_PROXY` | `true` behind a reverse proxy: attempts are then counted by the last address in `X-Forwarded-For`. Without a proxy leave it off, or anyone can choose their address. | `false` |
 

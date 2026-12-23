@@ -6,7 +6,9 @@ import { newId } from '../db/migrate.ts';
 import { OAuthError } from '../http/errors.ts';
 
 /** The scopes there is something behind; the others follow with their features. */
-export const offeredScopes: readonly Scope[] = ['records', 'blobs'];
+export const offeredScopes: readonly Scope[] = ['records', 'blobs', 'link'];
+/** For an app that does not say. Reaching into someone's home is never meant by accident. */
+const defaultScope = 'records blobs';
 export const grantTypes = ['authorization_code', 'refresh_token'];
 
 const pendingSeconds = 15 * 60;
@@ -46,7 +48,7 @@ const Metadata = v.object({
     v.pipe(v.array(v.picklist(grantTypes)), v.includes('authorization_code')),
   ),
   response_types: v.optional(v.pipe(v.array(v.literal('code')), v.minLength(1))),
-  scope: v.optional(v.string(), offeredScopes.join(' ')),
+  scope: v.optional(v.string(), defaultScope),
 });
 
 const metadataProblems: Record<string, string> = {

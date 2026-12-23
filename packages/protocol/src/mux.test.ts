@@ -6,16 +6,15 @@ import { Mux, type SealedChannel, type StreamHandler } from './mux.ts';
 const open: SealedChannel = { seal: (plain) => plain, open: (sealed) => sealed, free() {} };
 const settle = () => new Promise((resolve) => setTimeout(resolve, 1));
 
-/** Two sides, joined by a line that keeps what passes. */
+/** Two sides, joined by a line. */
 function joined() {
-  const passed: number[] = [];
   let ended = 0;
   const onEnd = () => void ended++;
   const sides: [Mux, Mux] = [
-    new Mux({ channel: open, onEnd, send: (m) => (passed.push(m.length), sides[1].receive(m)) }),
+    new Mux({ channel: open, onEnd, send: (m) => sides[1].receive(m) }),
     new Mux({ channel: open, onEnd, send: (m) => sides[0].receive(m) }),
   ];
-  return { sides, passed, ended: () => ended };
+  return { sides, ended: () => ended };
 }
 
 /** Keeps what comes, and takes it only when told to. */
@@ -78,7 +77,10 @@ test('readers that stop do not hold up another stream', async () => {
 
 test('without word of arrival, no more than the credit of the connection is on its way', async () => {
   let onTheWay = 0;
-  const mux = new Mux({ channel: open, onEnd() {}, send: (m) => void (onTheWay += m.length) });
+  const send = (message: Uint8Array) => {
+    onTheWay += message.length;
+  };
+  const mux = new Mux({ channel: open, onEnd() {}, send });
   for (let stream = 1; stream <= 20; stream++) {
     mux.add(stream, new Keeper());
     void mux.data(Frame.DATA, stream, new Uint8Array(200_000));

@@ -11,6 +11,7 @@ const scopeTexts: Partial<Record<Scope, string>> = {
     "Store and read its data here. This server can't read the content if the app encrypts it.",
   blobs:
     "Store and read files here. The same goes for them: this server can't read what is encrypted.",
+  link: "See the names of your home links and connect to them. What it may use there, you decide on that computer. This server can't read what passes.",
 };
 
 type View =

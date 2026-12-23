@@ -44,6 +44,7 @@ services:
       HESTIA_PUBLIC_URL: ${HESTIA_PUBLIC_URL:-http://localhost:${HESTIA_LOCAL_PORT:-8080}}
       HESTIA_BRAND_NAME: ${HESTIA_BRAND_NAME:-}
       HESTIA_MAX_BLOB_BYTES: ${HESTIA_MAX_BLOB_BYTES:-}
+      HESTIA_HOME_LINK: ${HESTIA_HOME_LINK:-}
       HESTIA_BEHIND_PROXY: "true"
     volumes:
       - hestia-data:/data
@@ -52,6 +53,22 @@ services:
     read_only: true
     # SQLite puts large intermediate results here.
     tmpfs: /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+  # Passes home link traffic on, which it cannot read. It keeps nothing and asks core about everyone who comes; apart
+  # from core, so that a flood of traffic cannot stop signing in.
+  link:
+    image: hestia-link
+    pull_policy: never
+    build:
+      context: .
+      dockerfile: apps/link/Dockerfile
+    depends_on:
+      - core
+    restart: unless-stopped
+    read_only: true
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true

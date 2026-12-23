@@ -205,6 +205,48 @@ export function linkPrologue(homeId: Uint8Array, linkId: Uint8Array): Uint8Array
   return Uint8Array.of(...text.encode('hestia-link/1'), ...homeId, ...linkId);
 }
 
+// --- Hestia's own part ------------------------------------------------------------------------------------------------
+
+export const homesPerPerson = 5;
+const homeName = v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(60));
+
+/** `GET /auth/homes`: the person's home links. */
+export const Homes = v.object({
+  homes: v.array(
+    v.object({
+      id: v.string(),
+      name: v.string(),
+      online: v.boolean(),
+      /** Whether the program at home has been set up with its code yet. */
+      enrolled: v.boolean(),
+    }),
+  ),
+});
+export type Homes = v.InferOutput<typeof Homes>;
+
+/** `POST /auth/homes` */
+export const NewHome = v.object({ name: homeName });
+/** `code` is for the program at home. It is shown once, and good for ten minutes. */
+export const NewHomeResponse = v.object({ id: v.string(), code: v.string() });
+/** `POST /auth/homes/end` */
+export const HomeRef = v.object({ id: v.string() });
+
+/** `POST /link/enrol`, by the program at home. */
+export const EnrolRequest = v.object({ secret: v.string() });
+export const EnrolResponse = v.object({ id: v.string(), name: v.string(), credential: v.string() });
+
+/** `GET /link/home`, by the relay with the credential of the program at home. */
+export const HomeAccess = v.object({ id: v.string() });
+export type HomeAccess = v.InferOutput<typeof HomeAccess>;
+/** `GET /api/v1/link/homes`, by an app, and by the relay with that app's token. */
+export const LinkAccess = v.object({
+  origin: v.string(),
+  /** When the token ends, in seconds. */
+  expiresAt: v.number(),
+  homes: v.array(v.object({ id: v.string(), name: v.string(), online: v.boolean() })),
+});
+export type LinkAccess = v.InferOutput<typeof LinkAccess>;
+
 // --- the relay ------------------------------------------------------------------------------------------------------
 
 /** An app's first message, as text. Everything binary after it goes to the program at home, unread. */
@@ -220,6 +262,8 @@ export const RelayClose = {
   refused: 4401,
   notYours: 4403,
   offline: 4404,
+  /** Another line with the same credential has taken over. */
+  replaced: 4409,
   tooMuch: 4413,
   tooMany: 4429,
 } as const;

@@ -90,7 +90,7 @@ export class Mux {
   }
 
   /** For everything but content. */
-  post(type: FrameType, stream: number, payload = new Uint8Array()): void {
+  post(type: FrameType, stream: number, payload: Uint8Array = new Uint8Array()): void {
     if (!this.#ended) this.#send(this.#channel.seal(pack(type, stream, payload)));
   }
 

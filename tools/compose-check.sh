@@ -4,7 +4,7 @@
 # Starts the whole stack as the README does, in a project of its own on free ports, and checks what people rely on.
 #
 #   tools/compose-check.sh              builds the images first
-#   tools/compose-check.sh --no-build   takes hestia-core, hestia-caddy and hestia-example-notes as they are
+#   tools/compose-check.sh --no-build   takes hestia-core, hestia-link, hestia-caddy and hestia-example-notes as they are
 #
 # The server must name VERSION, or what a build from source calls itself.
 set -euo pipefail
@@ -15,7 +15,7 @@ if [ "${1:-}" = --no-build ]; then build=--no-build; fi
 
 # Settings of whoever runs this must not change what is checked; .env is left out below.
 unset COMPOSE_FILE COMPOSE_PROFILES COMPOSE_PROJECT_NAME
-unset HESTIA_PUBLIC_URL HESTIA_LOCAL_PORT HESTIA_BRAND_NAME
+unset HESTIA_PUBLIC_URL HESTIA_LOCAL_PORT HESTIA_BRAND_NAME HESTIA_HOME_LINK
 
 free_port() {
   local port
@@ -133,6 +133,10 @@ core=$(compose ps -q core)
 [ "$(compose exec -T core id -u)" != 0 ] || fail "core runs as root"
 if compose exec -T core sh -c 'echo x > /app/x' 2>/dev/null; then fail "core can change its own code"; fi
 
+link=$(compose ps -q link)
+[ -z "$(docker port "$link")" ] || fail "link is published: $(docker port "$link")"
+[ "$(compose exec -T link id -u)" != 0 ] || fail "link runs as root"
+
 step "the data is readable for the server's user only"
 [ "$(compose exec -T core stat -c %a /data)" = 700 ] || fail "/data is open to others"
 open=$(compose exec -T core find /data -perm /077)
@@ -157,6 +161,9 @@ in_browser pauseWhileSending
 
 step "an app hears of a change within two seconds"
 in_browser hearOfChange
+
+step "an app and a computer at home reach each other through the relay"
+in_browser reachHome
 
 step "a forged X-Forwarded-For does not lift the limit on attempts"
 in_browser forgeAddresses

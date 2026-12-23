@@ -40,6 +40,11 @@ jobs:
           - name: core
             image: ghcr.io/scai-ngo/hestia-core
             file: apps/core/Dockerfile
+            others: caddy example link
+          - name: link
+            image: ghcr.io/scai-ngo/hestia-link
+            file: apps/link/Dockerfile
+            others: caddy example core
 
     steps:
       - name: Checkout repository
@@ -123,10 +128,11 @@ jobs:
       # As the README has people do it, with the image just built.
       - name: The whole stack starts and does its work
         env:
-          VERSION: ${{ steps.version.outputs.version }}
+          # Only core says its version, and here only its own job gave it one.
+          VERSION: ${{ matrix.name == 'core' && steps.version.outputs.version || '' }}
         run: |
           docker tag hestia-${{ matrix.name }}:try hestia-core
-          docker compose --profile example build caddy example
+          docker compose --profile example build ${{ matrix.others }}
           tools/compose-check.sh --no-build
 
       # The very image that was tried above, not a second build of it.

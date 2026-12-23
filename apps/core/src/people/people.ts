@@ -184,6 +184,7 @@ export class People {
       const { control } = this.#deps;
       const named = set.includes(':now') ? { ':now': this.#seconds() } : {};
       control.query(`UPDATE users SET ${set} WHERE id = :id`).run({ ':id': id, ...named });
+      if (change === 'suspend') this.#endAccesses(id);
       // Whoever may not be here, or not as an admin, must not come back by a link of their own.
       if (change !== 'reinstate' && change !== 'make_admin') {
         control.query('DELETE FROM invitations WHERE user_id = ? OR created_by = ?').run(id, id);
@@ -251,10 +252,7 @@ export class People {
           if (renewed !== userId) throw invitationGone();
           control.query('UPDATE users SET opaque_record = ? WHERE id = ?').run(record, userId);
           // Nobody knows who had the old password, and what they let in with it.
-          endSessions(control, userId);
-          control
-            .query('UPDATE grants SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL')
-            .run(seconds, userId);
+          this.#endAccesses(userId);
           control.query('DELETE FROM invitations WHERE created_by = ?').run(userId);
           this.#log(actor, 'person.link_used', userId);
         }
@@ -262,6 +260,20 @@ export class People {
         return createSession(control, userId, now);
       })
       .immediate();
+  }
+
+  /**
+   * Every sign-in and every app, and for good: after a suspension the apps on the person's own devices have noticed and
+   * given up, and only somebody who has kept a token elsewhere would go on. What the apps may reach goes with them, as
+   * when they are removed one by one.
+   */
+  #endAccesses(userId: string): void {
+    const { control } = this.#deps;
+    endSessions(control, userId);
+    control
+      .query('UPDATE grants SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL')
+      .run(this.#seconds(), userId);
+    control.query('DELETE FROM proxy_targets WHERE user_id = ?').run(userId);
   }
 
   #find(secret: string): Invitation {

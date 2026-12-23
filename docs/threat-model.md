@@ -4,7 +4,7 @@ Against whom Hestia protects, with what, and where that ends. It goes with each 
 
 **The target is "C2Zero"** of Tidesson's protocol: the server's operator, whoever breaks into the server, the hosting company, and anyone who orders them to hand something over get no content, because they cannot, not because they promise not to. **Calls that Hestia's own proxy makes are outside of that:** the server reads them in passing. Whoever wants them inside lets the computer at home make them.
 
-> **Hestia is built for that level and does not carry its label yet.** It has had two audits of its own, [one of the server and the library](audits/2026-12-23-before-0.1.0-pre.1.md) and [one of the home link and both proxies](audits/2026-12-23-home-link.md), but no independent one, and there is no way yet to check that a web app's code is the published one. Made-up data only.
+> **Hestia is built for that level and does not carry its label yet.** It has had three audits of its own, [of the server and the library](audits/2026-12-23-before-0.1.0-pre.1.md), [of the home link and both proxies](audits/2026-12-23-home-link.md) and [of the server for several people](audits/2026-12-23-people.md), but no independent one, and there is no way yet to check that a web app's code is the published one. Made-up data only.
 
 ## What is worth protecting
 
@@ -19,9 +19,10 @@ Against whom Hestia protects, with what, and where that ends. It goes with each 
 |---|---|---|
 | **Someone with the server's disk or a backup** | Content, names, keys. Tokens are stored as hashes only. | What the server [sees](plaintext-declaration.md). What was deleted within the last hour, or before the backup was made. Guessing a weak login password. The key that signs access tokens: with it and a running server someone can use an existing access, and still gets ciphertext. |
 | **The operator, or someone who has taken over the server** | Content, names, keys. Changed, swapped and invented records or deletions do not open. | Withholding and deleting. Offering an older state, that of the vault's key included: noticed only by a device that saw the newer one. Reading the login password through a changed page. Watching who writes when. |
-| **An admin of a server for several people** | Content, names of what is stored, keys: as with the operator | Taking over an account with a new sign-in link, which that person notices, as their own sign-ins and apps are cut off: it shows ciphertext, and lets the admin overwrite or delete it. Suspending or removing anyone. |
-| **Another person on the same server** | Everything of the others, even that there is something | Filling the disk: there are no limits for each person yet. Finding out, with an invitation in hand, whether a username is taken. |
+| **An admin of a server for several people** | Content, names of what is stored, keys: as with the operator | Taking over an account with a new sign-in link, which that person notices, as their own sign-ins and apps are cut off: it shows ciphertext, and lets the admin overwrite or delete it. Suspending or removing anyone. Letting in further admins, who stay when that admin goes: whoever removes an admin nobody trusts any more should look through the list. |
+| **Another person on the same server** | Everything of the others, even that there is something | Filling the disk: there are no limits for each person yet. Finding out, with an invitation in hand, whether a username is taken. Choosing a username that looks like another's: before an admin gives anyone rights or a link, the day of joining tells the two apart. **Using the same browser:** what an app keeps there for one person can reach the other, unless the app compares whose space it is ([`space()`](../packages/client/README.md#whose-data-it-is)). |
 | **Someone who finds an invitation or a sign-in link** | It works once and not for long; an admin can withdraw it. The person it was meant for notices that it is used up. | Using it first. With a sign-in link they get the account, not the content. |
+| **Someone who had a person's password or device** | A new sign-in link, once used, and a suspension end every sign-in and every app's access, also for requests that are under way. | Home links they have added in the meantime stay in the list on the person's page until removed. They reach nothing by themselves. |
 | **Someone at an admin's unlocked browser** | Every change to people needs the password | Seeing the page, withdrawing invitations |
 | **Someone who orders the operator to hand over data** | As above: there is nothing readable to hand over | Being ordered to watch from now on: times, sizes, network addresses |
 | **Someone on the network** | Everything, through TLS 1.3 with the bundled Caddy. In current browsers its key exchange withstands quantum computers. | That a connection exists, and its size |
@@ -59,6 +60,6 @@ In a group, whoever runs the server is someone else than most of those who use i
 | AGPL-3.0 for everything that runs as a service | In place |
 | Pinned dependencies, signed images, list of components for each image | In place for published images |
 | No content or identifiers in logs | In place, checked automatically |
-| **Security audit** | Our own: [before 0.1.0-pre.1](audits/2026-12-23-before-0.1.0-pre.1.md), and [of the home link](audits/2026-12-23-home-link.md). An independent one is open. |
+| **Security audit** | Our own: [before 0.1.0-pre.1](audits/2026-12-23-before-0.1.0-pre.1.md), [of the home link](audits/2026-12-23-home-link.md), and [of the server for several people](audits/2026-12-23-people.md). An independent one is open. |
 | **Client integrity:** web app bundles that can be rebuilt and checked | Open |
 | **Images that others can rebuild bit by bit** | Open |

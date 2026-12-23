@@ -17,17 +17,18 @@ export function targetRoutes(
   targets: Targets,
 ): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
+  // To be asked after the body, which can take its time: the sign-in may have ended meanwhile.
   const userOf = (request: Request) => requireSession(control, config, request, now).userId;
   app.use(notStored, small);
   app.get('/', (c) => c.json(targets.list(userOf(c.req.raw))));
   app.post('/approve', async (c) => {
-    const userId = userOf(c.req.raw);
-    targets.approve(userId, await readBody(c, TargetRef));
+    const target = await readBody(c, TargetRef);
+    targets.approve(userOf(c.req.raw), target);
     return c.body(null, 204);
   });
   app.post('/end', async (c) => {
-    const userId = userOf(c.req.raw);
-    targets.end(userId, await readBody(c, TargetRef));
+    const target = await readBody(c, TargetRef);
+    targets.end(userOf(c.req.raw), target);
     return c.body(null, 204);
   });
   return app;

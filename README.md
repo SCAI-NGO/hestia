@@ -2,7 +2,7 @@
 
 A small self-hosted server that keeps encrypted data for any web app, handles login, makes API calls that browsers block, and lets people reach services on their own computers at home. What an app encrypts before it sends it, Hestia cannot read. The client library, `hestia-client`, encrypts everything; an app that does without it has to do so itself.
 
-> **Status: before the first release.** One person can claim a new server, sign in and let apps in. Apps keep encrypted records and files there, in step on all of the person's devices; an example app shows it with one note. Nobody outside the project has audited it (there are two audits of our own, [of the server and the library](docs/audits/2026-12-23-before-0.1.0-pre.1.md) and [of the home link](docs/audits/2026-12-23-home-link.md)), there is no backup yet, and a later version may not read today's data. **Made-up data only.**
+> **Status: before the first release.** One person can claim a new server, sign in and let apps in. Apps keep encrypted records and files there, in step on all of the person's devices; an example app shows it with one note. Nobody outside the project has audited it (there are three audits of our own, [of the server and the library](docs/audits/2026-12-23-before-0.1.0-pre.1.md), [of the home link](docs/audits/2026-12-23-home-link.md) and [of the server for several people](docs/audits/2026-12-23-people.md)), there is no backup yet, and a later version may not read today's data. **Made-up data only.**
 
 Hestia is a project of Second Circuit AI. It is not related to the Hestia Control Panel.
 
@@ -122,7 +122,7 @@ A family, a club or a small team can share one Hestia. Add `HESTIA_GROUP=on` to 
 
 - **Inviting:** on "People", reachable from your account page, an admin makes a link with a QR code. One account comes of it, within 1, 7 or 30 days.
 - **Everyone has a space of their own.** Nobody can read what others store, the admins and whoever runs the server included. Admins see names, roles and how much space each uses.
-- **Suspending** shuts someone out at once. **Removing** lets them fetch what is theirs for 30 days, then deletes it.
+- **Suspending** shuts someone out at once and signs them out everywhere; reinstated, they find their data and connect their apps again. **Removing** lets them fetch what is theirs for 30 days, then deletes it.
 - **A forgotten password:** an admin makes a new sign-in link. If that is you, make one on the server: `docker compose exec core bun src/cli.ts link <username>`. This works for a server with one person, too.
 
 Before you invite anybody: an admin and the operator can still *delete or overwrite* what others store. [Calls to the internet](#calls-to-the-internet) pass this server readably; for a group, `HESTIA_PROXY=off` is the clean choice. There are no limits yet for how much one person stores.

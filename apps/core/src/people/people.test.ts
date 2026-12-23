@@ -9,7 +9,7 @@ import { join as path } from 'node:path';
 import { AuthState, Discovery, ErrorBody } from 'hestia-protocol';
 import * as v from 'valibot';
 import { tidy } from '../db/tidy.ts';
-import { signedIn, TestApp, tokensOf } from '../oauth/testing.ts';
+import { signedIn, TestApp } from '../oauth/testing.ts';
 import { cookieFrom, origin, password, TestServer } from '../testing.ts';
 import { deleteRemoved } from './removal.ts';
 import {
@@ -71,6 +71,29 @@ const api = (token: string, method: string, route: string, body?: unknown) =>
       body: body instanceof Uint8Array ? new Uint8Array(body) : JSON.stringify(body),
     }),
   });
+/** Sends the headers at once and the body only when told to. */
+function postSlowly(route: string, body: object, headers: Record<string, string>) {
+  const text = JSON.stringify(body);
+  let finish = () => {};
+  const answer = server.request(route, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Content-Length': `${text.length}`,
+      Origin: origin,
+      ...headers,
+    },
+    body: new ReadableStream({
+      start(controller) {
+        finish = () => {
+          controller.enqueue(new TextEncoder().encode(text));
+          controller.close();
+        };
+      },
+    }),
+  });
+  return { answer, finish: () => finish() };
+}
 const batch = (n: number, body = 'AAAA', base = 0) => ({
   items: [{ collection: id(1), id: id(n), base, rev: base + 1, deleted: false, envelope: 1, body }],
 });
@@ -199,7 +222,8 @@ describe('an invitation', () => {
   test('of an admin who must go goes along', async () => {
     const kim = await person('kim', 'admin');
     for (const what of ['suspend', 'remove', 'make_member'] as const) {
-      const { secret } = await invite(server, kim.cookie);
+      // Anew each time, since suspending ends the sign-in.
+      const { secret } = await invite(server, cookieFrom(await server.signIn('kim')));
       expect((await change(server, admin, kim.id, what)).status).toBe(204);
       expect((await server.post('/auth/join/look', { secret })).status).toBe(410);
       const back = what === 'make_member' ? 'make_admin' : 'reinstate';
@@ -340,7 +364,7 @@ describe('there is always an admin', () => {
 });
 
 describe('suspending', () => {
-  test('ends everything at once, and reinstating brings it back', async () => {
+  test('ends everything at once, and reinstating brings back the data, not the accesses', async () => {
     const robin = await person();
     const { app, access_token, refresh_token } = await appOf(robin.cookie);
     await api(access_token, 'POST', '/records/batch', batch(1));
@@ -357,9 +381,36 @@ describe('suspending', () => {
     await refused(await server.signIn('robin'), 401, 'login_failed');
 
     expect((await change(server, admin, robin.id, 'reinstate')).status).toBe(204);
-    const { access_token: again } = await tokensOf(await app.refresh(refresh_token));
+    // Whoever kept them through the suspension may be who it was about.
+    expect((await app.refresh(refresh_token)).status).toBe(400);
+    expect((await stateFor(robin.cookie)).signedIn).toBe(false);
+    const { access_token: again } = await appOf(cookieFrom(await server.signIn('robin')));
     expect(await (await api(again, 'GET', '/records/changes?since=0')).text()).toContain(id(1));
   });
+
+  test.each(['suspend', 'remove'] as const)(
+    'also ends what began before and takes until after: %s',
+    async (what) => {
+      const robin = await person();
+      const { access_token } = await appOf(robin.cookie);
+      const headers = { Cookie: robin.cookie };
+      const target = { domain: 'example.notes', origin: '*' };
+      const slow = [
+        postSlowly('/api/v1/records/batch', batch(1), { Authorization: `Bearer ${access_token}` }),
+        postSlowly('/auth/homes', { name: 'attic' }, headers),
+        postSlowly('/auth/targets/approve', target, headers),
+      ];
+      await Bun.sleep(5);
+      await change(server, admin, robin.id, what);
+      for (const { finish } of slow) finish();
+      const answers = await Promise.all(slow.map(({ answer }) => answer));
+      const status = what === 'suspend' ? 401 : 403;
+      expect(answers.map((answer) => answer.status)).toEqual([status, status, status]);
+      expect([count('homes'), count('proxy_targets')]).toEqual([0, 0]);
+      const shown = (await peopleFor(server, admin)).people.find(({ id }) => id === robin.id);
+      expect(shown?.bytes).toBe(0);
+    },
+  );
 
   test('does not touch the others', async () => {
     const [robin, kim] = [await person('robin'), await person('kim')];
@@ -542,24 +593,25 @@ describe('a new sign-in link', () => {
     const { secret } = await renew(server, admin, kim.id);
     const app = await TestApp.register(server);
     // An approval that began before, and whose body takes until after.
-    const body = JSON.stringify({ ...app.request(), approve: true, otherOrigins: [] });
-    let send = () => {};
-    const slow = server.request('/oauth/approve', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Origin: origin, Cookie: kim.cookie },
-      body: new ReadableStream({
-        start(controller) {
-          send = () => {
-            controller.enqueue(new TextEncoder().encode(body));
-            controller.close();
-          };
-        },
-      }),
-    });
+    const body = { ...app.request(), approve: true, otherOrigins: [] };
+    const slow = postSlowly('/oauth/approve', body, { Cookie: kim.cookie });
     await join(server, secret, '', newPassword);
-    send();
-    await refused(await slow, 401, 'not_signed_in');
+    slow.finish();
+    await refused(await slow.answer, 401, 'not_signed_in');
     expect((await server.post('/auth/join/look', { secret: theirs.secret })).status).toBe(410);
+  });
+
+  test('takes back which addresses the apps may reach', async () => {
+    const robin = await person();
+    await appOf(robin.cookie);
+    const target = { domain: 'example.notes', origin: '*' };
+    const allowed = await server.post('/auth/targets/approve', target, { Cookie: robin.cookie });
+    expect(allowed.status).toBe(204);
+    const { secret } = await renew(server, admin, robin.id);
+    const cookie = cookieFrom(await join(server, secret, '', newPassword));
+    const { access_token } = await appOf(cookie);
+    const reach = await api(access_token, 'GET', '/proxy/targets');
+    expect(await reach.json()).toMatchObject({ any: false, targets: [] });
   });
 
   test('works once, for a day, and only the latest one', async () => {

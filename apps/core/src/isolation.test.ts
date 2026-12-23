@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { Hono } from 'hono';
 import { createSession, sessionCookie } from './auth/sessions.ts';
-import { appOrigin, signedIn, TestApp } from './oauth/testing.ts';
+import { appOrigin, decode, signedIn, TestApp } from './oauth/testing.ts';
 import { invite, join } from './people/testing.ts';
 import { cookieFrom, TestServer } from './testing.ts';
 
@@ -287,3 +287,47 @@ for (const [route, attempt] of Object.entries(attempts)) {
   test(`${route} answers nobody without a token`, async () =>
     expect((await send(real, body, undefined, query)).status).toBe(401));
 }
+
+/** Sends the headers at once and the body only when told to. */
+function sendSlowly(route: string, body: unknown, withToken: string) {
+  const [method = '', path = ''] = route.split(' ');
+  const bytes = body instanceof Uint8Array ? body : new TextEncoder().encode(JSON.stringify(body));
+  let finish = () => {};
+  const answer = server.request(path, {
+    method,
+    headers: {
+      'Content-Type': 'application/json',
+      'Content-Length': `${bytes.length}`,
+      'Upload-Offset': '10',
+      Authorization: `Bearer ${withToken}`,
+    },
+    body: new ReadableStream({
+      start(controller) {
+        finish = () => {
+          controller.enqueue(bytes);
+          controller.close();
+        };
+      },
+    }),
+  });
+  return { answer, finish: () => finish() };
+}
+
+// Whoever has a lost device could otherwise begin requests in stock, and finish them once it is signed out.
+const withBody = Object.entries(attempts).filter(([, { body }]) => body !== undefined);
+test.each(withBody)(
+  '%s does nothing if the access ends before the body is there',
+  async (route) => {
+    await fill();
+    const real = route.replace(':label', 'key').replace(':done', done).replace(':half', half);
+    const lost = (await (await register()).connect(cookie)).access_token;
+    const before = await owned();
+    const { answer, finish } = sendSlowly(real, attempts[route]?.body, lost);
+    await Bun.sleep(5);
+    const { grant } = decode(lost);
+    server.control.query('UPDATE grants SET revoked_at = 1 WHERE id = ?').run(String(grant));
+    finish();
+    expect((await answer).status).toBe(401);
+    expect(await owned()).toEqual(before);
+  },
+);

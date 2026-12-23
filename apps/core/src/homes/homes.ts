@@ -12,6 +12,11 @@ const onlineMs = 45_000;
 
 type Row = { id: string; name: string; enrolled: number };
 
+/** Those whose code nobody has used in time. `now` in seconds. */
+export function forgetUnusedHomes(control: Database, now: number): void {
+  control.query('DELETE FROM homes WHERE enrol_expires_at <= ?').run(now);
+}
+
 /** The programs at people's homes: who owns them, and which are there. */
 export class Homes {
   readonly #control: Database;
@@ -117,7 +122,7 @@ export class Homes {
   }
 
   #forgetUnused(): void {
-    this.#control.query('DELETE FROM homes WHERE enrol_expires_at <= ?').run(this.#seconds());
+    forgetUnusedHomes(this.#control, this.#seconds());
   }
 
   #seconds(): number {

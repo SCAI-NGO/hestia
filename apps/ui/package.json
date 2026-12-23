@@ -7,6 +7,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./request": "./src/request.ts",
     "./index.css": "./src/index.css"
   },
   "scripts": {

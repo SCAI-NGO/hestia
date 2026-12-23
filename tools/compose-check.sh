@@ -4,7 +4,7 @@
 # Starts the whole stack as the README does, in a project of its own on free ports, and checks what people rely on.
 #
 #   tools/compose-check.sh              builds the images first
-#   tools/compose-check.sh --no-build   takes hestia-core, hestia-link, hestia-caddy and hestia-example-notes as they are
+#   tools/compose-check.sh --no-build   takes hestia-core, hestia-link, hestia-caddy and the two example images as they are
 #
 # The server must name VERSION, or what a build from source calls itself.
 set -euo pipefail
@@ -28,11 +28,12 @@ work=$(mktemp -d)
 project="hestia-check-$$"
 port=$(free_port)
 example_port=$(free_port)
+playground_port=$(free_port)
 url="http://localhost:$port"
 version=${VERSION:-$(tr -d '[:space:]' < version.txt)-source}
 export HESTIA_LOCAL_PORT=$port
 
-# The example's port is fixed, since its address is its identity; only this check moves it. And it changes Caddy's
+# The examples' ports are fixed, since an app's address is its identity; only this check moves them. And it changes Caddy's
 # image, so it takes a copy with a name of its own.
 cp -r caddy "$work/caddy"
 if [ "$build" = --no-build ]; then docker tag hestia-caddy "$project-caddy"; fi
@@ -43,6 +44,8 @@ services:
     build: $work/caddy
   example:
     ports: !override ["127.0.0.1:$example_port:5173"]
+  playground:
+    ports: !override ["127.0.0.1:$playground_port:5174"]
 YAML
 
 compose() {
@@ -114,12 +117,15 @@ read_log core
 [ "$(count_setup_tokens)" = 1 ] || fail "expected one line 'Setup token: …', got $(count_setup_tokens)"
 token=$(sed -n 's/^Setup token: //p' "$work/log")
 
-step "the pages of Hestia and of the example app answer, with their security policy"
+step "the pages of Hestia and of the example apps answer, with their security policy"
 expect_page "$url/" "default-src 'none'"
 expect_page "$url/setup" "default-src 'none'"
-status=$(curl -sS -D "$work/headers" -H 'Host: localhost:5173' -o "$work/answer" -w '%{http_code}' "http://localhost:$example_port/")
-[ "$status" = 200 ] || fail "the example app answers $status"
-grep -qi "^content-security-policy: frame-ancestors 'none'" "$work/headers" || fail "the example app can be framed"
+for example in "5173 $example_port" "5174 $playground_port"; do
+  read -r own moved <<< "$example"
+  status=$(curl -sS -D "$work/headers" -H "Host: localhost:$own" -o "$work/answer" -w '%{http_code}' "http://localhost:$moved/")
+  [ "$status" = 200 ] || fail "the example app of port $own answers $status"
+  grep -qi "^content-security-policy: frame-ancestors 'none'" "$work/headers" || fail "the example app of port $own can be framed"
+done
 
 step "large answers are compressed, other addresses lead to the right one"
 script=$(curl -fsS "$url/" | grep -o '/assets/[^"]*\.js' | head -1)
@@ -215,3 +221,8 @@ https_only=$(HESTIA_PUBLIC_URL=http://localhost server | sed -n 's/.*HESTIA_HTTP
 if docker run --rm -e HESTIA_PUBLIC_URL=http://localhost -e HESTIA_HTTPS_ONLY="$https_only" hestia-core \
   timeout 20 bun src/main.ts >"$work/log" 2>&1; then fail "a server starts without https"; fi
 grep -q 'must start with https://' "$work/log" || fail "a server without https does not say what is wrong"
+
+step "metrics are published for this machine only"
+published=$(docker compose --env-file /dev/null -f compose.yaml -f compose.metrics.yaml config --format json |
+  tr -d ' \n' | grep -o '"host_ip":"[^"]*","target":9464')
+[ "$published" = '"host_ip":"127.0.0.1","target":9464' ] || fail "metrics are published at: $published"

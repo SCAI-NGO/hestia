@@ -28,11 +28,13 @@ It holds for apps that use [`hestia-client`](../packages/client/README.md) or do
 | In front of each record and file: which of the vault's keys it was encrypted with, counted from 1. So also what was written before devices were signed out, and what after. | Likewise |
 | A random number for the vault, how many keys it has, and so how often other devices were signed out | Until the data is deleted |
 | That a recovery key exists, and that a device was let in within the last ten minutes | Until deleted, or run out |
-| When a person let an app in | No limit yet |
-| Sign-ins to Hestia's page that are still good, and when they began | 30 days at most |
+| When a person let an app in | No limit yet; an access nobody uses ends after half a year |
+| Sign-ins to Hestia's page that are still good, and when they began | 30 days at most, or until other devices are signed out |
 | For each home link: its name, when it was added, and a hash of its credential | Until it is removed |
 | Network addresses, to slow down guessing | In memory only, never written |
 | **When something is written, how often, and by which device's access** | Not written down, but visible to whoever watches the running server |
+
+**What is deleted leaves the disk as well:** the databases overwrite it, and their logs are emptied once an hour. Backups, snapshots and the way an SSD works may keep it longer.
 
 The server writes no request, address, token or content into its log. A reverse proxy, the hosting company or a network can keep records of their own that Hestia has no say in: who connected from where, when, and how much was sent.
 

@@ -40,13 +40,13 @@ jobs:
           - name: core
             image: ghcr.io/scai-ngo/hestia-core
             file: apps/core/Dockerfile
-            others: caddy example link
+            others: caddy example playground link
             checks: compose-check.sh traefik-check.sh
             components: hono jose react
           - name: link
             image: ghcr.io/scai-ngo/hestia-link
             file: apps/link/Dockerfile
-            others: caddy example core
+            others: caddy example playground core
             checks: compose-check.sh traefik-check.sh
             components: valibot
           - name: sidecar

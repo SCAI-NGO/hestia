@@ -22,9 +22,11 @@ interface Fixtures {
 export const test = base.extend<Fixtures>({
   secondDomain: [undefined, { option: true }],
   relay: [false, { option: true }],
-  stack: async ({ secondDomain, relay }, use, { parallelIndex }) => {
+  stack: async ({ context, secondDomain, relay }, use, { parallelIndex }) => {
     const stack = await Stack.start(parallelIndex, secondDomain, relay);
     await use(stack);
+    // First, or a page with an open line reports the end of the server as a problem of its own.
+    for (const page of context.pages()) await page.close();
     await stack.stop();
   },
   sent: async ({ context, stack }, use) => {
@@ -39,7 +41,10 @@ export const test = base.extend<Fixtures>({
     async ({ context }, use) => {
       const problems: string[] = [];
       context.on('console', (message) => {
-        if (message.type() === 'error') problems.push(message.text());
+        if (message.type() !== 'error') return;
+        // Without the query, which can carry a code.
+        const [from] = message.location().url.split('?');
+        problems.push(`${message.text()} at ${from}`);
       });
       context.on('weberror', (error) => problems.push(String(error.error())));
       // Not every browser reports a violation as an error in the console.
@@ -86,6 +91,13 @@ export async function setUp(page: Page, stack: Stack, password = marked('synthet
   await page.getByLabel('Password again').fill(password);
   await page.getByRole('button', { name: 'Create account' }).click();
   await expectPage(page, 'You are signed in');
+}
+
+/** On Hestia's page, wherever it was asked for. */
+export async function signIn(page: Page, password: string) {
+  await page.getByLabel('Username').fill(username);
+  await page.getByLabel('Password').fill(password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
 }
 
 /** Opens the app at `app` and goes from there to Hestia's question. */

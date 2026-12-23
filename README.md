@@ -2,7 +2,7 @@
 
 A small self-hosted server that keeps encrypted data for any web app, handles login, relays API calls that browsers block, and lets people reach services on their own computers at home. What an app encrypts before it sends it, Hestia cannot read. The client library, `hestia-client`, encrypts everything; an app that does without it has to do so itself.
 
-> **Status: before the first release.** One person can claim a new server, sign in and let apps in. Apps keep encrypted records and files there, in step on all of the person's devices; an example app shows it with one note. Nobody has audited it, there is no backup yet, and a later version may not read today's data. **Made-up data only.**
+> **Status: before the first release.** One person can claim a new server, sign in and let apps in. Apps keep encrypted records and files there, in step on all of the person's devices; an example app shows it with one note. Nobody outside the project has audited it ([our own audit](docs/audits/2026-12-23-before-0.1.0-pre.1.md)), there is no backup yet, and a later version may not read today's data. **Made-up data only.**
 
 Hestia is a project of Second Circuit AI. It is not related to the Hestia Control Panel.
 
@@ -39,10 +39,11 @@ You need [Docker](https://docs.docker.com/get-started/get-docker/) with Compose 
 4. Open <http://localhost:5173>, the example app. Leave the server's address as it is and connect. Hestia asks whether you want to let the app in: allow it.
 5. Choose a passphrase for your note. It is not the one of your account, and nobody can reset it.
 6. Write something made up and save it. It is encrypted in your browser, so Hestia keeps what it cannot read. After a reload, unlock it, and the note is there again.
+7. To see more, open <http://localhost:5174>, the playground: several devices, files, conflicts and every request that leaves the browser. [Its README](examples/playground/README.md) has a tour.
 
 Both answer this computer only, not your network.
 
-If port 8080 is taken, copy `.env.example` to `.env` and choose another with `HESTIA_LOCAL_PORT`. The example app always needs port 5173.
+If port 8080 is taken, copy `.env.example` to `.env` and choose another with `HESTIA_LOCAL_PORT`. The example apps always need ports 5173 and 5174.
 
 ## On a server with a domain
 
@@ -141,10 +142,12 @@ After that you can delete the folder.
 | `packages/vault` | Encryption and the lock on the key, `hestia-vault`; works with any backend ([the format](packages/vault/README.md)) | Apache-2.0 |
 | `packages/noise` | The encryption of the home link: [snow](https://github.com/mcginty/snow), a Noise library in Rust, as WebAssembly ([why and how](packages/noise/README.md)) | Apache-2.0 |
 | `examples/notes` | An example app on an origin of its own: one note, encrypted, on several devices ([how it works](examples/notes/README.md)) | Apache-2.0 |
+| `examples/playground` | The reference client: everything the client library offers, to try out and to read ([how it works](examples/playground/README.md)) | Apache-2.0 |
 | `compose.yaml`, `compose.server.yaml`, `caddy` | Starting it all: Hestia behind [Caddy](https://caddyserver.com), which does https | AGPL-3.0-only |
 | `compose.traefik.yaml` | Hestia behind a Traefik that runs already | AGPL-3.0-only |
 | `e2e` | Browser tests of the whole way, from setting up to a saved note, and to a service at home | AGPL-3.0-only |
-| `tools` | Checks for the build | AGPL-3.0-only |
+| `tools/probe` | A command line tool that checks a running Hestia and measures it ([how to use it](tools/probe/README.md)) | AGPL-3.0-only |
+| `tools`, the rest | Checks for the build | AGPL-3.0-only |
 | `spikes` | Throwaway experiments, not product code; results in [docs/spikes/](docs/spikes/) | Apache-2.0 |
 | `docs` | Design, decisions, spike results, plans | |
 
@@ -164,11 +167,13 @@ HESTIA_PUBLIC_URL=http://localhost:8080 HESTIA_DATA_DIR="$PWD/data" pnpm --filte
 
 The server prints a **setup token** when it starts, until someone has created the account with it. Each start makes a new one. Open `http://localhost:8080` and enter it there. Without a build the server still runs, but answers its pages with an error.
 
-To see an app use it, run `pnpm --filter notes-example dev` beside it and open `http://localhost:5173`.
+To see an app use it, run `pnpm --filter notes-example dev` beside it and open `http://localhost:5173`, or `pnpm --filter playground-example dev` and `http://localhost:5174`.
 
 `pnpm e2e` builds everything and walks the whole way in Chromium, Firefox and WebKit, each test with a server of its own. It is not part of `pnpm check`, since it needs [Playwright's](https://playwright.dev) browsers. Get them once with `pnpm --filter hestia-e2e exec playwright install --with-deps` (`--with-deps` is for Linux and asks for root). `HESTIA_E2E_CHROMIUM` takes the path of a Chromium you have already, and `pnpm e2e --project chromium` runs that one alone.
 
 `tools/compose-check.sh` starts the whole stack in Docker, beside one that is already running, and checks it: the pages, the account over a restart, the limits, an upload that pauses, and that no request ends up in the log.
+
+`pnpm probe all --throwaway` starts an empty Hestia, tries every function, measures how fast they are and removes it again, in about a minute and without Docker or a browser. The same tool works against your own server: see [tools/probe](tools/probe/README.md).
 
 `tools/traefik-check.sh` does the same for `compose.traefik.yaml`, behind a Traefik of its own; it takes the images `hestia-core` and `hestia-link` as they are.
 
@@ -201,6 +206,7 @@ With Docker Compose the settings go into a file `.env`; [`.env.example`](.env.ex
 | `HESTIA_TRAEFIK_NETWORK`, `HESTIA_TRAEFIK_ENTRYPOINT`, `HESTIA_TRAEFIK_CERTRESOLVER` | What they are called in your Traefik | `traefik`, `websecure`, `letsencrypt` |
 | `HESTIA_ROUTER` | The name of this Hestia in Traefik; a second one needs another | `hestia` |
 | `HESTIA_BRAND_NAME` | The name people see | `Hestia` |
+| `HESTIA_METRICS_PORT` | With `compose.metrics.yaml`: the port for [metrics](#metrics) on this computer | `9464` |
 | `HESTIA_MAX_BLOB_BYTES` | The largest file an app may store, in bytes | `1073741824` (1 GiB) |
 | `HESTIA_HOME_LINK` | `off` if nobody shall reach their own computers through this server | `on` |
 
@@ -216,6 +222,32 @@ The server itself, started without Compose, reads these. Compose sets all but th
 | `HESTIA_HOME_LINK` | `off` leaves out everything for home links | `on` |
 | `HESTIA_HTTPS_ONLY` | `true` refuses an `http` address for `localhost` too, as `compose.server.yaml` has it | `false` |
 | `HESTIA_BEHIND_PROXY` | `true` behind a reverse proxy: attempts are then counted by the last address in `X-Forwarded-For`. Without a proxy leave it off, or anyone can choose their address. | `false` |
+| `HESTIA_METRICS_LISTEN` | Address and port to answer with [metrics](#metrics) at, such as `127.0.0.1:9464`. There is no password: keep it off the network. | none, metrics are off |
+
+### Metrics
+
+Hestia can tell [Prometheus](https://prometheus.io) how it is doing: how often each endpoint was asked, how long it took, and what the process uses. This is off by default. The numbers name no person, app or address, but have no password, so they are on a port of their own that only the computer Hestia runs on can reach. Add `compose.metrics.yaml` to `COMPOSE_FILE` (see [`.env.example`](.env.example)), then:
+
+```sh
+docker compose up -d
+curl http://127.0.0.1:9464/metrics
+```
+
+A Prometheus in a container cannot reach that address. Let it join Hestia's network, `hestia_default`, and read `core:9464`.
+
+```yaml
+scrape_configs:
+  - job_name: hestia
+    static_configs:
+      - targets: ["core:9464"] # or 127.0.0.1:9464 for a Prometheus outside Docker
+```
+
+Requests per second, and the time that 95 % of them stay under, by endpoint:
+
+```promql
+sum by (route) (rate(hestia_http_request_duration_seconds_count[1m]))
+histogram_quantile(0.95, sum by (le, route) (rate(hestia_http_request_duration_seconds_bucket[1m])))
+```
 
 ## Versions
 

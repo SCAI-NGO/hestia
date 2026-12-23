@@ -535,6 +535,28 @@ describe('the connection', () => {
     await until(() => local.seen[0]?.ended === true);
   });
 
+  test('of a lost device ends when another one signs it out, and does not come back', async () => {
+    await linked();
+    const lost = await Device.connect(core, cookie, address(), 'records link');
+    const { code } = await device.hestia.vault.createDeviceCode({ passphrase });
+    await lost.hestia.vault.join(code, passphrase);
+    const { fetch, url } = await linked(lost);
+    const reader = (await fetch(`${url}/ticks`)).body?.getReader();
+    await reader?.read();
+    await device.hestia.vault.removeOtherDevices({ passphrase });
+    await relay.check();
+    const rest = (async () => {
+      while (!(await reader?.read())?.done);
+    })();
+    expect(await causeOf(rest)).toBe('unreachable');
+    await until(() => local.seen.some(({ ended }) => ended));
+    expect(await causeOf(fetch(`${url}/hello`))).toBe('signed_out');
+    // The one that did it goes on.
+    const [still] = await device.hestia.services(['llm::ollama']);
+    expect((await still?.fetch(`${still.url}/hello`))?.status).toBe(200);
+    lost.hestia.vault.lock();
+  });
+
   test('two requests at once share one', async () => {
     const { fetch, url } = await linked();
     device.hestia.vault.lock();

@@ -9,6 +9,8 @@ const audience = 'hestia-core';
 /** How long a renewal may be repeated. */
 const graceSeconds = 60;
 const daySeconds = 24 * 60 * 60;
+/** How long an access may lie unused. Long, since its end costs a person a sign-in, but not for ever. */
+const idleSeconds = 180 * daySeconds;
 
 /** What a person has allowed one app on one device. */
 export interface Grant {
@@ -47,6 +49,20 @@ export function endGrant(control: Database, id: string, seconds: number): void {
   control
     .query('UPDATE grants SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL')
     .run(seconds, id);
+}
+
+/** Ends what nobody has used for half a year: a token on a forgotten device or in an old copy of one (RFC 9700, 4.14.2). */
+export function endIdleGrants(control: Database, seconds: number): void {
+  const since = seconds - idleSeconds;
+  control
+    .query(
+      `UPDATE grants SET revoked_at = ?
+       WHERE revoked_at IS NULL AND created_at < ?
+         AND NOT EXISTS (
+           SELECT 1 FROM refresh_tokens WHERE grant_id = grants.id AND created_at >= ?
+         )`,
+    )
+    .run(seconds, since, since);
 }
 
 export function addRefreshToken(control: Database, grantId: string, seconds: number): string {

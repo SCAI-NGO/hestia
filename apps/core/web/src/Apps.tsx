@@ -80,7 +80,8 @@ export function Apps({ onSignedOut }: { onSignedOut: () => Promise<unknown> }) {
                 <>
                   <p>
                     This app can no longer reach your data on Hestia, on any of your devices. What
-                    it has stored here stays.
+                    it has stored here stays. You are signed out of Hestia in all other browsers, so
+                    that none of them can let it in again without your password.
                   </p>
                   <div className="grid grid-cols-2 gap-3">
                     <Button look="secondary" disabled={busy} onClick={() => setAsked(null)}>

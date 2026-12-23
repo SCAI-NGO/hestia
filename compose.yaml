@@ -94,6 +94,25 @@ services:
     security_opt:
       - no-new-privileges:true
 
+  # The playground: everything the client library offers, to try out.
+  playground:
+    image: hestia-example-playground
+    pull_policy: never
+    build:
+      context: .
+      dockerfile: examples/playground/Dockerfile
+    profiles: [example]
+    ports:
+      - "127.0.0.1:5174:5174"
+    networks: [example]
+    restart: unless-stopped
+    read_only: true
+    tmpfs: /data
+    user: "65534:65534"
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
 networks:
   example:
 

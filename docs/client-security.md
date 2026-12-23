@@ -4,7 +4,7 @@ How a client protects what people store on a Hestia server, why it is done this 
 
 Hestia's server cannot tell whether a client encrypts, or how it guards its key. **All of the protection is the client's work.** Our own library, [`hestia-client`](../packages/client/README.md), encrypts everything and guards the key, and offers no way around that. Two things it cannot do for an app, and leaves to it: **locking when nobody has used it for a while,** and **remembering the highest `rev`** of each record. The example app does the second, not the first. You are free to write another one, in any language: the server treats all clients alike, and everything you need is public.
 
-> **Not audited yet.** This page describes what we have built, and promises nothing until an independent review has taken place. Until then: made-up data only.
+> **No independent audit yet,** only [our own](audits/2026-12-23-before-0.1.0-pre.1.md). This page describes what we have built, and promises nothing until an independent review has taken place. Until then: made-up data only.
 
 **We take no responsibility for clients that we did not write,** nor for changed copies of ours. If you follow the checklist below, your users get the same protection. If you don't, tell them so.
 
@@ -15,7 +15,7 @@ Hestia's server cannot tell whether a client encrypts, or how it guards its key.
 3. **On each device the key lies locked.** A passphrase opens it, and a passkey as well if the person wants. Once open, it is in memory only, until the page is closed or locks.
 4. **It reaches another device as a code** that one device shows and the other reads, best as a QR code. The code works once, for ten minutes.
 5. **A recovery key on paper** is the way back when every device is lost.
-6. **When a device is lost,** one step ends the access of all others and changes the key.
+6. **When a device is lost,** one step ends the access of all others, signs the person out of Hestia's own page everywhere, and changes the key.
 
 The exact bytes are in the [format of `hestia-vault`](../packages/vault/README.md), with [test vectors](../packages/vault/test-vectors.json) that a second, independent implementation has written.
 
@@ -30,7 +30,7 @@ The exact bytes are in the [format of `hestia-vault`](../packages/vault/README.m
 | The passphrase stays, and is asked for every seven days | A fingerprint can be forced, knowledge can be withheld. And a passphrase nobody ever types is forgotten when it is needed. The app checks the seven days, no cryptography does. |
 | Codes have 256 random bits | Whoever reads the server's storage cannot guess them. A short code that is typed would need a protocol that stops guessing, and a trustworthy server to count. |
 | The revision and the record's ID are bound to its content | A server cannot pass off an old text as new, or one record as another, without being noticed. |
-| Files are encrypted in pieces with a mark at the last one | A server cannot cut off the end, or swap pieces. |
+| Files are encrypted in pieces with a mark at the last one | A server cannot cut off the end, or swap pieces. Whoever reads a file in parts has to open the last piece too before believing where it ends. |
 | Only symmetric encryption with 256-bit keys | Known quantum algorithms do not break it. Nothing recorded today opens later. |
 
 ## Checklist for a client of your own
@@ -50,6 +50,7 @@ The exact bytes are in the [format of `hestia-vault`](../packages/vault/README.m
 - [ ] The server gets ciphertext only: no names, types, titles or tags beside it, not in labels or in IDs either.
 - [ ] Every encryption has a new random nonce. The exceptions are the pieces of a file, whose key belongs to that content alone. So check while encrypting that the file is still the one the ID was made from.
 - [ ] Whatever does not open is shown as unreadable. It is never taken for deleted, empty or "from before encryption".
+- [ ] The length of a file is the server's word until its last piece has opened. Check it before you take "nothing more" for the end.
 - [ ] A deletion counts only if it opens too: the server's mark alone may be made up.
 - [ ] `rev` grows with everything this device has *sent*, whether or not an answer came. The number is stored before sending.
 - [ ] You remember the highest `rev` seen of each record, and tell the person when the server sends a lower one or leaves the record out.
@@ -80,7 +81,8 @@ The exact bytes are in the [format of `hestia-vault`](../packages/vault/README.m
 
 - **The app's own code.** Whoever delivers the app, or gets a script into it, can read everything while it is unlocked. That includes the operator of the web server the app comes from. A native program, or a copy of the app you host yourself, reduces this risk.
 - **A device that is taken over,** and one that is taken while it is unlocked.
-- **A weak passphrase** in the hands of someone who has copied the device's storage. They can guess without limit.
+- **A weak passphrase** in the hands of someone who has copied the device's storage. They can guess without limit. A new passphrase does not help against a copy made before: the old one still opens that copy, and browsers may leave old values in their files for a while. Only changing the key does, for what is written afterwards.
+- **A device that was signed out, together with a hostile server.** Older keys go on opening old records, so with the server's help it can plant new ones under them.
 - **A code or recovery key someone has photographed.** The code for ten minutes, the recovery key until the next one.
 - **A server that keeps things back.** It can withhold records and offer an old state. Only a device that has seen the newer one can notice; a new device cannot.
 - **What the server sees anyway:** see [What the server sees](plaintext-declaration.md).
@@ -94,7 +96,7 @@ Our protocol has a level for people whom others may force to open their device, 
 | Records padded, so that sizes say little | In place. Files are not padded yet. |
 | Nothing readable on the disk | In place for the key and for whatever the app stores with `vault.seal`. The browser may put downloaded files there. |
 | Knowledge needed to unlock | In place: don't offer passkeys, and the passphrase is the only way. With a passkey, the seven days are a reminder, not a barrier. |
-| Data that expires, with its key | **Missing.** Today one key opens a vault; it would need a key per period, thrown away on time. Deleting removes a record from the server, but not from its backups. |
+| Data that expires, with its key | **Missing.** Today one key opens a vault; it would need a key per period, thrown away on time. Deleting removes a record from the server's disk within the hour, but not from its backups. |
 | Keys wiped from memory | **Only in part.** A browser gives no control over it. |
 
 An app that says it withstands coercion should not do so on today's version.

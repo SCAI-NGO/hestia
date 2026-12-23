@@ -1,4 +1,4 @@
-# 0030. Let the SDK keep the keys of the home link
+# 0032. Let the SDK keep the keys of the home link
 
 - **Date:** 2026-12-23
 - **Status:** Accepted

@@ -110,8 +110,9 @@ test('a lost device is out, and what is written afterwards is closed to it', asy
   const base = (await read(one))?.rev ?? 0;
   await one.hestia.records.write([{ ...note, base, value: 'after' }]);
 
-  // It connects again with the vault it still has.
-  const again = await Device.connect(core, cookie);
+  // It connects again with the vault it still has. For that it takes the password, not just the device.
+  await expect(Device.connect(core, cookie)).rejects.toThrow();
+  const again = await Device.connect(core, cookieFrom(await core.signIn()));
   for (const [key, value] of two.store.entries) {
     if (key.startsWith('vault:')) again.store.entries.set(key, value);
   }

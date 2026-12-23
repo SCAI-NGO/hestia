@@ -17,6 +17,7 @@ import { bearer } from './http/bearer.ts';
 import { openToAll, openToApproved } from './http/cors.ts';
 import { ApiError, onError } from './http/errors.ts';
 import { Limiter, networkOf } from './http/limiter.ts';
+import type { Metrics } from './http/metrics.ts';
 import { pages } from './http/pages.ts';
 import { notStored, sameOrigin, securityHeaders } from './http/security.ts';
 import { discoveryRoutes, oauthRoutes } from './oauth/routes.ts';
@@ -32,6 +33,7 @@ export interface AppDeps {
   readonly now?: () => number;
   /** The folder with the built pages. */
   readonly pagesDir?: string | undefined;
+  readonly metrics?: Metrics | undefined;
 }
 
 export interface AppEnv {
@@ -50,6 +52,7 @@ export function createApp({
   blobs,
   now = Date.now,
   pagesDir = join(import.meta.dir, '../web/dist'),
+  metrics,
 }: AppDeps): Hono<AppEnv> {
   const limiter = new Limiter(now);
   const requireBearer = bearer({ config, control, now });
@@ -57,6 +60,8 @@ export function createApp({
   app.onError(onError);
   app.notFound((c) => onError(new ApiError(404, 'not_found', 'There is nothing here.'), c));
 
+  // Outermost, to see what all the others answer.
+  if (metrics) app.use(metrics.middleware);
   app.use(securityHeaders(config.publicUrl));
   app.use(async (c, next) => {
     // Only the last value is the proxy's own; the ones before it are whatever the client sent.

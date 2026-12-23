@@ -8,7 +8,7 @@
   "scripts": {
     "start": "bun src/main.ts",
     "typecheck": "tsc",
-    "test": "bun test"
+    "test": "bun test ./src/"
   },
   "dependencies": {
     "@serenity-kit/opaque": "1.1.0",

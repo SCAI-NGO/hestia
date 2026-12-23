@@ -22,9 +22,11 @@ export class TestServer {
   readonly dir = mkdtempSync(join(tmpdir(), 'hestia-app-'));
   readonly #env: Record<string, string>;
   readonly #origin: string;
+  readonly #pagesDir: string | undefined;
   #running: ReturnType<TestServer['start']>;
 
-  constructor(env: Record<string, string> = {}) {
+  constructor(env: Record<string, string> = {}, pagesDir?: string) {
+    this.#pagesDir = pagesDir;
     this.#env = { HESTIA_PUBLIC_URL: origin, HESTIA_DATA_DIR: this.dir, ...env };
     this.#origin = loadConfig(this.#env).publicUrl.origin;
     this.#running = this.start();
@@ -35,7 +37,13 @@ export class TestServer {
     const control = openControl(config.dataDir);
     const tenants = new TenantPool(config.dataDir);
     const setupToken = issueSetupToken(control);
-    const app = createApp({ config, control, tenants, now: () => this.time });
+    const app = createApp({
+      config,
+      control,
+      tenants,
+      now: () => this.time,
+      pagesDir: this.#pagesDir,
+    });
     return { control, tenants, setupToken, app };
   }
 

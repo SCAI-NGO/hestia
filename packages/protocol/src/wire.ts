@@ -131,6 +131,26 @@ export type ApproveRequest = v.InferOutput<typeof ApproveRequest>;
 export const ApproveResponse = v.object({ redirect: v.string() });
 export type ApproveResponse = v.InferOutput<typeof ApproveResponse>;
 
+/** `POST /auth/apps/end`: which app to remove. */
+export const AppRef = v.object({ origin: v.string(), domain: v.string() });
+export type AppRef = v.InferOutput<typeof AppRef>;
+
+/** `GET /auth/apps`: the apps the person has let in. */
+export const ConnectedApps = v.object({
+  apps: v.array(
+    v.object({
+      ...AppRef.entries,
+      /** What the app calls itself. */
+      appName: v.string(),
+      /** When it first got its present access, in seconds since 1970. */
+      since: v.number(),
+      /** In how many browsers it is connected. */
+      connections: v.number(),
+    }),
+  ),
+});
+export type ConnectedApps = v.InferOutput<typeof ConnectedApps>;
+
 /** The answer of `POST /oauth/token`. */
 export const TokenResponse = v.object({
   access_token: v.string(),

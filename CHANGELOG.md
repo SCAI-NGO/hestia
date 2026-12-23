@@ -6,8 +6,6 @@ What changed for the people who use, run and build on Hestia, per release.
 
 Nothing released yet. The first version is the walking skeleton: one server, one user, one app, one encrypted record there and back.
 
-**An app, once allowed, cannot be removed yet.** Signing out of Hestia ends no app's access, and "Disconnect" in an app only forgets the access in that browser.
-
 ### New
 
 - **Hestia starts with one command,** `docker compose up`, and you need nothing but Docker. At home it answers your own computer only; on a server with a domain, two lines in `.env` open it to the network with an https certificate it gets by itself. The example app can start along with it.
@@ -16,6 +14,7 @@ Nothing released yet. The first version is the walking skeleton: one server, one
 - **Sign in without showing the server your password** (OPAQUE), for 30 days. Unknown usernames get answers like known ones, and ten attempts a minute are the limit.
 - **`HESTIA_PUBLIC_URL` is now required;** the server refuses to start without it, and if the address is not written exactly as browsers write it, it says how. Docker Compose sets it for you. The README lists all settings.
 - **You decide which app gets in:** a page shows its exact address, where its data goes and what it may do, and says that nobody has checked its name. If another address already stores data there, it warns that the new one will be able to read and change it. Declining is as easy as allowing.
+- **See and remove the apps you have let in,** on Hestia's own page. A removed app can reach nothing more at once, on any device; what it has stored stays. Disconnecting inside an app now ends its access on the server as well.
 - **Passwords with accents work from every system,** however it writes them.
 - **A browser that refuses cookies** gets told that signing in needs them.
 - **Apps connect through OAuth:** with PKCE, and without anyone copying an ID or a secret. An app registers itself, has no rights until you approve it, and is forgotten after 15 minutes if you don't. Its access tokens last ten minutes and reach only its own domain; if a code or a refresh token is used twice, that connection ends.

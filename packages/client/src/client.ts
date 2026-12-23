@@ -30,7 +30,7 @@ export interface Hestia {
   completeSignIn(): Promise<SignInResult>;
   /** Whether there is an access to use. The server is not asked. */
   signedIn(): Promise<boolean>;
-  /** Forgets the access on this device. */
+  /** Ends the access, or at least forgets it on this device if the server does not answer within five seconds. */
   signOut(): Promise<void>;
   readonly records: Records;
   readonly envelopes: Envelopes;

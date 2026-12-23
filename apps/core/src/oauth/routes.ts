@@ -12,7 +12,7 @@ import { type Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import * as v from 'valibot';
 import type { AppDeps, AppEnv } from '../app.ts';
-import { readSession } from '../auth/sessions.ts';
+import { requireSession } from '../auth/sessions.ts';
 import type { Config } from '../config.ts';
 import { ApiError, OAuthError, readBody } from '../http/errors.ts';
 import type { Limiter } from '../http/limiter.ts';
@@ -26,7 +26,12 @@ import {
 } from './clients.ts';
 import { approve, redeemCode } from './codes.ts';
 import { signingKey } from './keys.ts';
-import { accessTokenSeconds, rotateRefreshToken, signAccessToken } from './tokens.ts';
+import {
+  accessTokenSeconds,
+  revokeRefreshToken,
+  rotateRefreshToken,
+  signAccessToken,
+} from './tokens.ts';
 
 const registrationsPerMinute = 10;
 
@@ -51,6 +56,8 @@ export function discoveryRoutes({ version, publicUrl }: Config): Hono<AppEnv> {
       authorization_endpoint: `${issuer}/oauth/authorize`,
       token_endpoint: `${issuer}/oauth/token`,
       registration_endpoint: `${issuer}/oauth/register`,
+      revocation_endpoint: `${issuer}/oauth/revoke`,
+      revocation_endpoint_auth_methods_supported: ['none'],
       jwks_uri: `${issuer}/oauth/jwks`,
       scopes_supported: offeredScopes,
       response_types_supported: ['code'],
@@ -72,11 +79,7 @@ export function oauthRoutes(
   const issuer = config.publicUrl.origin;
   const key = signingKey(control);
 
-  const signedIn = (c: Context) => {
-    const session = readSession(control, c.req.raw, now);
-    if (!session) throw new ApiError(401, 'not_signed_in', 'Sign in first.');
-    return session;
-  };
+  const signedIn = (c: Context) => requireSession(control, c.req.raw, now);
 
   // Its errors are for the person, on our own page. Never a redirect: the address might be an attacker's.
   const checkRequest = (request: AuthorizationRequest) => {
@@ -121,7 +124,7 @@ export function oauthRoutes(
     c.header('Cache-Control', 'no-store');
   });
   app.use('/approve', limitBody(new ApiError(413, 'too_large', tooLarge)));
-  for (const path of ['/register', '/token']) {
+  for (const path of ['/register', '/token', '/revoke']) {
     app.use(path, limitBody(new OAuthError(413, 'invalid_request', tooLarge)));
   }
 
@@ -212,6 +215,14 @@ export function oauthRoutes(
       scope: grant.scopes,
     };
     return c.json(response);
+  });
+
+  // RFC 7009. The answer is the same whatever the token was: whoever holds it learns nothing by asking.
+  app.post('/revoke', async (c) => {
+    const field = await readForm(c);
+    const presented = { token: field('token'), clientId: field('client_id') };
+    revokeRefreshToken(control, presented, Math.floor(now() / 1000));
+    return c.body(null, 200);
   });
 
   return app;

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { server } from '@serenity-kit/opaque';
 import {
+  AppRef,
   type AuthState,
+  type ConnectedApps,
   LoginFinishRequest,
   LoginStartRequest,
   type LoginStartResponse,
@@ -16,11 +18,13 @@ import type { AppDeps, AppEnv } from '../app.ts';
 import { newId } from '../db/migrate.ts';
 import { ApiError, readBody } from '../http/errors.ts';
 import { Limiter } from '../http/limiter.ts';
+import { connectedApps, endApp } from './apps.ts';
 import { attempt, decoyIdentity, Flows, isUsableRecord, opaqueKeys } from './opaque.ts';
 import {
   createSession,
   endSession,
   readSession,
+  requireSession,
   sessionCookie,
   sessionSeconds,
 } from './sessions.ts';
@@ -214,6 +218,18 @@ export function authRoutes(
       throw new ApiError(401, 'login_failed', 'Username or password is wrong.');
     }
     signIn(c, createSession(control, userId, now));
+    return c.body(null, 204);
+  });
+
+  app.get('/apps', (c) => {
+    const { userId } = requireSession(control, c.req.raw, now);
+    const answer: ConnectedApps = { apps: connectedApps(control, userId) };
+    return c.json(answer);
+  });
+
+  app.post('/apps/end', async (c) => {
+    const { userId } = requireSession(control, c.req.raw, now);
+    endApp(control, userId, await readBody(c, AppRef), Math.floor(now() / 1000));
     return c.body(null, 204);
   });
 

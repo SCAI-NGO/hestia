@@ -87,6 +87,21 @@ export function rotateRefreshToken(
     .immediate();
 }
 
+/** Ends the access a refresh token belongs to, also with one that is used up already: a renewal may be under way. */
+export function revokeRefreshToken(
+  control: Database,
+  { token, clientId }: { readonly token: string; readonly clientId: string },
+  seconds: number,
+): void {
+  const row = control
+    .query<{ grantId: string }, [Uint8Array, string]>(
+      `SELECT grants.id AS grantId FROM refresh_tokens JOIN grants ON grants.id = grant_id
+       WHERE hash = ? AND client_id = ?`,
+    )
+    .get(hash(token), clientId);
+  if (row) endGrant(control, row.grantId, seconds);
+}
+
 const Claims = v.object({
   sub: v.string(),
   org: v.string(),

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type { Database } from 'bun:sqlite';
 import { createHash, randomBytes } from 'node:crypto';
+import { ApiError } from '../http/errors.ts';
 
 export const sessionCookie = 'hestia_session';
 export const sessionSeconds = 30 * 24 * 60 * 60;
@@ -41,6 +42,13 @@ export function readSession(
        WHERE token_hash = ? AND expires_at > ? AND users.status = 'active'`,
     )
     .get(hash(token), Math.floor(now() / 1000));
+}
+
+/** The same, but who is not signed in is refused. */
+export function requireSession(control: Database, request: Request, now: () => number): Session {
+  const session = readSession(control, request, now);
+  if (!session) throw new ApiError(401, 'not_signed_in', 'Sign in first.');
+  return session;
 }
 
 export function endSession(control: Database, request: Request): void {

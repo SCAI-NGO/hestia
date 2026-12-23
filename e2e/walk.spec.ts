@@ -109,6 +109,33 @@ test('nor the password', async ({ page, stack, sent }) => {
   expect(sent.filter((request) => holds(Buffer.from(request), marker))).toEqual([]);
 });
 
+test('an app that is removed on Hestia’s page is out, and can be let in again', async ({
+  page,
+  stack,
+  problems,
+}) => {
+  const text = marked('Stays where it is');
+  await setUp(page, stack);
+  await connect(page, stack);
+  await save(page, text);
+  await expectSaved(page, 1);
+
+  const hestia = await page.context().newPage();
+  await hestia.goto(stack.url);
+  await hestia.getByRole('button', { name: `Remove ${stack.app}` }).click();
+  await hestia.getByRole('button', { name: 'Remove', exact: true }).click();
+  await expect(hestia.getByText('No app can reach your data.')).toBeVisible();
+
+  await load(page);
+  await expect(page.getByRole('button', { name: 'Connect' })).toBeVisible();
+  await askToConnect(page, stack);
+  await page.getByRole('button', { name: 'Allow' }).click();
+  await expectLoaded(page, 1, text);
+  // At the end, since the browser may report them late.
+  expectStatus(problems, 401);
+  expectStatus(problems, 400);
+});
+
 test('a second origin on the same domain meets the warning', async ({ page, stack }) => {
   await setUp(page, stack);
   await connect(page, stack);

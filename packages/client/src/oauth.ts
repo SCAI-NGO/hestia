@@ -11,6 +11,8 @@ const pendingMs = 15 * 60_000;
 const registrationMs = 10 * 60_000;
 /** Renewed this much before its end, so that no token expires on the way. */
 const marginMs = 30_000;
+/** How long signing out waits for the server at most. */
+const signOutMs = 5000;
 
 // What is stored is checked when it is read: an earlier version of the SDK may have written it.
 const Registration = v.object({
@@ -103,6 +105,8 @@ export class OAuth {
     for (const address of [authorization_endpoint, token_endpoint, registration_endpoint]) {
       ownAddress(server, address);
     }
+    const { revocation_endpoint } = metadata;
+    if (revocation_endpoint !== undefined) ownAddress(server, revocation_endpoint);
     return { api, metadata };
   }
 
@@ -258,7 +262,23 @@ export class OAuth {
   }
 
   async signOut(): Promise<void> {
-    await this.#change(() => this.#options.store.delete(this.#key('tokens')));
+    const tokens = await this.#change(async () => {
+      const tokens = await this.tokens();
+      await this.#options.store.delete(this.#key('tokens'));
+      return tokens;
+    });
+    if (!tokens) return;
+    // This device is signed out in any case. Without the server, whoever has copied a token could go on using it,
+    // until the person removes the app on Hestia's page.
+    const patience = new Promise<void>((resolve) => setTimeout(resolve, signOutMs));
+    await Promise.race([this.#revoke(tokens).catch(() => {}), patience]);
+  }
+
+  async #revoke({ clientId, refreshToken }: Tokens): Promise<void> {
+    const { metadata } = await this.server();
+    if (!metadata.revocation_endpoint) return;
+    const client = { client_id: clientId };
+    await oauth.revocationRequest(metadata, client, oauth.None(), refreshToken, this.#http);
   }
 
   /** Tokens that should be good, renewed if they are about to expire. Throws `signed_out` if there are none. */

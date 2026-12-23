@@ -79,6 +79,29 @@ test('that ends only this one grant, not that of another device', async () => {
   expect((await app.refresh(phone.refresh_token)).status).toBe(200);
 });
 
+test('revoking ends the access, also with a token that has been replaced already', async () => {
+  const revoke = (token: string, client_id = app.clientId) =>
+    server.postRaw('/oauth/revoke', new URLSearchParams({ token, client_id }).toString(), {
+      'Content-Type': 'application/x-www-form-urlencoded',
+      Origin: app.origin,
+    });
+  const first = await app.connect(cookie);
+  const second = await tokensOf(await app.refresh(first.refresh_token));
+  // Whoever asks learns nothing: not whether the token exists, nor whose it is.
+  for (const answer of [
+    await revoke('unknown'),
+    await revoke(second.access_token),
+    await revoke(second.refresh_token, 'another'),
+  ]) {
+    expect([answer.status, await answer.text()]).toEqual([200, '']);
+  }
+  expect(liveTokens()).toBe(1);
+  const answer = await revoke(first.refresh_token);
+  expect([answer.status, await answer.text()]).toEqual([200, '']);
+  await invalidGrant(await app.refresh(second.refresh_token));
+  expect((await revoke('')).status).toBe(400);
+});
+
 test('an unknown token is refused', async () => {
   await invalidGrant(await app.refresh('not-a-real-token'));
   // An access token is not a refresh token.

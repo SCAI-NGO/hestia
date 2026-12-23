@@ -125,7 +125,7 @@ A browser does not tell an app why it hides an answer. An address where somethin
 
 - **It does not encrypt.** Hestia stores what you send as it is, and so does this package. Encrypt every body before you write it, and derive the IDs so that they reveal nothing. Keys are your app's business.
 - **It does not merge, queue or retry.** It reports a conflict; it does not solve it.
-- **It does not end the access on the server.** `signOut()` forgets the tokens in this browser. The server has no endpoint to revoke them yet, so a copy made earlier would keep working.
+- **It cannot promise that signing out reaches the server.** `signOut()` forgets the tokens in this browser and ends the access on the server, but waits for it for five seconds at most. If the server was away, a copy of the tokens made earlier would keep working until the person removes the app on Hestia's page.
 
 ## Where the tokens are
 

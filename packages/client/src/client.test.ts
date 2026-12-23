@@ -6,6 +6,7 @@ import {
   beforeEach,
   describe,
   expect,
+  jest,
   mock,
   setSystemTime,
   spyOn,
@@ -609,12 +610,45 @@ describe('renewing the access', () => {
   });
 });
 
-test('signOut forgets the tokens', async () => {
+test('signOut forgets the tokens, and ends the access on the server', async () => {
   const hestia = await connect();
+  const [, copied] = [...store.entries].find(([key]) => key.startsWith('tokens:')) ?? [];
   await hestia.signOut();
+  expect(count('/oauth/revoke')).toBe(1);
   expect(await hestia.signedIn()).toBe(false);
   expect(JSON.stringify([...store.entries])).not.toContain('refreshToken');
   expect((await failure(hestia.records.write([item(1)]))).code).toBe('signed_out');
+  // A copy made earlier is of no use any more.
+  const thief = new MemoryStore();
+  await thief.set(`tokens:${server}/example.notes`, copied);
+  const stolen = open({ store: thief });
+  expect((await failure(stolen.records.get([ref(1)]))).code).toBe('signed_out');
+  await hestia.signOut();
+  expect(count('/oauth/revoke')).toBe(1);
+});
+
+test('signOut works without the server, and does not wait for it for long', async () => {
+  const hestia = await connect();
+  intercept = () => {
+    throw new TypeError('Failed to fetch');
+  };
+  await hestia.signOut();
+  expect(await hestia.signedIn()).toBe(false);
+
+  intercept = () => undefined;
+  const again = await connect();
+  jest.useFakeTimers();
+  intercept = () => new Promise(() => {});
+  let done = false;
+  const signingOut = again.signOut().then(() => {
+    done = true;
+  });
+  for (let i = 0; i < 100; i++) await Promise.resolve();
+  expect(await again.signedIn()).toBe(false);
+  expect(done).toBe(false);
+  jest.advanceTimersByTime(5000);
+  await signingOut;
+  jest.useRealTimers();
 });
 
 describe('when the server does not answer as it should', () => {

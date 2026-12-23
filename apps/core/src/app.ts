@@ -66,7 +66,8 @@ export function createApp({
   for (const path of ['/.well-known/*', '/oauth/jwks', '/oauth/register']) {
     app.use(path, openToAll);
   }
-  for (const path of ['/oauth/token', '/api/v1/*']) app.use(path, openToApproved(control));
+  for (const path of ['/oauth/token', '/oauth/revoke', '/api/v1/*'])
+    app.use(path, openToApproved(control));
   app.use('/api/v1/*', notStored);
 
   app.get('/healthz', (c) => c.json({ status: 'ok', version: config.version }));

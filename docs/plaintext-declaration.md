@@ -51,7 +51,7 @@ An app and the program on the person's own computer encrypt everything they say 
 | The service at home, such as Ollama | Its own | Itself | Its own |
 | Hestia's server, its operator, the hosting company, a reverse proxy | **Never** | **Never** | Yes, lengths rounded up |
 
-The program at home keeps the links' keys in a file on that computer: readable for whoever can read the files of its user, or encrypted with a password if the person chose that. It writes no request and no name of a service into its log.
+The program at home keeps the links' keys in a file on that computer: readable for whoever can read the files of its user, or encrypted with a password if the person chose that. What is taken out of that file is overwritten; an SSD or a snapshot may keep it longer. It writes no request and no name of a service into its log.
 
 ## Calls to the internet
 

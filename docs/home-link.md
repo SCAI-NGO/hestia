@@ -2,7 +2,7 @@
 
 Your apps can use services on your own computer from anywhere: Ollama, an MCP server, any HTTP API. A small program there, `hestia-sidecar`, opens a line to your Hestia. No port has to be opened in your router, and Hestia cannot read what passes through it.
 
-> **Not audited yet.** For made-up data only, as all of Hestia. There are no published images yet either; until then, [build it yourself](#from-source).
+> **For made-up data only,** as all of Hestia. The home link has had [an audit of our own](audits/2026-12-23-home-link.md), but none by people from outside. There are no published images yet either; until then, [build it yourself](#from-source).
 
 You need a Hestia with home links (any that was not started with `HESTIA_HOME_LINK=off`), and at home Linux with Docker or Podman, or Linux alone.
 
@@ -33,7 +33,7 @@ Some APIs do not answer a web page, so somebody has to call them for the app. An
 
 The app asks for each address. It waits on the page "Apps", under "Calls to the internet", until you allow it. An app that only needs this can be linked without any service, in the pages (the command `link` wants one).
 
-- **Your home stays closed:** addresses in your network and on this computer are refused, whatever a name points to. For those, enter a service.
+- **Your home stays closed:** addresses in your network and on this computer are refused, whatever a name points to. For those, enter a service. In a container the program cannot tell which IPv6 addresses belong to your home, so it calls none; an address that exists on IPv6 only then needs [the computer's network](#a-service-that-listens-on-127001-only).
 - **"Any public address"** saves the asking, and lets the app send anything anywhere under your address. A red sign reminds you.
 - **While this computer is away, the calls fail.** They never go through Hestia instead, unless you choose that in the app.
 

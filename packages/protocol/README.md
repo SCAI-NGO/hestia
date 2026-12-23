@@ -19,7 +19,7 @@ It also holds the **wire format** (`src/wire.ts`): Valibot schemas and types for
 | `X-Hestia-Target` | The full address, with `https://` |
 | `X-Hestia-Authorization` | `Bearer` and Hestia's access token. `Authorization` goes to the target as it is |
 
-**3. Read `X-Hestia-Status`** on the answer. If it is there, the answer is the target's and this is its status. If not, Hestia itself is speaking, with its usual error body: `target_not_approved`, `target_blocked`, `target_unreachable`, `bad_target`, `wrong_origin`, `too_large` (over 64 MiB), `too_many_requests` (64 at the same time).
+**3. Read `X-Hestia-Status`** on the answer. If it is there, the answer is the target's and this is its status. If not, Hestia itself is speaking, with its usual error body: `target_not_approved`, `target_blocked`, `target_unreachable`, `bad_target`, `wrong_origin`, `too_large` (over 64 MiB), `too_many_requests` (64 at the same time for one app in one browser).
 
 **A redirect arrives with status 300,** the real one in `X-Hestia-Status`. A browser would follow a 3xx by itself and take Hestia's token along. Whoever follows it must send none of the target's credentials to another origin. Cookies are passed in neither direction.
 

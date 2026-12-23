@@ -154,7 +154,11 @@ function makeNew(folder: string, now: () => number): void {
 function putAside(dataDir: string, isWorth: boolean, now: () => number): string | undefined {
   const day = new Date(now()).toISOString().slice(0, 19).replace(/\D/g, '');
   const aside = join(dataDir, `replaced-${day}`);
-  const own = readdirSync(dataDir).filter((name) => /^(control\.sqlite|orgs$)/.test(name));
+  // The accounts last: a restore killed in between finds them again, and does not take the rest for nobody's.
+  const own = readdirSync(dataDir)
+    .filter((name) => /^(control\.sqlite|orgs$)/.test(name))
+    .sort()
+    .reverse();
   if (own.length === 0) return undefined;
   mkdirSync(aside, { mode: 0o700 });
   for (const name of own) renameSync(join(dataDir, name), join(aside, name));

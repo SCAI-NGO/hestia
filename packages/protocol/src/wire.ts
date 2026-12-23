@@ -173,6 +173,8 @@ export const TokenResponse = v.object({
   expires_in: v.number(),
   refresh_token: v.string(),
   scope: v.string(),
+  /** Names whose data this is, for this app only: the same on all of a person's devices. Nothing else can be read from it. */
+  space: v.string(),
 });
 export type TokenResponse = v.InferOutput<typeof TokenResponse>;
 

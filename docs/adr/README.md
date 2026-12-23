@@ -45,3 +45,5 @@ To add one: copy [`template.md`](template.md) to `NNNN-short-title.md` with the 
 | [0037](0037-no-ipv6-from-home-where-the-network-is-unknown.md) | Make no calls over IPv6 at home where the home's own network is unknown | Accepted |
 | [0038](0038-two-secrets-for-a-session-at-home.md) | Ask for two secrets in a session at home | Accepted |
 | [0039](0039-people-share-a-server.md) | Let several people share a server, invited by an admin | Accepted |
+| [0040](0040-tell-an-app-whose-space-it-is.md) | Tell an app whose space it reaches, by a name of its own | Accepted |
+| [0041](0041-an-app-may-stretch-the-passphrase-itself.md) | Let an app do the passphrase's Argon2id elsewhere | Accepted |

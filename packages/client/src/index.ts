@@ -13,6 +13,8 @@ export {
   largestValue,
   type Passkeys,
   type Proof,
+  type Stretch,
+  type Stretching,
   shortestPassphrase,
   type VaultState,
 } from 'hestia-vault';

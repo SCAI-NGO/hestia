@@ -182,7 +182,7 @@ test('a token that ends is renewed for the next connection', async () => {
   expect(device.count('/oauth/token')).toBe(1);
 });
 
-test('an ended access stops the attempts', async () => {
+test('an ended access is told once more, and stops the attempts', async () => {
   freeze();
   stop = device.hestia.onChange(listener);
   await until(() => heard === 1);
@@ -193,7 +193,10 @@ test('an ended access stops the attempts', async () => {
   await pass(2000);
   await until(() => device.count('/oauth/token') === 1);
   const attempts = device.calls.length;
+  // So that the app asks, and learns that it is signed out.
+  expect(heard).toBe(2);
   await pass(3_600_000);
+  expect(heard).toBe(2);
   expect(device.calls.length).toBe(attempts);
   expect(await device.hestia.signedIn()).toBe(false);
 });

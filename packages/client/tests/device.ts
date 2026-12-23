@@ -93,6 +93,7 @@ export class Device {
       refreshToken: tokens.refresh_token,
       expiresAt: Date.now() + tokens.expires_in * 1000,
       session: crypto.randomUUID(),
+      space: tokens.space,
     });
     return device;
   }

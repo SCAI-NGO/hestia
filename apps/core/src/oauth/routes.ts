@@ -26,7 +26,7 @@ import {
   registerClient,
 } from './clients.ts';
 import { approve, redeemCode } from './codes.ts';
-import { tokenKey } from './keys.ts';
+import { spaceNames, tokenKey } from './keys.ts';
 import {
   accessTokenSeconds,
   revokeRefreshToken,
@@ -85,6 +85,7 @@ export function oauthRoutes(
 ): Hono<AppEnv> {
   const issuer = config.publicUrl.origin;
   const key = tokenKey(control);
+  const spaceName = spaceNames(control);
 
   const signedIn = (c: Context) =>
     requireSession(control, config, c.req.raw, now, { removed: true });
@@ -221,6 +222,7 @@ export function oauthRoutes(
       expires_in: accessTokenSeconds,
       refresh_token: refreshToken,
       scope: grant.scopes,
+      space: spaceName(grant),
     };
     return c.json(response);
   });

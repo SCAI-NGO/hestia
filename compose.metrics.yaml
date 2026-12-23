@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
+# On top of the other files: metrics for Prometheus, at http://127.0.0.1:9464/metrics. COMPOSE_FILE in .env names it.
+# They have no password, so this computer only. A Prometheus in a container of its own joins Hestia's network instead
+# and reads core:9464 there.
+services:
+  core:
+    environment:
+      HESTIA_METRICS_LISTEN: 0.0.0.0:9464
+    ports:
+      - "127.0.0.1:${HESTIA_METRICS_PORT:-9464}:9464"

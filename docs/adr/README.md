@@ -33,3 +33,4 @@ To add one: copy [`template.md`](template.md) to `NNNN-short-title.md` with the 
 | [0025](0025-access-tokens-with-a-shared-secret.md) | Sign access tokens with a secret of the server, and let the grant say what they allow | Accepted |
 | [0026](0026-the-sdk-guards-the-key.md) | Let the SDK encrypt and guard the key | Accepted |
 | [0027](0027-one-vault-with-numbered-keys.md) | Number the keys of a vault, and change them when devices are signed out | Accepted |
+| [0030](0030-metrics-on-a-port-of-their-own.md) | Answer with metrics on a port of their own, and test through the front door | Accepted |

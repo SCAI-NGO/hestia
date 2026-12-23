@@ -10,6 +10,7 @@ import {
   chmodSync,
   closeSync,
   existsSync,
+  fstatSync,
   fsyncSync,
   mkdirSync,
   openSync,
@@ -17,7 +18,7 @@ import {
   renameSync,
   writeSync,
 } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import * as v from 'valibot';
 import type { ServiceEntry } from './services.ts';
 
@@ -203,7 +204,37 @@ export class Store {
     } finally {
       closeSync(handle);
     }
-    renameSync(beside, this.#path);
+    replace(this.#path, beside);
+  }
+}
+
+/**
+ * Puts the new file in the place of the old one, and writes zeros over that: it may hold keys that have been taken
+ * back, or that are encrypted from now on. No promise on SSDs and where snapshots are made, which keep what was there.
+ */
+function replace(path: string, by: string): void {
+  const old = existsSync(path) ? openSync(path, 'r+') : undefined;
+  try {
+    renameSync(by, path);
+    // Only once the new one is there for good, whatever happens now.
+    sync(dirname(path));
+    if (old === undefined) return;
+    const { nlink, size } = fstatSync(old);
+    // Under a second name it is somebody's copy.
+    if (nlink > 0) return;
+    writeSync(old, Buffer.alloc(size), 0, size, 0);
+    fsyncSync(old);
+  } finally {
+    if (old !== undefined) closeSync(old);
+  }
+}
+
+function sync(folder: string): void {
+  const handle = openSync(folder, 'r');
+  try {
+    fsyncSync(handle);
+  } finally {
+    closeSync(handle);
   }
 }
 

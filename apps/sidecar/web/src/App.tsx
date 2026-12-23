@@ -1,20 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type { Overview, State } from 'hestia-sidecar/src/wire.ts';
-import {
-  asFailure,
-  BrandName,
-  Button,
-  FormError,
-  Page,
-  post,
-  request,
-  WarningSign,
-} from 'hestia-ui';
+import { asFailure, BrandName, Button, FormError, Page, WarningSign } from 'hestia-ui';
 import { type MouseEvent, type ReactNode, useCallback, useEffect, useState } from 'react';
 import { Apps } from './Apps.tsx';
 import { Connection } from './Connection.tsx';
 import { SetUp, SignIn } from './Enter.tsx';
 import { Reload } from './parts.tsx';
+import { leave, request } from './request.ts';
 import { Security } from './Security.tsx';
 import { Services } from './Services.tsx';
 
@@ -110,7 +102,7 @@ export function App() {
         <Connection overview={overview} />
         <Services overview={overview} />
         <Apps overview={overview} />
-        <Button look="secondary" onClick={() => post('/api/sign-out').finally(load)}>
+        <Button look="secondary" onClick={() => leave().finally(load)}>
           Sign out
         </Button>
       </Page>

@@ -172,7 +172,7 @@ export class Connection {
     } else {
       const open = readJson(SocketOpen, payload);
       const service = this.#find(open.service);
-      handler = service && new Socket(mux, stream, service, open);
+      handler = service && new Socket(mux, stream, service, open, this.#options.budget);
     }
     if (handler) mux.add(stream, handler);
     else fail(mux, stream, 'not_linked');

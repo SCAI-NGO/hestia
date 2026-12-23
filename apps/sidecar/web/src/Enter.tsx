@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { Button, Failure, Field, FormError, Page, post, WarningSign } from 'hestia-ui';
+import { Button, Failure, Field, FormError, Page, WarningSign } from 'hestia-ui';
 import { useSend } from './parts.tsx';
+import { enter } from './request.ts';
 
 /** Before anybody has signed in, only the address tells. */
 function NotEncrypted() {
@@ -25,7 +26,7 @@ export function mustMatch(password: string, again: string): void {
 export function SetUp() {
   const { form, busy, errorAt, failure } = useSend(async (value) => {
     mustMatch(value('password'), value('passwordAgain'));
-    await post('/api/setup', { code: value('code'), password: value('password') });
+    await enter('/api/setup', { code: value('code'), password: value('password') });
   });
   return (
     <Page title="Set up your home link">
@@ -70,7 +71,7 @@ export function SetUp() {
 /** `locked`: the program has started again and cannot read its keys before somebody signs in. */
 export function SignIn({ locked }: { locked: boolean }) {
   const { form, busy, errorAt, failure } = useSend(async (value) => {
-    await post('/api/sign-in', { password: value('password') });
+    await enter('/api/sign-in', { password: value('password') });
   });
   return (
     <Page title="Sign in">

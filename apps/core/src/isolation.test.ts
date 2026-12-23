@@ -47,6 +47,7 @@ const attempts: Record<string, Attempt> = {
   'GET /api/v1/proxy/targets': {
     shows: '"origin":"https://api.example.com"',
     stranger: {
+      grant: expect.any(String),
       origin: expect.any(String),
       expiresAt: expect.any(Number),
       any: false,

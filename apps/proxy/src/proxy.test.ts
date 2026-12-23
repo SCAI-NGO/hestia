@@ -28,6 +28,7 @@ beforeEach(() => {
   coreAnswers = true;
   accounts = {
     token: {
+      grant: 'grant',
       origin: page,
       expiresAt: now / 1000 + 600,
       any: false,
@@ -310,6 +311,14 @@ describe('refuses', () => {
     const response = await ask();
     expect(response.status).toBe(429);
     expect(await code(response)).toBe('too_many_requests');
+    // A fresh token is the same app, and another app has its own.
+    const { token } = accounts;
+    if (!token) throw new Error();
+    accounts = { ...accounts, fresh: { ...token }, other: { ...token, grant: 'other' } };
+    expect((await ask({ token: 'fresh' })).status).toBe(429);
+    const others = ask({ token: 'other', signal: leaving.signal });
+    while (calls.length < 65) await Bun.sleep(1);
+    many.push(others);
     leaving.abort();
     await Promise.allSettled(many);
     while (proxy.size > 0) await Bun.sleep(1);
@@ -404,4 +413,44 @@ test('is alive, and is nothing else', async () => {
   expect(await (await at('/healthz')).json()).toEqual({ status: 'ok' });
   expect((await at('/api/v1/proxy/targets')).status).toBe(404);
   expect((await at('/')).status).toBe(404);
+});
+
+test('a status that is none counts as no answer, and the call is over', async () => {
+  for (const status of [101, 999]) {
+    target = () => Object.defineProperty(new Response('x'), 'status', { value: status });
+    const response = await ask();
+    expect(response.status).toBe(502);
+    expect(await code(response)).toBe('target_unreachable');
+    expect(calls.at(-1)?.signal.aborted).toBe(true);
+    expect(proxy.size).toBe(0);
+  }
+});
+
+// As a program of its own, since what Bun itself writes to the log goes past `console`.
+test('an answer that breaks in the middle leaves no address in the log', async () => {
+  const program = `
+    import { ProxyServer } from ${JSON.stringify(`${import.meta.dir}/proxy.ts`)};
+    const target = Bun.serve({ port: 0, fetch: () => new Response('no gzip at all', { headers: { 'Content-Encoding': 'gzip' } }) });
+    const access = { grant: 'g', origin: 'https://a.example', expiresAt: 2 ** 40, any: true, targets: [] };
+    const proxy = new ProxyServer(
+      { ask: async () => ({ access, allowedOrigin: null }), allows: async () => null },
+      { forward: ({ url }) => fetch(\`http://127.0.0.1:\${target.port}\${url.pathname}\${url.search}\`) },
+    );
+    const server = Bun.serve({ port: 0, development: false, fetch: proxy.fetch });
+    await fetch(\`http://127.0.0.1:\${server.port}/api/v1/proxy\`, {
+      headers: { 'X-Hestia-Authorization': 'Bearer t', 'X-Hestia-Target': 'https://b.example/marker-path?key=marker-key' },
+    }).then((answer) => answer.text()).then(() => console.log('whole'), () => console.log('broken'));
+    await Bun.sleep(50);
+    console.log('size', proxy.size);
+    process.exit(0);`;
+  const child = Bun.spawn(['bun', '-e', program], {
+    cwd: import.meta.dir,
+    stdout: 'pipe',
+    stderr: 'pipe',
+  });
+  const said = (
+    await Promise.all([child.stdout, child.stderr].map((s) => new Response(s).text()))
+  ).join('');
+  expect(said).toContain('broken\nsize 0');
+  expect(said).not.toMatch(/marker|127\.0\.0\.1/);
 });

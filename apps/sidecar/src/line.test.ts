@@ -6,7 +6,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Core } from 'hestia-link/src/core.ts';
 import { Relay } from 'hestia-link/src/relay.ts';
-import { relayReady, writeEnrolmentCode } from 'hestia-protocol';
+import {
+  Relay as Kind,
+  linkLimits,
+  packRelay,
+  relayReady,
+  writeEnrolmentCode,
+} from 'hestia-protocol';
 import { EnrolError, enrol, Line } from './line.ts';
 import { type LinkEntry, Store } from './store.ts';
 import { App, bytesOf, noise, service } from './testing.ts';
@@ -239,4 +245,64 @@ describe('setting up', () => {
       await server.stop(true);
     }
   });
+});
+
+/** A server that lets the program in and then says what a proper relay never would. */
+async function hostile(
+  says: (socket: Bun.ServerWebSocket<undefined>) => void,
+  hears: (message: Uint8Array) => void,
+) {
+  await hestia.stop(true);
+  hestia = Bun.serve<undefined>({
+    port: 0,
+    fetch: (request, server) => {
+      dials++;
+      return server.upgrade(request) ? undefined : new Response(null, { status: 400 });
+    },
+    websocket: {
+      message(socket, message) {
+        if (typeof message !== 'string') return hears(new Uint8Array(message));
+        socket.send(relayReady);
+        says(socket);
+      },
+    },
+  }) as never;
+}
+
+test('nonsense from the server ends the line, not the program', async () => {
+  let first = true;
+  await hostile(
+    (socket) => {
+      if (first) socket.send(new Uint8Array([1, 2, 3]));
+      first = false;
+    },
+    () => {},
+  );
+  store.update({ home: home() });
+  const line = start();
+  await until(() => dials > 1 && line.state === 'online');
+});
+
+test('the server cannot open more connections than a relay would', async () => {
+  const closed: number[] = [];
+  let line: Bun.ServerWebSocket<undefined> | undefined;
+  await hostile(
+    (socket) => {
+      line = socket;
+      for (let n = 0; n < 1000; n++) socket.send(packRelay(Kind.OPENED, n));
+    },
+    (message) => {
+      if (message[0] === Kind.CLOSED) closed.push(new DataView(message.buffer).getUint32(1));
+    },
+  );
+  store.update({ home: home() });
+  start();
+  await until(() => closed.length === 1000 - linkLimits.apps);
+  expect(Math.min(...closed)).toBe(linkLimits.apps);
+  // One that has gone makes room for the next.
+  line?.send(packRelay(Kind.CLOSED, 0));
+  line?.send(packRelay(Kind.OPENED, 1000));
+  line?.send(packRelay(Kind.OPENED, 1001));
+  await until(() => closed.includes(1001));
+  expect(closed).not.toContain(1000);
 });

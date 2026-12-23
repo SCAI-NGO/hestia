@@ -56,8 +56,11 @@ const statusOf: Record<string, 401 | 403 | 404 | 409 | 429> = {
 const letters = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
 const plainCode = (code: string) => code.toUpperCase().replace(/[^0-9A-Z]/g, '');
 const sha256 = (text: string) => createHash('sha256').update(text).digest();
-const sessionKey = (secret: string, { secure }: Way) =>
-  `${secure ? 'https' : 'http'} ${sha256(secret).toString('hex')}`;
+/** Two secrets: browsers send the cookie to every port of a computer, and so to other programs there. */
+const sessionKey = (c: Context<{ Bindings: Way }>, cookie: string, pass: string) =>
+  `${c.env.secure ? 'https' : 'http'} ${sha256(`${cookie} ${pass}`).toString('hex')}`;
+const sessionOf = (c: Context<{ Bindings: Way }>) =>
+  sessionKey(c, getCookie(c, cookieOf(c.env)) ?? '', c.req.header(wire.passHeader) ?? '');
 /** Two names, since a page without HTTPS cannot replace a cookie that came with it. */
 const cookieOf = ({ secure }: Way) => (secure ? '__Host-hestia-home' : 'hestia-home');
 
@@ -66,7 +69,7 @@ export class Pages {
   readonly #options: PagesOptions;
   readonly #app: Hono<{ Bindings: Way }>;
   readonly #attempts = new Attempts();
-  /** By the hash of what the browser holds: when it ends. In memory only. */
+  /** By the hash of what browser and page hold: when it ends. In memory only. */
   readonly #sessions = new Map<string, number>();
   #setupCode: string | null = null;
 
@@ -156,7 +159,7 @@ export class Pages {
       return this.#signIn(c);
     });
     app.post('/api/sign-out', (c) => {
-      this.#sessions.delete(sessionKey(getCookie(c, cookieOf(c.env)) ?? '', c.env));
+      this.#sessions.delete(sessionOf(c));
       deleteCookie(c, cookieOf(c.env), { path: '/', secure: c.env.secure });
       return c.body(null, 204);
     });
@@ -345,9 +348,10 @@ export class Pages {
 
   #signIn(c: Context<{ Bindings: Way }>): Response {
     const secret = randomBytes(32).toString('base64url');
+    const answer: wire.SignedIn = { pass: randomBytes(32).toString('base64url') };
     const now = Date.now();
     for (const [key, ends] of this.#sessions) if (ends < now) this.#sessions.delete(key);
-    this.#sessions.set(sessionKey(secret, c.env), now + sessionLasts);
+    this.#sessions.set(sessionKey(c, secret, answer.pass), now + sessionLasts);
     // Without an end: the browser forgets it when it closes.
     setCookie(c, cookieOf(c.env), secret, {
       path: '/',
@@ -355,11 +359,11 @@ export class Pages {
       sameSite: 'Strict',
       secure: c.env.secure,
     });
-    return c.body(null, 204);
+    return c.json(answer);
   }
 
   #isSignedIn(c: Context<{ Bindings: Way }>): boolean {
-    const key = sessionKey(getCookie(c, cookieOf(c.env)) ?? '', c.env);
+    const key = sessionOf(c);
     if ((this.#sessions.get(key) ?? 0) < Date.now()) return false;
     this.#sessions.set(key, Date.now() + sessionLasts);
     return true;

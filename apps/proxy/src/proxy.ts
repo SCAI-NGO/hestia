@@ -13,6 +13,7 @@ const redirects = [301, 302, 303, 307, 308];
 
 interface Call {
   readonly authorization: string;
+  readonly grant: string;
   readonly expiresAt: number;
   readonly origin: string;
   readonly since: number;
@@ -113,7 +114,8 @@ export class ProxyServer {
     if (Number(length) > proxyLimits.bodyBytes) return tooLarge();
     const authorization = headers.get(proxyHeaders.authorization) ?? '';
     if (
-      this.#callsWith(authorization).length >= proxyLimits.calls ||
+      // Not by the token: an app gets a fresh one whenever it likes.
+      [...this.#calls].filter(({ grant }) => grant === access.grant).length >= proxyLimits.calls ||
       this.#calls.size >= mostCalls
     ) {
       return refuse(429, 'too_many_requests', 'Too many requests at the same time.', {
@@ -124,6 +126,7 @@ export class ProxyServer {
     const abort = new AbortController();
     const call: Call = {
       authorization,
+      grant: access.grant,
       expiresAt: access.expiresAt,
       origin: target.origin,
       since: this.#now(),
@@ -150,13 +153,16 @@ export class ProxyServer {
           }),
         signal: abort.signal,
       });
+      // Nothing a browser could be given.
+      if (answer.status < 200 || answer.status > 599) throw new Error('Not an answer');
       if (!answer.body) over();
       return new Response(answer.body && watched(answer.body, over), {
         status: redirects.includes(answer.status) ? 300 : answer.status,
         headers: [...passBack(answer.headers), [proxyHeaders.status, String(answer.status)]],
       });
     } catch (error) {
-      over();
+      // Also ends what the target may still be sending.
+      abort.abort();
       if (isTooLarge) return tooLarge();
       // Nothing of the error itself: it could have the address in it.
       return error instanceof NotAllowed
@@ -235,8 +241,9 @@ function watched(body: ReadableStream<Bytes>, over: () => void): ReadableStream<
         const { done, value } = await reader.read();
         if (!done) return controller.enqueue(value);
         controller.close();
-      } catch (error) {
-        controller.error(error);
+      } catch {
+        // Bun writes it to the log, and the one it gives has the whole address in it.
+        controller.error(new Error('The answer broke off'));
       }
       over();
     },

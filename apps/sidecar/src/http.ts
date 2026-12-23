@@ -8,15 +8,51 @@ import {
   linkLimits,
   type Mux,
   type Open,
+  paddedLength,
   type StreamHandler,
   type TargetOpen,
   writeJson,
 } from 'hestia-protocol';
 import { answerHeaders, requestHeaders, resolveIn, type ServiceEntry } from './services.ts';
 
-/** How many bytes of requests this program holds at once, for all apps together. */
+/** How many bytes from apps this program holds at once, for all of them together. */
 export class Budget {
   left = 256 * 1024 * 1024;
+}
+
+/** What one app has sent and nobody has taken yet. */
+export class Held {
+  readonly #budget: Budget;
+  #parts: Uint8Array[] = [];
+  #cost = 0;
+  /** Without what each part costs by itself. */
+  size = 0;
+
+  constructor(budget: Budget) {
+    this.#budget = budget;
+  }
+
+  /** False if it is too much for all apps together. */
+  add(part: Uint8Array): boolean {
+    // As it came over the wire: a million parts of one byte take far more memory than one million bytes.
+    const cost = paddedLength(part.length);
+    this.#cost += cost;
+    this.#budget.left -= cost;
+    this.size += part.length;
+    this.#parts.push(part);
+    return this.#budget.left >= 0;
+  }
+
+  whole(): Buffer<ArrayBuffer> {
+    return Buffer.concat(this.#parts);
+  }
+
+  release(): void {
+    this.#budget.left += this.#cost;
+    this.#cost = 0;
+    this.size = 0;
+    this.#parts = [];
+  }
 }
 
 /** Says why a stream failed, and forgets it. */
@@ -53,6 +89,9 @@ function checked<T>(method: string, headers: () => T): T {
   }
 }
 
+/** Passed on, any other would end everything the app does on this line. */
+const isStatus = (status: number) => status >= 200 && status <= 599;
+
 /** To a service at home. */
 export function toService(service: ServiceEntry, { method, path, headers }: Open): Send {
   return async (body, signal) => {
@@ -69,6 +108,7 @@ export function toService(service: ServiceEntry, { method, path, headers }: Open
       ...{ timeout: false },
     });
     const { status } = answer;
+    if (!isStatus(status)) throw new Failed('service_unreachable');
     return {
       status,
       headers: answerHeaders(answer.headers, url, service.address),
@@ -90,6 +130,7 @@ export function toTarget(
       .catch((error) => {
         throw new Failed(error instanceof NotAllowed ? 'target_blocked' : 'target_unreachable');
       });
+    if (!isStatus(answer.status)) throw new Failed('target_unreachable');
     return { status: answer.status, headers: passBack(answer.headers), body: answer.body };
   };
 }
@@ -103,10 +144,8 @@ export class Request implements StreamHandler {
   readonly #stream: number;
   readonly #send: Send;
   readonly #hasBody: boolean;
-  readonly #budget: Budget;
+  readonly #held: Held;
   readonly #abort = new AbortController();
-  #body: Uint8Array[] = [];
-  #size = 0;
   #sent = false;
 
   constructor(mux: Mux, stream: number, method: string, send: Send, budget: Budget) {
@@ -114,7 +153,7 @@ export class Request implements StreamHandler {
     this.#stream = stream;
     this.#hasBody = method !== 'GET' && method !== 'HEAD';
     this.#send = send;
-    this.#budget = budget;
+    this.#held = new Held(budget);
   }
 
   frame(type: FrameType, payload: Uint8Array): void {
@@ -123,10 +162,8 @@ export class Request implements StreamHandler {
       this.lost();
     } else if (type === Frame.DATA && !this.#sent) {
       this.#mux.took(this.#stream, payload.length);
-      this.#size += payload.length;
-      this.#budget.left -= payload.length;
-      this.#body.push(payload.slice());
-      if (this.#size > linkLimits.bodyBytes || this.#budget.left < 0) {
+      const fits = this.#held.add(payload.slice());
+      if (!fits || this.#held.size > linkLimits.bodyBytes) {
         this.lost();
         fail(this.#mux, this.#stream, 'too_large');
       }
@@ -138,20 +175,14 @@ export class Request implements StreamHandler {
 
   lost(): void {
     this.#abort.abort();
-    this.#release();
-  }
-
-  #release(): void {
-    this.#budget.left += this.#size;
-    this.#size = 0;
-    this.#body = [];
+    this.#held.release();
   }
 
   async #run(): Promise<void> {
-    const body = this.#hasBody && this.#size > 0 ? Buffer.concat(this.#body) : null;
+    const body = this.#hasBody && this.#held.size > 0 ? this.#held.whole() : null;
     try {
       const answer = await this.#send(body, this.#abort.signal);
-      this.#release();
+      this.#held.release();
       const head = writeJson({ status: answer.status, headers: answer.headers });
       if (head.length > Math.min(linkLimits.headBytes, framePayloadBytes)) {
         this.#abort.abort();
@@ -165,8 +196,10 @@ export class Request implements StreamHandler {
       this.#mux.post(Frame.END, this.#stream);
       this.#mux.drop(this.#stream);
     } catch (error) {
-      this.#release();
+      this.#held.release();
       if (this.#abort.signal.aborted) return;
+      // Also ends an answer that has begun and is of no use.
+      this.#abort.abort();
       fail(this.#mux, this.#stream, error instanceof Failed ? error.code : 'service_unreachable');
     }
   }

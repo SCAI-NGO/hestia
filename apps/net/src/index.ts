@@ -4,6 +4,7 @@ export {
   type Forward,
   Forwarder,
   type ForwarderOptions,
+  lookUp,
   NotAllowed,
   Unreachable,
 } from './forward.ts';

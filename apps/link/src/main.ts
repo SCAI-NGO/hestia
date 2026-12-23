@@ -7,6 +7,8 @@ const server = Bun.serve({
   port: Number(process.env.HESTIA_PORT || 8080),
   fetch: relay.fetch,
   websocket: relay.websocket,
+  // Bun's own page would show the error to whoever asked.
+  development: false,
 });
 
 setInterval(() => relay.tick(), 25_000);

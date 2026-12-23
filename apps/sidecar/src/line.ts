@@ -4,6 +4,7 @@ import type { Noise } from 'hestia-noise';
 import {
   EnrolResponse,
   fromBase64Url,
+  linkLimits,
   packRelay,
   Relay,
   RelayClose,
@@ -12,7 +13,7 @@ import {
   unpackRelay,
 } from 'hestia-protocol';
 import * as v from 'valibot';
-import { isAroundHere } from './around.ts';
+import { isAroundHere, lookUpFromHere } from './around.ts';
 import { Connection } from './connection.ts';
 import { Budget } from './http.ts';
 import { askForTarget } from './links.ts';
@@ -54,7 +55,10 @@ export class Line {
     store: Store,
     noise: Noise,
     times: Partial<typeof usual> = {},
-    forwarder: Pick<Forwarder, 'forward'> = new Forwarder({ isBlocked: isAroundHere }),
+    forwarder: Pick<Forwarder, 'forward'> = new Forwarder({
+      isBlocked: (ip) => isAroundHere(ip),
+      lookup: (name) => lookUpFromHere(name),
+    }),
   ) {
     this.#forwarder = forwarder;
     this.#store = store;
@@ -118,7 +122,14 @@ export class Line {
       if (data === relayReady) {
         this.#state = 'online';
         this.#failures = 0;
-      } else if (typeof data !== 'string') this.#heard(socket, new Uint8Array(data));
+      } else if (typeof data !== 'string') {
+        try {
+          this.#heard(socket, new Uint8Array(data));
+        } catch {
+          // Whatever a server says must not end this program.
+          this.#lost(socket);
+        }
+      }
     };
     socket.onclose = ({ code }) => {
       if (this.#socket !== socket) return;
@@ -167,6 +178,11 @@ export class Line {
       if (this.#socket !== socket) return;
       socket.send(new Uint8Array(packRelay(kind, number, content)));
     };
+    // The relay keeps to it by itself, but nobody has to trust it for that.
+    if (this.#connections.size >= linkLimits.apps) {
+      say(Relay.CLOSED);
+      return;
+    }
     const connection: Connection = new Connection({
       noise: this.#noise,
       homeId,

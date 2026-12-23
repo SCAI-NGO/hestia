@@ -1,6 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { afterEach, beforeEach, expect, test } from 'bun:test';
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  closeSync,
+  linkSync,
+  mkdtempSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Locked, Store } from './store.ts';
@@ -135,4 +145,28 @@ test('the services of a configuration file count, and the links stay', () => {
   expect(store.content).toEqual({ ...content, services });
   store.update({ services: [] });
   expect(store.content.services).toEqual(services);
+});
+
+test('what was kept before does not stay on the disk', () => {
+  const store = new Store(folder);
+  store.update(content);
+  const before = openSync(join(folder, 'sidecar.json'), 'r');
+  try {
+    store.update({ links: [] });
+    const left = readFileSync(before);
+    expect(left.length).toBeGreaterThan(100);
+    expect(left.every((byte) => byte === 0)).toBe(true);
+  } finally {
+    closeSync(before);
+  }
+  expect(new Store(folder).content).toEqual({ ...content, links: [] });
+});
+
+test('a copy that somebody has made by a second name stays whole', () => {
+  const store = new Store(folder);
+  store.update(content);
+  const copy = join(folder, 'copy.json');
+  linkSync(join(folder, 'sidecar.json'), copy);
+  store.update({ links: [] });
+  expect(readFileSync(copy, 'utf8')).toContain('marker-key');
 });

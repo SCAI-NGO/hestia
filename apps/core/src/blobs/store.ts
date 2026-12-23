@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import type { Database } from 'bun:sqlite';
 // Blobs are files, since SQLite would copy each of them several times: once into its log and once into the database.
 // The rows say what there is. A file without a row counts for nothing and goes at the next start.
+import { Database } from 'bun:sqlite';
 import { createHash } from 'node:crypto';
 import { constants, readdirSync, rmSync } from 'node:fs';
 import { type FileHandle, mkdir, open, rename, rm, stat } from 'node:fs/promises';
@@ -285,6 +285,26 @@ const noUpload = () => new ApiError(404, 'not_found', 'There is no such upload.'
 /** Apps choose their IDs, so two domains may choose the same one. A domain is no safe name for a folder. */
 const folderOf = ({ space, domain }: { space: string; domain: string }) =>
   createHash('sha256').update(`${space}\0${domain}`).digest('hex').slice(0, 32);
+
+/** For the backup: every complete blob in a tenant's database, `file` below the folder `blobs`, `sha256` in hex. */
+export function blobFiles(database: string): { file: string; size: number; sha256: string }[] {
+  const db = new Database(database);
+  try {
+    return db
+      .query<
+        { space: string; domain: string; id: Uint8Array; size: number; sha256: Uint8Array },
+        []
+      >('SELECT space, domain, id, size, sha256 FROM blobs')
+      .all()
+      .map(({ id, size, sha256, ...of }) => ({
+        file: join(folderOf(of), Buffer.from(id).toString('hex')),
+        size,
+        sha256: Buffer.from(sha256).toString('hex'),
+      }));
+  } finally {
+    db.close();
+  }
+}
 
 const blobRow = (db: Database, of: [string, string], id: string) =>
   db

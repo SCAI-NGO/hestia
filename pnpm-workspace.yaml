@@ -1,5 +1,5 @@
 # Server parts live in apps/ (AGPL-3.0-only), what other apps may build on in packages/ and
-# examples/ (Apache-2.0). e2e/ tests both together in browsers (AGPL-3.0-only).
+# examples/ (Apache-2.0). e2e/ tests both together in browsers, tools/probe from the command line (AGPL-3.0-only).
 # spikes/ is deliberately not part of the workspace: throwaway code with lockfiles of its own.
 packages:
   - apps/*
@@ -7,3 +7,4 @@ packages:
   - packages/*
   - examples/*
   - e2e
+  - tools/probe

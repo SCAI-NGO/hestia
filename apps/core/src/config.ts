@@ -11,6 +11,8 @@ export interface Config {
   /** The largest blob an app may store. */
   readonly maxBlobBytes: number;
   readonly version: string;
+  /** Where to answer with metrics, if anywhere. */
+  readonly metricsAt: { readonly hostname: string; readonly port: number } | undefined;
 }
 
 /** Reads the environment, and refuses at start what would only fail later. */
@@ -45,7 +47,21 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     behindProxy: behindProxy === 'true',
     maxBlobBytes: Number(maxBlobBytes),
     version: read('HESTIA_VERSION') ?? `${versionTxt.trim()}-source`,
+    metricsAt: metricsAt(read('HESTIA_METRICS_LISTEN'), Number(port)),
   };
+}
+
+// Host and port both, so that nobody opens it to a network by leaving something out.
+function metricsAt(value: string | undefined, ownPort: number): Config['metricsAt'] {
+  if (value === undefined) return undefined;
+  const [, bracketed, plain, digits] = /^(?:\[([\da-f:.]+)\]|([\w.-]+)):(\d+)$/i.exec(value) ?? [];
+  const hostname = bracketed ?? plain;
+  const port = Number(digits);
+  if (!hostname || port < 1 || port > 65535) {
+    throw new Error('HESTIA_METRICS_LISTEN must be an address and a port, such as 127.0.0.1:9464');
+  }
+  if (port === ownPort) throw new Error('HESTIA_METRICS_LISTEN needs a port of its own');
+  return { hostname, port };
 }
 
 // The messages never repeat the value: a URL can carry a password. Its origin cannot.

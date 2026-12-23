@@ -14,7 +14,8 @@
     "typecheck": "tsc -p tools && pnpm -r typecheck",
     "build": "pnpm -r build",
     "test": "bun test tools && pnpm -r test",
-    "e2e": "pnpm build && pnpm --filter hestia-e2e e2e"
+    "e2e": "pnpm build && pnpm --filter hestia-e2e e2e",
+    "probe": "bun tools/probe/src/cli.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",

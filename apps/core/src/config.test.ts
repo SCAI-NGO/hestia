@@ -62,6 +62,7 @@ describe('the rest', () => {
       brandName: 'Hestia',
       behindProxy: false,
       maxBlobBytes: 1_073_741_824,
+      metricsAt: undefined,
       version: `${versionTxt.trim()}-source`,
     });
   });
@@ -97,6 +98,28 @@ describe('the rest', () => {
   test.each(['0', '65536', '80a', '8.5'])('refuses HESTIA_PORT=%s', (value) =>
     expect(() => loadConfig({ ...url, HESTIA_PORT: value })).toThrow('HESTIA_PORT'),
   );
+});
+
+describe('where the metrics are', () => {
+  const at = (value?: string) => loadConfig({ ...url, HESTIA_METRICS_LISTEN: value }).metricsAt;
+  test('nowhere, unless asked for', () => {
+    expect(at()).toBeUndefined();
+    expect(at('')).toBeUndefined();
+  });
+  test('at an address and a port', () => {
+    expect(at('127.0.0.1:9464')).toEqual({ hostname: '127.0.0.1', port: 9464 });
+    expect(at('[::1]:9464')).toEqual({ hostname: '::1', port: 9464 });
+  });
+  test.each([
+    '9464',
+    ':9464',
+    '127.0.0.1',
+    '127.0.0.1:0',
+    '127.0.0.1:70000',
+    'http://localhost:9464',
+  ])('refuses %s', (value) => expect(() => at(value)).toThrow('HESTIA_METRICS_LISTEN must be'));
+  test("refuses the server's own port", () =>
+    expect(() => at('127.0.0.1:8080')).toThrow('a port of its own'));
 });
 
 test.each(['0', '-1', '1 GB', '1e9', '1.5'])('refuses %j as the largest blob', (value) =>

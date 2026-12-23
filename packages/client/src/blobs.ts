@@ -157,13 +157,16 @@ export function blobsOf(api: Api, raw: RawBlobs, format: () => Promise<Format>):
       const end = Math.min(range?.end ?? Number.POSITIVE_INFINITY, contentSize(size));
       const start = Math.min(range?.start ?? 0, end);
       const parts: Blob[] = [];
-      // An empty file has a piece as well, which shows that it is meant to be empty.
-      const whole = range === undefined;
-      const until = whole ? chunkCount(size) : Math.ceil(end / chunkBytes);
-      for (let n = from; n < until && (whole || start < end); n++) {
+      // Where a file ends is the server's word until its last piece has been opened. So that one is opened whenever less
+      // comes back than was asked for, even nothing: an app that reads on until nothing comes would take a file that was
+      // cut off for whole. It also shows that an empty file is meant to be empty.
+      const toTheEnd = range === undefined || range.end > contentSize(size);
+      const until = toTheEnd ? chunkCount(size) : Math.ceil(end / chunkBytes);
+      const first = toTheEnd ? Math.min(from, until - 1) : from;
+      for (let n = first; n < until && (toTheEnd || start < end); n++) {
         const place = chunkPlace(n);
         const piece =
-          n === 0
+          n === 0 && from === 0
             ? head.bytes.slice(place.start)
             : (await fetch(place.start, Math.min(place.end, size)))?.bytes;
         // Deleted in the meantime.

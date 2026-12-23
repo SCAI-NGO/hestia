@@ -444,7 +444,7 @@ test('tokens never appear in an error message', …)
 ```
 
 - [ ] **Step 2: Run them.** They fail.
-- [ ] **Step 3: Implement** with `oauth4webapi` for PKCE, state, issuer and token requests. Default store: IndexedDB, database `hestia-client`. A renewal runs inside `navigator.locks.request('hestia-refresh:' + server + domain)` and reads the store again once it has the lock. `hestia-core` is a development dependency only; `pnpm licences` must stay green.
+- [ ] **Step 3: Implement** with `oauth4webapi` for PKCE, state, issuer and token requests. Default store: IndexedDB, database `hestia-client`. A renewal runs inside `navigator.locks.request('hestia-refresh:' + server + '/' + domain)` and reads the store again once it has the lock. `hestia-core` is a development dependency only; `pnpm licences` must stay green.
 - [ ] **Step 4: Run them.** All pass.
 - [ ] **Step 5: Commit** "Add the client SDK: sign-in and records".
 

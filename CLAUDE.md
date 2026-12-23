@@ -36,7 +36,7 @@ pnpm check          # all of the below, as CI
 pnpm lint           # Biome; pnpm format fixes
 pnpm licences
 pnpm typecheck
-pnpm build          # Hestia's own pages, into apps/core/web/dist
+pnpm build          # Hestia's own pages and the example app, each into its dist/
 pnpm test
 ```
 

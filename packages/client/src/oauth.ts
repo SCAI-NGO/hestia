@@ -28,6 +28,7 @@ const PendingSignIns = v.record(
   v.string(),
   v.object({ registration: Registration, verifier: v.string(), startedAt: v.number() }),
 );
+type PendingSignIns = v.InferOutput<typeof PendingSignIns>;
 
 const Tokens = v.object({
   clientId: v.string(),
@@ -111,7 +112,7 @@ export class OAuth {
     const state = oauth.generateRandomState();
     const verifier = oauth.generateRandomCodeVerifier();
     await this.#change(async () => {
-      const pending = await this.#pending();
+      const pending = recent((await this.#get('pending', PendingSignIns)) ?? {});
       pending[state] = { registration, verifier, startedAt: Date.now() };
       await this.#set('pending', pending);
       // Until the person comes back. Should the server have forgotten the app, nobody does, and the next attempt
@@ -180,11 +181,14 @@ export class OAuth {
 
     // Also without an answer: this clears away sign-ins that were given up.
     const started = await this.#change(async () => {
-      const pending = await this.#pending();
+      const stored = (await this.#get('pending', PendingSignIns)) ?? {};
+      const pending = recent(stored);
       // The state comes from the address, where anyone can write "constructor".
       const found = Object.hasOwn(pending, state) ? pending[state] : undefined;
       delete pending[state];
-      await this.#set('pending', pending);
+      if (Object.keys(pending).length < Object.keys(stored).length) {
+        await this.#set('pending', pending);
+      }
       return found;
     });
     if (!answer) return 'nothing-to-do';
@@ -316,19 +320,18 @@ export class OAuth {
     return this.#options.store.set(this.#key(name), value);
   }
 
-  /** The sign-ins still under way, by their state. */
-  async #pending() {
-    const all = (await this.#get('pending', PendingSignIns)) ?? {};
-    const now = Date.now();
-    return Object.fromEntries(
-      Object.entries(all).filter(([, { startedAt }]) => now - startedAt < pendingMs),
-    );
-  }
-
   /** For reading and writing the store in one go. Never held during a request, unlike the lock of a renewal. */
   #change<T>(work: () => Promise<T>): Promise<T> {
     return this.#options.locks.request(`hestia-store:${this.#place}`, work) as Promise<T>;
   }
+}
+
+/** Those that are not too old yet. */
+function recent(pending: PendingSignIns): PendingSignIns {
+  const now = Date.now();
+  return Object.fromEntries(
+    Object.entries(pending).filter(([, { startedAt }]) => now - startedAt < pendingMs),
+  );
 }
 
 const answerFields = ['code', 'state', 'iss', 'error', 'error_description'];
@@ -337,8 +340,10 @@ const answerFields = ['code', 'state', 'iss', 'error', 'error_description'];
  * `address` if it is on the server itself; anything else is refused. The page goes there and secrets are sent there, so
  * a hostile server could otherwise run a `javascript:` address in the app's origin, where its keys are.
  */
-function ownAddress(server: string, address: string | undefined, base?: string): string {
-  const href = address && URL.canParse(address, base) ? new URL(address, base).href : '';
+function ownAddress(server: string, address: unknown, base?: string): string {
+  // The metadata is JSON that nobody has checked: it can hold anything, whatever its type says.
+  const known = typeof address === 'string' && address !== '' && URL.canParse(address, base);
+  const href = known ? new URL(address, base).href : '';
   // Compared as text: a blob: address has the origin of the page inside it, and `origin` leaves out a user name.
   if (!href.startsWith(`${server}/`)) {
     throw new HestiaError('refused', 'The server names an address that is not its own.');

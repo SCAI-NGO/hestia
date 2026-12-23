@@ -14,6 +14,11 @@ export function needsHeader(path: string): boolean {
   return /\.(?:[cm]?[jt]sx?|css|html|sh|rs)$/.test(path) || /(?:^|\/)Dockerfile$/.test(path);
 }
 
+/** Whether a package is Apache-2.0 and shipped or copied, so that its dependencies must fit. Spikes are neither. */
+export function checksDependencies(folder: string): boolean {
+  return folder.startsWith('packages/') || folder.startsWith('examples/');
+}
+
 /** The licence named in the first three lines, or null. */
 export function headerLicence(text: string): string | null {
   const head = text.split('\n', 3).join('\n');
@@ -30,6 +35,8 @@ const compatible = new Set([
   'BlueOak-1.0.0',
   'CC0-1.0',
   'Unlicense',
+  // Fonts only. They may be bundled with software under any licence and keep their own.
+  'OFL-1.1',
 ]);
 
 /**

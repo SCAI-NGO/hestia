@@ -45,11 +45,13 @@ if (!(await hestia.signedIn())) {
 | `code` | What it means | What to do |
 |---|---|---|
 | `signed_out` | There is no access, or it has ended | Offer to connect again |
-| `unreachable` | No answer within 30 seconds, or the server is failing. The access is kept. | Try again later |
+| `unreachable` | No answer in time, or the server is failing. The access is kept. | Try again later |
 | `too_large` | A record, the batch or the answer is too large; nothing was written | Send fewer records at a time |
 | `refused` | Anything else; the message says why | Usually a mistake in the app, or the wrong address |
 
-**After `unreachable`, a write may still have happened:** perhaps only the answer was lost. Writing it again then shows a conflict with your own record. Compare `current` with what you sent before you ask the person. The 30 seconds include the transfer, so on a slow line send less at a time.
+**After `unreachable`, a write may still have happened:** perhaps only the answer was lost. Writing it again then shows a conflict with your own record. Compare `current` with what you sent before you ask the person.
+
+Reading and writing records may take two minutes, signing in and renewing the access 30 seconds. Both include the transfer, so on a slow line send less at a time.
 
 A browser does not tell an app why it hides an answer. An address where something other than Hestia runs can therefore come out as `unreachable`, too. So does a server that was set up anew with an empty database: `signOut()` and connecting again helps there, usually at the second attempt: the first one shows that the server has forgotten the app.
 

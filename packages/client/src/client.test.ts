@@ -347,6 +347,22 @@ describe('coming back from Hestia', () => {
     expect(JSON.stringify([...store.entries])).not.toContain('verifier');
   });
 
+  test('a page load that changes nothing writes nothing', async () => {
+    const set = spyOn(store, 'set');
+    expect(await open().completeSignIn()).toBe('nothing-to-do');
+    const hestia = open();
+    await hestia.signIn();
+    const answer = await decide();
+    set.mockClear();
+    // A sign-in still under way, on an ordinary page load and with another server's answer.
+    expect(await open().completeSignIn()).toBe('nothing-to-do');
+    page.url = answer;
+    const other = open({ server: 'https://other.example' });
+    expect(await other.completeSignIn()).toBe('nothing-to-do');
+    expect(set).not.toHaveBeenCalled();
+    expect(await hestia.completeSignIn()).toBe('signed-in');
+  });
+
   test('with two servers on one page each takes only its own answer', async () => {
     const other = open({ server: 'https://other.example' });
     const hestia = open();
@@ -486,6 +502,32 @@ test('signOut forgets the tokens', async () => {
 });
 
 describe('when the server does not answer as it should', () => {
+  test('records get two minutes, signing in and renewing 30 seconds', async () => {
+    const waits: Record<string, number[]> = {};
+    let last = 0;
+    const timeout = AbortSignal.timeout.bind(AbortSignal);
+    spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+      last = ms;
+      return timeout(ms);
+    });
+    intercept = ({ path }) => {
+      waits[path] = [...new Set([...(waits[path] ?? []), last])];
+      return undefined;
+    };
+    const hestia = await connect();
+    pass(11 * minutes);
+    await hestia.records.write([item(1)]);
+    await hestia.records.get([ref(1)]);
+    expect(waits).toEqual({
+      '/.well-known/hestia': [30_000],
+      '/.well-known/oauth-authorization-server': [30_000],
+      '/oauth/register': [30_000],
+      '/oauth/token': [30_000],
+      '/api/v1/records/batch': [120_000],
+      '/api/v1/records/get': [120_000],
+    });
+  });
+
   test('no server gives unreachable and keeps the tokens', async () => {
     const hestia = await connect();
     const answers = [
@@ -556,6 +598,10 @@ describe('when the server does not answer as it should', () => {
       '/oauth/relative',
       '',
       undefined,
+      7,
+      [`${server}/oauth`],
+      // Turning this one into text throws.
+      { toString: 7 },
     ];
     test.each(['authorization_endpoint', 'token_endpoint', 'registration_endpoint'])(
       '%s',
@@ -590,7 +636,9 @@ describe('when the server does not answer as it should', () => {
           call.path === path ? Response.json({ ...discovery, api }) : undefined;
         return failure(open().records.get([ref(1)]));
       };
-      const elsewhere = wrong.filter((value) => value?.includes(':')) as string[];
+      const elsewhere = wrong.filter(
+        (value): value is string => typeof value === 'string' && value.includes(':'),
+      );
       for (const api of ['//other.example/api', 'http://[', ...elsewhere]) {
         expect((await ask(api)).code).toBe('refused');
         expect(calls.filter((call) => call.path !== path)).toEqual([]);

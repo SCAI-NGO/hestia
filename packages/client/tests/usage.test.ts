@@ -41,10 +41,10 @@ test('without room, writing fails with `full`, while reading and deleting go on'
   expect(left).toBeLessThan(30_000);
 
   for (const work of [
-    hestia.records.write([note('two', 60_000)]),
-    hestia.blobs.upload('file', new Blob([new Uint8Array(60_000)])),
+    () => hestia.records.write([note('two', 60_000)]),
+    () => hestia.blobs.upload('file', new Blob([new Uint8Array(60_000)])),
   ]) {
-    const error = await work.then(
+    const error = await work().then(
       () => undefined,
       (thrown: unknown) => thrown,
     );

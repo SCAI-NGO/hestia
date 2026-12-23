@@ -19,12 +19,14 @@ This table is about what an app stores. [Calls to the internet](#calls-to-the-in
 
 ## What the server does see
 
-An **admin** of a server for several people sees on its page: names, roles, who is suspended or removed, when each account was made, how much space it uses, open invitations and what admins did. Not when somebody signed in, nor which apps they use.
+An **admin** of a server for several people sees on its page: names, roles, who is suspended or removed, when each account was made, how much space it uses and may use, open invitations and what admins did; how much is free on the disk, and when the last backup was made. Not when somebody signed in, nor which apps they use.
 
 | What | Kept |
 |---|---|
 | Username, when the account was made, a record to check the password against | Until the account is deleted |
 | On a server for several people: each one's role, whether they are suspended or removed, and since when they are removed | Until the account is deleted, 30 days after a removal |
+| How much each app of a person has stored, and a limit an admin has set for the person | Until the data or the account is deleted |
+| When the last backup was made | Until the next one |
 | Open invitations: a hash of the link, the role, a suggested username, who made it and until when it works | Until used or withdrawn, or within an hour after it has run out |
 | What admins did: who invited, suspended, removed and so on, and when. Accounts by their number, no names | A year |
 | Name, address and domain of each app that was let in, and when | Until the data is deleted; the access itself until it ends |
@@ -41,6 +43,10 @@ An **admin** of a server for several people sees on its page: names, roles, who 
 | Which addresses on the internet each app may reach through Hestia, or has asked for | Until withdrawn, or the app is removed; unanswered ones for a week |
 | Network addresses, to slow down guessing | In memory only, never written |
 | **When something is written, how often, and by which device's access** | Not written down, but visible to whoever watches the running server |
+
+**An app** learns how much it has stored, and how much room the person has left in all their apps together, if there is a limit.
+
+**A backup** holds everything above and what the table at the top says, and nothing readable of what apps encrypt. Which language and colours someone has chosen stays in their browser.
 
 **What is deleted leaves the disk as well:** the databases overwrite it, and their logs are emptied once an hour. Backups, snapshots and the way an SSD works may keep it longer.
 

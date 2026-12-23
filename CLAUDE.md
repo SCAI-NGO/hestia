@@ -28,7 +28,7 @@ A small self-hosted, content-blind backend for web apps: TypeScript on Bun, SQLi
 - `README.md` stays current with every change; what users notice goes into `CHANGELOG.md`.
 - A lasting decision gets a record in `docs/adr/`, in the same pull request. A changed decision is a new record.
 - Specs in `docs/superpowers/specs/`, plans in `docs/superpowers/plans/`, spike results in `docs/spikes/`.
-- **Interfaces look like Kumbukumbu's** web app: its colour tokens, IBM Plex, its components' shapes. Its customising options come after the walking skeleton.
+- **Interfaces look like Kumbukumbu's** web app: its colour tokens, IBM Plex, its components' shapes. Its languages and colour schemes are in `apps/ui`; a new text goes into all twelve languages (`docs/adr/0046`).
 
 ```sh
 pnpm install

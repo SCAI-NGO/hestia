@@ -10,6 +10,15 @@ Nothing released yet. The first version is for one person on their own server, o
 
 - **Share a server with others:** with `HESTIA_GROUP=on` an admin invites people by a link or a QR code. Each has a space of their own that nobody else can read, the admin included. Admins can suspend someone at once, or remove them, who then has 30 days to fetch their data before it is deleted. Every such change asks for the admin's password.
 - **A forgotten password is no longer the end:** an admin, or `cli.ts link` on the server, makes a link to set a new one. It ends all sign-ins and app accesses of that account and leaves the data, which it cannot open.
+- **Back up and restore:** one command puts everything into one file while the server goes on working, another checks whether it is whole, and a third brings it back. After a restore everybody signs in again, a device you had locked out stays out, and devices bring back what the backup lacks if their app is built for it. The README says how. Copying the data folder does none of this.
+- **Limit how much each person stores,** for everybody with `HESTIA_SPACE_LIMIT_BYTES`, or for one person on the page "People". Without room nothing new is stored; reading, deleting and signing in go on.
+- **A full disk no longer stops the server:** Hestia stores nothing new once less than 256 MiB are free (`HESTIA_DISK_RESERVE_BYTES`), so that people can still sign in, read and delete.
+- **See what each app has stored, and delete all of it,** on Hestia's page. With every device and the recovery key lost, the app can so begin anew instead of being locked for good.
+- **Change your password** on Hestia's page. Other browsers are signed out; your apps stay connected.
+- **Admins see how the server is doing:** how much is free on the disk, and when the last backup was made.
+- **Twelve languages,** for Hestia's pages and those of the program at home: English, German, French, Spanish, Italian, Ukrainian, Bulgarian, Japanese, Portuguese (Brazil), Korean, Chinese (Taiwan) and Swahili. The browser's language comes first; another one can be chosen at the foot of each page. No native speaker has read the translations yet.
+- **Seventeen colour schemes,** those of Kumbukumbu, one for light and one for dark if you like.
+- **Apps can ask how much they have stored,** with `usage()` in `hestia-client`, and learn from the error `full` that there is no room.
 - **A link to your app on Hestia's page,** with `HESTIA_APP_URL`.
 - **Hestia starts with one command,** `docker compose up`, and you need nothing but Docker. At home it answers your own computer only; on a server with a domain, two lines in `.env` open it to the network with an https certificate it gets by itself. The example app can start along with it.
 - **Pages to set up and sign in,** on phones and large screens, light or dark as your system is. Password managers can fill them in. They show the name set in `HESTIA_BRAND_NAME`.

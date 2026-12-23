@@ -2,7 +2,7 @@
 
 A small self-hosted server that keeps encrypted data for any web app, handles login, makes API calls that browsers block, and lets people reach services on their own computers at home. What an app encrypts before it sends it, Hestia cannot read. The client library, `hestia-client`, encrypts everything; an app that does without it has to do so itself.
 
-> **Status: before the first release.** One person can claim a new server, sign in and let apps in. Apps keep encrypted records and files there, in step on all of the person's devices; an example app shows it with one note. Nobody outside the project has audited it (there are two audits of our own, [of the server and the library](docs/audits/2026-12-23-before-0.1.0-pre.1.md) and [of the home link](docs/audits/2026-12-23-home-link.md)), there is no backup yet, and a later version may not read today's data. **Made-up data only.**
+> **Status: before the first release.** One person can claim a new server, sign in and let apps in. Apps keep encrypted records and files there, in step on all of the person's devices; an example app shows it with one note. Nobody outside the project has audited it (there are two audits of our own, [of the server and the library](docs/audits/2026-12-23-before-0.1.0-pre.1.md) and [of the home link](docs/audits/2026-12-23-home-link.md)), and a later version may not read today's data. **Made-up data only.**
 
 Hestia is a project of Second Circuit AI. It is not related to the Hestia Control Panel.
 
@@ -79,7 +79,7 @@ If one of the two lines is missing or wrong, Hestia does not open up without htt
 
 If [Traefik](https://traefik.io) 3.6 or newer already answers ports 80 and 443 on your server, take [`compose.traefik.yaml`](compose.traefik.yaml) instead. It is the only file you need, also for Komodo or Portainer, and it runs ready-made images, so nothing is built.
 
-> **There are no published images yet.** They come with 0.1.0-pre.1, privately at first: the server then has to sign in once with `docker login ghcr.io` and a token that may read packages.
+> **Until 0.1.0-pre.2 is out,** take this file from the tag [`v0.1.0-pre.1`](https://github.com/SCAI-NGO/hestia/tree/v0.1.0-pre.1), which goes with the images of that version. The file here needs `hestia-link` and `hestia-proxy` as well, and these exist only as `:master` so far. The images are public, for amd64 only.
 
 1. Put the settings next to it, in a file `.env`:
 
@@ -125,7 +125,53 @@ A family, a club or a small team can share one Hestia. Add `HESTIA_GROUP=on` to 
 - **Suspending** shuts someone out at once. **Removing** lets them fetch what is theirs for 30 days, then deletes it.
 - **A forgotten password:** an admin makes a new sign-in link. If that is you, make one on the server: `docker compose exec core bun src/cli.ts link <username>`. This works for a server with one person, too.
 
-Before you invite anybody: an admin and the operator can still *delete or overwrite* what others store. [Calls to the internet](#calls-to-the-internet) pass this server readably; for a group, `HESTIA_PROXY=off` is the clean choice. There are no limits yet for how much one person stores.
+Before you invite anybody: an admin and the operator can still *delete or overwrite* what others store. [Calls to the internet](#calls-to-the-internet) pass this server readably; for a group, `HESTIA_PROXY=off` is the clean choice. And think about [how much each may store](#how-much-people-may-store).
+
+## How much people may store
+
+- **For everybody:** `HESTIA_SPACE_LIMIT_BYTES` in `.env`. Without it, there is no limit.
+- **For one person:** an admin sets it on "People", in GB. It replaces the one for everybody, upwards too.
+- **What counts:** the encrypted content, and beside it 512 bytes for each record and 4 KiB for each file. All apps of a person together.
+- **When it is full,** nothing new can be stored. Reading, deleting, making something smaller and signing in go on, and keys can always be stored, so that nobody is stopped from adding a device.
+- **The disk:** Hestia stops storing while 256 MiB are still free (`HESTIA_DISK_RESERVE_BYTES`), for the same reason. It can't know what else fills that disk.
+
+Everyone sees on their page what each app has stored, and can **delete all of it**. That is also the way out for whoever has lost every device and the recovery key: the data is lost, but the app can begin anew. Admins see how much is free, and when the last backup was made.
+
+## Back up and restore
+
+**Hestia makes no backups by itself.** One command puts everything into one file, while the server goes on working:
+
+```sh
+docker compose exec -T core bun src/cli.ts backup > hestia-$(date +%F).tar
+```
+
+Do this regularly, before each update, and keep the file on another machine. What apps have stored is encrypted in it, but it also holds the names of the accounts, the records passwords are checked against and the key that signs accesses. So encrypt it, for example with [age](https://age-encryption.org): `… backup | age -r <your key> > hestia.tar.age`.
+
+Whether a backup is whole, tried on the file itself (`verify` without the dash looks at the running server's data instead):
+
+```sh
+docker compose exec -T core bun src/cli.ts verify - < hestia-2026-12-24.tar
+```
+
+To bring it back, the server has to be stopped:
+
+```sh
+docker compose stop core
+docker compose run --rm -T --no-deps core bun src/cli.ts restore < hestia-2026-12-24.tar
+docker compose up -d
+```
+
+This is for a server without data, such as a new one. With `restore --replace` it also takes the place of what is there, which is put aside in the same volume; the command says where, and you delete it when all is well.
+
+- **Everybody signs in again and connects their apps again.** A device that had been locked out after the backup does not get back in.
+- **What a device still has comes back with it.** Apps that use `hestia-client` learn that the server was restored, and send what it has lost, if they are built for it.
+- **The rest is as it was then:** passwords, admins, who was suspended, home links, allowed addresses. Look through them.
+
+> **Don't copy the volume and put it back instead.** The databases are changed while you copy, and the server would not know that it is an older one: devices then miss changes without a word, and a device you had locked out is let in again.
+
+## Languages and colours
+
+Hestia's pages, and those of the program at home, speak English, German, French, Spanish, Italian, Ukrainian, Bulgarian, Japanese, Portuguese (Brazil), Korean, Chinese (Taiwan) and Swahili: the browser's language at first, another one at the foot of each page. The seventeen colour schemes are there, too. Each browser remembers its own choice; the server does not learn it. The translations were made by an AI and have not been read by native speakers yet: corrections are welcome.
 
 ## Stop, update, remove
 
@@ -136,6 +182,8 @@ docker compose --profile example down                      # stop; the data stay
 docker compose --profile example up -d                     # start again
 git pull && docker compose --profile example up -d --build # update
 ```
+
+**[Make a backup](#back-up-and-restore) before you update.** There is no way back to an older version without one.
 
 The data is in the Docker volume `hestia_hestia-data`, not in this folder: the databases, the keys for signing in and what apps have stored. The certificates are in `hestia_caddy-data`. A second clone on the same machine uses the same data, and removing it from either removes it for both. The example app's key is in your browser only.
 
@@ -151,13 +199,13 @@ After that you can delete the folder.
 
 | Folder | What | Licence |
 |---|---|---|
-| `apps/core` | The server: so far the account (`/auth/…`), connecting apps (`/.well-known/…`, `/oauth/…`), their records (`/api/v1/records/batch`, `/get` and `/changes`), files (`/api/v1/blobs`), a live signal when something changes (`/api/v1/events`), key envelopes (`/api/v1/envelopes`), ending all other accesses (`/api/v1/connections/end-others`) and `GET /healthz` | AGPL-3.0-only |
+| `apps/core` | The server: so far the account (`/auth/…`), connecting apps (`/.well-known/…`, `/oauth/…`), their records (`/api/v1/records/batch`, `/get` and `/changes`), files (`/api/v1/blobs`), a live signal when something changes (`/api/v1/events`), key envelopes (`/api/v1/envelopes`), how much is stored (`/api/v1/usage`), ending all other accesses (`/api/v1/connections/end-others`) and `GET /healthz`. Backups are in `src/cli.ts` | AGPL-3.0-only |
 | `apps/core/web` | The server's own pages: set up, sign in and approve an app | AGPL-3.0-only |
 | `apps/link` | The relay of the home link: passes on what it cannot read, and keeps nothing | AGPL-3.0-only |
 | `apps/proxy` | Makes the calls that browsers block, to addresses the person has allowed (`/api/v1/proxy`), and keeps nothing | AGPL-3.0-only |
 | `apps/net` | Where a proxy may go, and which headers it passes on; for Hestia's and the one at home | AGPL-3.0-only |
 | `apps/sidecar` | The program at home: holds the line to Hestia, and lets in the apps you linked. Also makes calls to the internet for them. With pages of its own in `apps/sidecar/web` | AGPL-3.0-only |
-| `apps/ui` | Colours, fonts, shapes and forms that both sets of pages share | AGPL-3.0-only |
+| `apps/ui` | Colours, fonts, shapes, forms and languages that both sets of pages share | AGPL-3.0-only |
 | `packages/protocol` | The list of service classes and the wire format, as far as it exists | Apache-2.0 |
 | `packages/client` | The client library for web apps, `hestia-client`: signing in, the key, encrypted records and files ([how to use it](packages/client/README.md)) | Apache-2.0 |
 | `packages/vault` | Encryption and the lock on the key, `hestia-vault`; works with any backend ([the format](packages/vault/README.md)) | Apache-2.0 |
@@ -211,6 +259,8 @@ CI runs all six on every pull request that changes code.
 - **A real server with a domain and its certificate,** with Caddy or with Traefik.
 - **A call by either proxy to a real address on the internet.** The tests have only made-up ones; the check of certificates and of addresses is tested apart from that.
 - **Password managers and screen readers.**
+- **A disk that is really full.** The tests only pretend; and a backup of many gigabytes was never made.
+- **The translations,** beyond being complete.
 
 ## Configuration
 
@@ -228,6 +278,8 @@ With Docker Compose the settings go into a file `.env`; [`.env.example`](.env.ex
 | `HESTIA_BRAND_NAME` | The name people see | `Hestia` |
 | `HESTIA_METRICS_PORT` | With `compose.metrics.yaml`: the port for [metrics](#metrics) on this computer | `9464` |
 | `HESTIA_MAX_BLOB_BYTES` | The largest file an app may store, in bytes | `1073741824` (1 GiB) |
+| `HESTIA_SPACE_LIMIT_BYTES` | [How much each person may store](#how-much-people-may-store), in bytes | none, no limit |
+| `HESTIA_DISK_RESERVE_BYTES` | How much stays free on the disk, in bytes; `0` switches this off | `268435456` (256 MiB) |
 | `HESTIA_HOME_LINK` | `off` if nobody shall reach their own computers through this server | `on` |
 | `HESTIA_PROXY` | `off` if this server shall make no calls for apps | `on` |
 | `HESTIA_GROUP` | `on` if [several people](#several-people-on-one-server) share this server | `off` |
@@ -242,6 +294,8 @@ The server itself, started without Compose, reads these. Compose sets all but th
 | `HESTIA_PORT` | The port to listen on | `8080` |
 | `HESTIA_BRAND_NAME` | The name people see | `Hestia` |
 | `HESTIA_MAX_BLOB_BYTES` | The largest file an app may store, in bytes | `1073741824` (1 GiB) |
+| `HESTIA_SPACE_LIMIT_BYTES` | How much each person may store, in bytes, unless an admin says otherwise | none, no limit |
+| `HESTIA_DISK_RESERVE_BYTES` | How much stays free on the disk that holds `HESTIA_DATA_DIR`; `0` switches this off | `268435456` (256 MiB) |
 | `HESTIA_HOME_LINK` | `off` leaves out everything for home links | `on` |
 | `HESTIA_PROXY` | `off` leaves out everything for the proxy, `apps/proxy`, a program of its own | `on` |
 | `HESTIA_GROUP` | `on` brings invitations and a page about people for admins | `off` |

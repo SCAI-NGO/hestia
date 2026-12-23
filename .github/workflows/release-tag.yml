@@ -1,0 +1,39 @@
+name: Release tag
+
+# Merging a release pull request is the release: this sets its tag and has the images built (docs/adr/0039). Every other
+# push that touches one of the two files ends without a tag; tools/release-tag.sh says why in the log.
+on:
+  push:
+    branches: [master]
+    paths: [version.txt, CHANGELOG.md]
+
+permissions: {}
+
+# In the order of the merges, or a later commit could get the tag of the one before it.
+concurrency:
+  group: release-tag
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    name: Tag a release
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      # Pushes the tag.
+      contents: write
+      # Starts docker.yml.
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set the tag
+        id: release
+        run: tools/release-tag.sh >> "$GITHUB_OUTPUT"
+      # GitHub starts no workflow for a tag pushed with GITHUB_TOKEN, but does for a workflow_dispatch sent with it. Run
+      # on the tag, docker.yml does what it does for a tag pushed by hand.
+      - name: Have the images built
+        if: steps.release.outputs.tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: gh workflow run docker.yml --ref "$TAG"

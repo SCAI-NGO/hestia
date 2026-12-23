@@ -241,6 +241,8 @@ histogram_quantile(0.95, sum by (le, route) (rate(hestia_http_request_duration_s
 
 `version.txt` names the version being built. Until 1.0.0, pull requests go to `master`; from then on `master` holds released code only ([ADR 0015](docs/adr/0015-versions-and-branches-as-in-kumbukumbu.md)). Every pull request that changes code builds the image and starts the stack with it. Images are published only once the repository's variable `PUBLISH_IMAGES` is `true`: `:prerelease` follows the highest version of all, `:latest` the highest stable one.
 
+To release, merge a pull request into `master` that sets `version.txt` and gives that version's entry in `CHANGELOG.md` its date: `## 0.1.0 (2026-12-30)`. For a pre-release, setting `version.txt` to `0.1.0-pre.2` is enough. The tag is then set and the images are built by themselves ([ADR 0039](docs/adr/0039-merging-a-release-sets-its-tag.md)). If the build fails, start "Docker Build & Push" again on that tag, under Actions.
+
 While this repository is private, images are published without a signature and without the list of their components: signing would write the repository's name into a public log for good. Pin such an image by its digest. Once the repository is public, each image is signed by the workflow that built it, and so is the list of its components (SPDX). With [cosign](https://docs.sigstore.dev/cosign/) 3:
 
 ```sh

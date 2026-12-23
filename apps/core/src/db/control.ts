@@ -44,6 +44,7 @@ const schema = `
     created_at INTEGER NOT NULL,
     approved_at INTEGER
   ) STRICT;
+  CREATE INDEX clients_pending ON clients (created_at) WHERE approved_at IS NULL;
   CREATE TABLE grants (
     id TEXT PRIMARY KEY,
     client_id TEXT NOT NULL REFERENCES clients,
@@ -67,6 +68,7 @@ const schema = `
     created_at INTEGER NOT NULL,
     used_at INTEGER
   ) STRICT;
+  CREATE INDEX refresh_tokens_grant ON refresh_tokens (grant_id);
   CREATE TABLE audit_log (
     id TEXT PRIMARY KEY,
     at INTEGER NOT NULL,

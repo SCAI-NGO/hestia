@@ -5,10 +5,12 @@ import { Hono } from 'hono';
 import { authRoutes } from './auth/routes.ts';
 import type { Config } from './config.ts';
 import type { TenantPool } from './db/pool.ts';
+import { openToAll, openToApproved } from './http/cors.ts';
 import { ApiError, onError } from './http/errors.ts';
 import { Limiter, networkOf } from './http/limiter.ts';
 import { pages } from './http/pages.ts';
 import { sameOrigin, securityHeaders } from './http/security.ts';
+import { discoveryRoutes, oauthRoutes } from './oauth/routes.ts';
 
 export interface AppDeps {
   readonly config: Config;
@@ -52,9 +54,16 @@ export function createApp({
   });
   app.use('/auth/*', sameOrigin(config.publicUrl));
   app.use('/oauth/approve/*', sameOrigin(config.publicUrl));
+  // An app must find the server and register before anyone can approve it.
+  for (const path of ['/.well-known/*', '/oauth/jwks', '/oauth/register']) {
+    app.use(path, openToAll);
+  }
+  for (const path of ['/oauth/token', '/api/v1/*']) app.use(path, openToApproved(control));
 
   app.get('/healthz', (c) => c.json({ status: 'ok', version: config.version }));
   app.route('/auth', authRoutes({ config, control, tenants, now }, limiter));
+  app.route('/.well-known', discoveryRoutes(config));
+  app.route('/oauth', oauthRoutes({ config, control, now }, limiter));
   app.route('/', pages(pagesDir));
   return app;
 }

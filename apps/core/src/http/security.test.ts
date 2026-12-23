@@ -40,5 +40,5 @@ test('a change without any origin is refused too', async () => {
 test('reading and the rest of OAuth do not need the origin', async () => {
   const Origin = 'https://app.example';
   expect((await server.get('/auth/state', { Origin })).status).toBe(200);
-  expect((await server.post('/oauth/token', {}, { Origin })).status).toBe(404);
+  expect((await server.post('/oauth/token', {}, { Origin })).status).toBe(400);
 });

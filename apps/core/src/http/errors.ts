@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import type { ErrorBody } from 'hestia-protocol';
+import type { ErrorBody, OAuthErrorBody } from 'hestia-protocol';
 import type { Context } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import * as v from 'valibot';
@@ -23,8 +23,15 @@ export class ApiError extends Error {
   }
 }
 
+/** An error in the form OAuth clients expect; `code` is one of the OAuth standards' own. */
+export class OAuthError extends ApiError {}
+
 /** Turns whatever was thrown into an answer; what nobody expected goes to the log, without the request. */
 export function onError(error: Error, c: Context): Response {
+  if (error instanceof OAuthError) {
+    const body: OAuthErrorBody = { error: error.code, error_description: error.message };
+    return c.json(body, error.status, error.headers);
+  }
   if (error instanceof ApiError) {
     const body: ErrorBody = { error: { code: error.code, message: error.message } };
     return c.json(body, error.status, error.headers);

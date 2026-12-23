@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+// What the control database and the organisations' databases have in common.
+import { Database } from 'bun:sqlite';
+import { randomBytes } from 'node:crypto';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+
+/** A random 128-bit ID in base64url. */
+export function newId(): string {
+  return randomBytes(16).toString('base64url');
+}
+
+/**
+ * Brings the schema up to date. `PRAGMA user_version` counts the steps already run, so a released
+ * step is never edited: a change is a new step.
+ */
+export function migrate(db: Database, steps: readonly string[]): void {
+  const row = db.query<{ user_version: number }, []>('PRAGMA user_version').get();
+  const version = row?.user_version ?? 0;
+  if (version > steps.length) {
+    throw new Error('the database was written by a newer version');
+  }
+  if (version === steps.length) return;
+  db.transaction(() => {
+    for (const step of steps.slice(version)) db.run(step);
+    db.run(`PRAGMA user_version = ${steps.length}`);
+  })();
+}
+
+/** Opens `file` in `folder`, creating both if need be, with durable commits. */
+export function openDatabase(folder: string, file: string, steps: readonly string[]): Database {
+  mkdirSync(folder, { recursive: true, mode: 0o700 });
+  const db = new Database(join(folder, file));
+  try {
+    db.run('PRAGMA journal_mode = WAL');
+    db.run('PRAGMA foreign_keys = ON');
+    db.run('PRAGMA synchronous = FULL');
+    migrate(db, steps);
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+  return db;
+}

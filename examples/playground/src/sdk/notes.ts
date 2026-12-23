@@ -16,8 +16,7 @@ export interface Note {
 /** What the server has instead. Without a text it was deleted, or does not open. */
 export type Theirs = Omit<Note, 'text'> & { readonly text: string | null };
 export type Saved =
-  | { readonly kind: 'saved' }
-  | { readonly kind: 'conflict'; readonly current: Theirs };
+  { readonly kind: 'saved' } | { readonly kind: 'conflict'; readonly current: Theirs };
 
 const textOf = (value: unknown): string | null =>
   // Another version of the app may have written it, so its shape is checked like any input.

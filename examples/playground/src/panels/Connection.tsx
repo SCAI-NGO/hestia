@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { useState } from 'react';
-import { Field, Panel, useTask } from '../components.tsx';
+import { useContext, useState } from 'react';
+import { Field, Panel, Refresh, useTask } from '../components.tsx';
 import { type Connection as Connected, type Create, connect } from '../sdk/connect.ts';
 import source from '../sdk/connect.ts?raw';
 
@@ -8,15 +8,14 @@ export function Connection({
   connection,
   signedIn,
   create,
-  onSignedOut,
 }: {
   connection: Connected;
   signedIn: boolean;
   create: Create;
-  onSignedOut: () => void;
 }) {
+  const refresh = useContext(Refresh);
   const [address, setAddress] = useState(connection.server);
-  const task = useTask(onSignedOut, connection.problem);
+  const task = useTask(connection.problem);
   return (
     <Panel
       title="Connection"
@@ -34,8 +33,9 @@ export function Connection({
             disabled={task.busy}
             onClick={() =>
               task.run(async () => {
+                connection.hestia.vault.lock();
                 await connection.hestia.signOut();
-                onSignedOut();
+                await refresh();
                 return 'Disconnected. What you stored stays on the server.';
               })
             }

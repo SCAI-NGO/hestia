@@ -3,7 +3,15 @@
 // For tests only: one person's Hestia in memory, with as many devices as a test needs, in the form of the SDK. There
 // is no encryption in it. The SDK is tested against the real server in its own package, and this app in e2e/.
 import { HestiaError, limits } from 'hestia-client';
-import type { DeviceCode, Hestia, Opened, Proof, VaultState, Write, Written } from './sdk/planned.ts';
+import type {
+  DeviceCode,
+  Hestia,
+  Opened,
+  Proof,
+  VaultState,
+  Write,
+  Written,
+} from './sdk/planned.ts';
 
 interface Row {
   readonly collection: string;
@@ -91,7 +99,10 @@ export class FakeServer {
 
   get(refs: { collection: string; key: string }[]) {
     const rows = refs.map(({ collection, key }) => this.#rows.get(`${collection}/${key}`));
-    return { epoch: String(this.#epoch), records: rows.map((row) => (row ? this.#open(row) : null)) };
+    return {
+      epoch: String(this.#epoch),
+      records: rows.map((row) => (row ? this.#open(row) : null)),
+    };
   }
 
   changes(since: number) {
@@ -134,7 +145,11 @@ export class FakeServer {
   }
 
   blobs() {
-    const blobs = [...this.#blobs].map(([id, { content, day }]) => ({ id, size: content.size, day }));
+    const blobs = [...this.#blobs].map(([id, { content, day }]) => ({
+      id,
+      size: content.size,
+      day,
+    }));
     return { epoch: String(this.#epoch), blobs, more: false };
   }
 
@@ -171,7 +186,8 @@ export class FakeDevice implements Hestia {
   readonly onChange = (listener: () => void) => this.#server.listen(listener);
 
   readonly records: Hestia['records'] = {
-    write: async (items, { mode = 'all' } = {}) => this.#open(() => this.#server.write(items, mode)),
+    write: async (items, { mode = 'all' } = {}) =>
+      this.#open(() => this.#server.write(items, mode)),
     get: async (refs) => this.#open(() => this.#server.get(refs)),
     changes: async ({ since }) => this.#open(() => this.#server.changes(since)),
   };

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { createHestia, type Hestia, HestiaError, type TokenStore } from 'hestia-client';
+import { createHestia, HestiaError, type TokenStore } from 'hestia-client';
 import { inWords } from './errors.ts';
+import type { Hestia, VaultState } from './planned.ts';
 
 /** The address the person has gone to, kept for the way there and back. It belongs to this tab alone. */
 const pendingKey = 'server';
@@ -9,6 +10,8 @@ export interface Connection {
   readonly hestia: Hestia;
   readonly server: string;
   readonly signedIn: boolean;
+  /** Always 'none' or 'locked' here: an open vault does not outlive a page. */
+  readonly vault: VaultState;
   /** Why coming back from Hestia did not work, for the person to read. */
   readonly problem?: string;
 }
@@ -28,7 +31,7 @@ export const creator =
       scopes: ['records'],
       store,
       fetch: fetchWith as typeof fetch,
-    });
+    }) as unknown as Hestia;
 
 /** Step 1: leaves the page. Hestia asks the person and sends them back here. */
 export async function connect(create: Create, server: string): Promise<void> {
@@ -56,5 +59,7 @@ export async function openConnection(create: Create, storage: TokenStore): Promi
     const again = error instanceof HestiaError && error.code === 'unreachable';
     if (!again) sessionStorage.removeItem(pendingKey);
   }
-  return { hestia, server, signedIn: await hestia.signedIn(), ...(problem && { problem }) };
+  const signedIn = await hestia.signedIn();
+  const vault = await hestia.vault.state();
+  return { hestia, server, signedIn, vault, ...(problem && { problem }) };
 }

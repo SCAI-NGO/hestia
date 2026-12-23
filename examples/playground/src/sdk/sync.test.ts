@@ -15,7 +15,10 @@ const note = (key: string, text: string, base = 0) => ({
   value: { text },
 });
 const texts = (sync: Sync) =>
-  sync.state().items('notes').map(({ value }) => (value as { text: string }).text);
+  sync
+    .state()
+    .items('notes')
+    .map(({ value }) => (value as { text: string }).text);
 
 test('a new device gets everything, over several pages', async () => {
   const one = await server.device();

@@ -1,7 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-import { HestiaError } from 'hestia-client';
-import { type ComponentProps, type ReactNode, useId, useState } from 'react';
+import {
+  type ComponentProps,
+  createContext,
+  type ReactNode,
+  type Ref,
+  useContext,
+  useId,
+  useState,
+} from 'react';
 import { inWords } from './sdk/errors.ts';
+
+/** Asks the SDK again whether there is still an access and an open vault. */
+export const Refresh = createContext<() => Promise<void>>(async () => {});
 
 /** One area of the page, with the source file behind it. */
 export function Panel({
@@ -37,31 +47,111 @@ export function Panel({
 
 export function Field({
   label,
+  hint,
   ...input
-}: { label: string } & Omit<ComponentProps<'input'>, 'id' | 'className'>) {
+}: { label: string; hint?: string } & Omit<ComponentProps<'input'>, 'id' | 'className'>) {
   const id = useId();
   return (
     <div className="field">
       <label htmlFor={id} className="label">
         {label}
       </label>
-      <input autoCapitalize="none" autoCorrect="off" spellCheck={false} {...input} id={id} />
+      <input
+        autoCapitalize="none"
+        autoCorrect="off"
+        spellCheck={false}
+        aria-describedby={hint && `${id}-hint`}
+        {...input}
+        id={id}
+      />
+      {hint && (
+        <p id={`${id}-hint`} className="hint">
+          {hint}
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function TextArea({
+  label,
+  ...input
+}: { label: string; ref?: Ref<HTMLTextAreaElement> } & Omit<
+  ComponentProps<'textarea'>,
+  'id' | 'className'
+>) {
+  const id = useId();
+  return (
+    <div className="field">
+      <label htmlFor={id} className="label">
+        {label}
+      </label>
+      <textarea rows={3} {...input} id={id} />
+    </div>
+  );
+}
+
+/** A button that asks once more, for what cannot be undone. */
+export function CarefulButton({
+  label,
+  warning,
+  disabled,
+  onConfirm,
+}: {
+  label: string;
+  warning: string;
+  disabled: boolean;
+  onConfirm: () => void;
+}) {
+  const [asking, setAsking] = useState(false);
+  if (!asking) {
+    return (
+      <button type="button" className="danger" disabled={disabled} onClick={() => setAsking(true)}>
+        {label}
+      </button>
+    );
+  }
+  return (
+    <div className="decision">
+      <p role="alert">{warning}</p>
+      <div className="buttons">
+        <button
+          type="button"
+          className="danger"
+          disabled={disabled}
+          onClick={() => {
+            setAsking(false);
+            onConfirm();
+          }}
+        >
+          Yes, {label.charAt(0).toLowerCase() + label.slice(1)}
+        </button>
+        {/* The safe answer has the focus. */}
+        <button
+          type="button"
+          // biome-ignore lint/a11y/noAutofocus: the button that was pressed is gone, and the focus with it
+          autoFocus
+          onClick={() => setAsking(false)}
+        >
+          No, leave it
+        </button>
+      </div>
     </div>
   );
 }
 
 export interface Task {
   readonly busy: boolean;
-  /** Runs one thing at a time. An error is shown, never thrown. */
+  /** Runs what a button does, and shows what it returns, or its error. Never throws. */
   run(work: () => Promise<string | undefined>): Promise<void>;
   /** What has come of it, to be placed in the panel. */
   readonly outcome: ReactNode;
 }
 
-/** What every button does: be busy, then say what came of it. `onSignedOut` is told when the access has ended. */
-export function useTask(onSignedOut: () => void, first?: string): Task {
+export function useTask(problem?: string): Task {
+  const refresh = useContext(Refresh);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState(first ? { alert: true, text: first } : null);
+  const [message, setMessage] = useState(problem ? { alert: true, text: problem } : null);
   return {
     busy,
     async run(work) {
@@ -72,7 +162,8 @@ export function useTask(onSignedOut: () => void, first?: string): Task {
         if (text) setMessage({ alert: false, text });
       } catch (error) {
         setMessage({ alert: true, text: inWords(error) });
-        if (error instanceof HestiaError && error.code === 'signed_out') onSignedOut();
+        // The access may have ended, or another device may have changed the key.
+        await refresh();
       }
       setBusy(false);
     },

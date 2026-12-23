@@ -58,8 +58,12 @@ main {
 }
 
 form,
+fieldset,
 .panel,
-.field {
+.stack,
+.field,
+.decision,
+.list li {
   display: grid;
   /* The column may shrink below its content, or a long address would widen the page. */
   grid-template-columns: minmax(0, 1fr);
@@ -116,6 +120,10 @@ summary {
   color: var(--muted);
 }
 
+summary {
+  cursor: pointer;
+}
+
 [role="status"]:empty {
   display: none;
 }
@@ -137,8 +145,13 @@ header .label {
   color: var(--accent-text);
 }
 
+.hint {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
 /* 16 px, so that iOS does not zoom in. */
-input,
+input:not([type="radio"]),
 textarea {
   width: 100%;
   min-height: 2.75rem;
@@ -152,6 +165,80 @@ textarea {
 
 textarea {
   resize: vertical;
+}
+
+fieldset {
+  padding: 0;
+  border: 0;
+  gap: 0;
+}
+
+fieldset label {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 2.75rem;
+}
+
+input[type="radio"] {
+  width: 1.125rem;
+  height: 1.125rem;
+  accent-color: var(--accent);
+}
+
+progress {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+video {
+  width: 100%;
+  border-radius: 10px;
+}
+
+.qr {
+  width: 100%;
+  max-width: 18rem;
+  margin: 0 auto;
+  border-radius: 10px;
+}
+
+.code {
+  color: var(--text);
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.875rem;
+  user-select: all;
+}
+
+.stack {
+  padding-top: 0.75rem;
+}
+
+.stack h3 {
+  margin-top: 0.75rem;
+}
+
+.list li {
+  padding: 1rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.text {
+  max-height: 12rem;
+  overflow: auto;
+  color: var(--text);
+  white-space: pre-wrap;
+}
+
+.facts-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: 0.75rem;
+}
+
+.facts-grid dd {
+  margin: 0;
+  color: var(--text);
 }
 
 input:focus,
@@ -218,19 +305,9 @@ button:disabled {
   color: var(--text);
 }
 
-.decision {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0.75rem;
-}
-
 /* On a panel of the buttons' own colour they would not stand out. */
 .decision button:not(.primary) {
   background: var(--bg);
-}
-
-summary {
-  cursor: pointer;
 }
 
 details > .label {

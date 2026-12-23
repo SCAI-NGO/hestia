@@ -5,9 +5,11 @@ import type { Browser, Page } from '@playwright/test';
 import type { Stack } from './stack.ts';
 import {
   allow,
+  askToConnect,
   connect,
   expect,
   expectLoaded,
+  expectPage,
   expectSaved,
   expectStatus,
   join,
@@ -18,6 +20,7 @@ import {
   status,
   test,
   unlock,
+  username,
 } from './testing.ts';
 
 const password = 'synthetic password of two devices';
@@ -25,21 +28,14 @@ const password = 'synthetic password of two devices';
 /** Another browser, connected to the same account, still without the key. */
 async function secondDevice(browser: Browser, stack: Stack): Promise<Page> {
   const page = await (await browser.newContext()).newPage();
-  await reconnect(page, stack);
-  return page;
-}
-async function reconnect(page: Page, stack: Stack) {
   await page.goto(stack.url);
-  if (page.url().includes('sign-in') || (await page.getByLabel('Username').isVisible())) {
-    await page.getByLabel('Username').fill('synthetic');
-    await page.getByLabel('Password').fill(password);
-    await page.getByRole('button', { name: 'Sign in' }).click();
-    await expect(page.getByRole('heading', { name: 'You are signed in' })).toBeFocused();
-  }
-  await page.goto(stack.app);
-  await page.getByLabel('Your server').fill(stack.url);
-  await page.getByRole('button', { name: 'Connect', exact: true }).click();
+  await page.getByLabel('Username').fill(username);
+  await page.getByLabel('Password').fill(password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expectPage(page, 'You are signed in');
+  await askToConnect(page, stack);
   await allow(page, stack);
+  return page;
 }
 
 test('a second device joins by code, is signed out, and comes back with the recovery key', async ({

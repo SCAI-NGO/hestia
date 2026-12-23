@@ -24,6 +24,8 @@ export class MemoryBackend implements Backend {
   readonly envelopes = new Map<string, { rev: number; body: Bytes; endsAt: number }>();
   stored = false;
   othersEnded = 0;
+  /** Changes when a device signs in anew. */
+  signedIn = 'first';
   /** Throws instead of answering, before or after the work is done. */
   fails: { on: string; when: 'before' | 'after' } | undefined;
   #rev = 0;
@@ -56,6 +58,9 @@ export class MemoryBackend implements Backend {
   }
   hasData() {
     return this.#answer('hasData', () => this.stored);
+  }
+  async session() {
+    return this.signedIn;
   }
   endOthers() {
     return this.#answer('endOthers', () => void this.othersEnded++);

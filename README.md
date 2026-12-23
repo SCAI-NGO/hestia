@@ -76,7 +76,7 @@ If one of the two lines is missing or wrong, Hestia does not open up without htt
 
 ## Behind a Traefik you already have
 
-If [Traefik](https://traefik.io) already answers ports 80 and 443 on your server, take [`compose.traefik.yaml`](compose.traefik.yaml) instead. It is the only file you need, also for Komodo or Portainer, and it runs a ready-made image, so nothing is built.
+If [Traefik](https://traefik.io) 3.6 or newer already answers ports 80 and 443 on your server, take [`compose.traefik.yaml`](compose.traefik.yaml) instead. It is the only file you need, also for Komodo or Portainer, and it runs a ready-made image, so nothing is built.
 
 > **There are no published images yet.** They come with 0.1.0-pre.1, privately at first: the server then has to sign in once with `docker login ghcr.io` and a token that may read packages.
 
@@ -90,6 +90,8 @@ If [Traefik](https://traefik.io) already answers ports 80 and 443 on your server
    ```
 
 2. Start it with `docker compose up -d`, and read the setup token with `docker compose logs core`.
+
+To update, `docker compose pull && docker compose up -d`; without the first, Docker keeps the image it has.
 
 `HESTIA_IMAGE` pins a version, best with its digest. A second Hestia on the same machine, for trying things out, takes the same file with its own project name, `HESTIA_HOST` and `HESTIA_ROUTER`.
 

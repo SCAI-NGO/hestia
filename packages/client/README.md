@@ -55,7 +55,7 @@ const { records } = await hestia.records.get([{ collection: 'notes', key: 'shopp
 | Offering a passkey | `passkeysWork()`, then `addPasskey(proof, userName)`. It throws `passkey_failed` if the passkey cannot protect a key; the passphrase stays in any case. |
 | Another device | here `createDeviceCode(proof)`, best shown as a QR code; there, once signed in, `join(code, passphrase)`. The code works once, for ten minutes. |
 | A way back when every device is lost | `createRecoveryKey(proof)`, to be written down. If it throws `unreachable`, the one before may have ended all the same: tell the person, and make another. Later `restore(recoveryKey, passphrase)` |
-| A lost device | `removeOtherDevices(proof)` signs out all others and changes the key. The recovery key ends with it, so make a new one right away. |
+| A lost device | `removeOtherDevices(proof)` signs out all others and changes the key. It also signs the person out of Hestia's own page in every browser, so that a lost device cannot let itself in again. The recovery key ends with it, so make a new one right away. |
 | Leaving a borrowed device | `signOut()` and `forget()` |
 
 `proof` is `{ passphrase }` or `{ passkey: true }`: whatever changes who can get at the data asks again. The passphrase is each device's own and has at least `shortestPassphrase` characters. With a passkey it is still asked for every seven days (`passphrase_needed`), so that nobody forgets it.

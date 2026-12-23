@@ -527,6 +527,8 @@ export const checks: readonly Check[] = [
       expect(out === 'signed_out', `the other device gets "${out}"`);
       const still = (await load(first, 'shared')) as { text: string };
       expect(still.text === text, 'the first device has lost the record');
+      // Or a lost device could let its app in again, without the password.
+      expect(!(await accountOf(subject).signedIn()), 'a browser is still signed in to Hestia');
       return undefined;
     },
   },

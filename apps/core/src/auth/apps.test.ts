@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { ConnectedApps } from 'hestia-protocol';
 import * as v from 'valibot';
 import { appOrigin, signedIn, TestApp } from '../oauth/testing.ts';
-import { TestServer } from '../testing.ts';
+import { cookieFrom, TestServer } from '../testing.ts';
 import { createSession, sessionCookie } from './sessions.ts';
 
 const otherOrigin = 'https://other.example';
@@ -78,6 +78,16 @@ test('a removed app gets nothing more, on no device, and hears of nothing', asyn
   expect((await use(again.access_token)).status).toBe(200);
 });
 
+test('a removed app cannot be let in again from a browser that is still signed in elsewhere', async () => {
+  const elsewhere = cookieFrom(await server.signIn());
+  await (await TestApp.register(server)).connect(elsewhere);
+  expect((await end(notes)).status).toBe(204);
+  const app = await TestApp.register(server);
+  expect((await app.decide(elsewhere, true, {}, [])).status).toBe(401);
+  // Who has removed it stays signed in.
+  expect(await list()).toEqual([]);
+});
+
 test('nobody sees or ends the apps of another person', async () => {
   const { access_token } = await (await TestApp.register(server)).connect(cookie);
   server.control.run(`
@@ -89,6 +99,7 @@ test('nobody sees or ends the apps of another person', async () => {
   expect(await list(other)).toEqual([]);
   expect((await end(notes, { Cookie: other })).status).toBe(204);
   expect((await use(access_token)).status).toBe(200);
+  expect(await list()).toHaveLength(1);
 });
 
 test('both need the session, and removing needs our own page', async () => {

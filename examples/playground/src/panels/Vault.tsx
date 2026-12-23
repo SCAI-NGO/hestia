@@ -280,7 +280,7 @@ function Manage({ hestia, task, device }: Props & { device: number }) {
       )}
       <CarefulButton
         label="Remove all other devices"
-        warning="Every other device loses its access, and this vault gets a new key. They have to be added again. What they have read already stays with them. Your old recovery key stops working; you get a new one here."
+        warning="Every other device loses its access, and this vault gets a new key. They have to be added again, and Hestia asks for your password first. What they have read already stays with them. Your old recovery key stops working; you get a new one here."
         disabled={disabled}
         onConfirm={() =>
           task.run(async () => {

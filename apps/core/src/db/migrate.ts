@@ -53,6 +53,8 @@ export function openDatabase(folder: string, file: string, steps: readonly strin
     db.run('PRAGMA journal_mode = WAL');
     db.run('PRAGMA foreign_keys = ON');
     db.run('PRAGMA synchronous = FULL');
+    // SQLite only marks what is deleted as free, and a copy of the file would still hold it.
+    db.run('PRAGMA secure_delete = ON');
     migrate(db, steps);
   } catch (error) {
     db.close();

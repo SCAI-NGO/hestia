@@ -63,6 +63,21 @@ export function requireSession(
   return session;
 }
 
+/**
+ * Signs the person out of Hestia in every browser, or in every one but the one that asks. Taking an app's access away
+ * is only half of it: a lost device that is still signed in here could let the app in again without the password.
+ */
+export function endSessions(
+  control: Database,
+  userId: string,
+  kept?: { readonly config: Config; readonly request: Request },
+): void {
+  const token = kept && tokenOf(kept.config, kept.request);
+  control
+    .query('DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?')
+    .run(userId, token ? hash(token) : new Uint8Array());
+}
+
 export function endSession(control: Database, config: Config, request: Request): void {
   const token = tokenOf(config, request);
   if (token) control.query('DELETE FROM sessions WHERE token_hash = ?').run(hash(token));

@@ -52,8 +52,9 @@ export interface Vault {
   /** On the new device, once it is signed in. `passphrase` is for this device and may be another one. */
   join(code: string, passphrase: string): Promise<void>;
   /**
-   * For a lost device: ends the access of all others and changes the key, so that they can read nothing new. They can
-   * join again. The recovery key ends as well: make a new one right away.
+   * For a lost device: ends the access of all others and changes the key, so that they can read nothing new. It
+   * also signs the person out of Hestia in every browser; to connect again, Hestia asks for the password. They can join
+   * again. The recovery key ends as well: make a new one right away.
    */
   removeOtherDevices(proof: Proof): Promise<void>;
   /** Removes the vault from this device. What is on the server stays. */

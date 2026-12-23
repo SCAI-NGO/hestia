@@ -127,6 +127,34 @@ test('is listed and deleted; what is not there is null', async () => {
   }
 });
 
+test('a part beyond the end is empty only if the file really ends there', async () => {
+  const { id } = await one.hestia.blobs.upload('a', file);
+  const cut = 4 + 4 * MiB + 16;
+  // The server claims that the first piece is all there is. Its bytes are genuine.
+  two.intercept = async ({ path, init }) => {
+    if (!path.includes('/blobs/')) return undefined;
+    const answer = await core.request(path, { headers: init.headers as Record<string, string> });
+    const all = new Uint8Array(await answer.arrayBuffer());
+    const [, first] = /^bytes (\d+)/.exec(answer.headers.get('Content-Range') ?? '') ?? [];
+    const bytes = all.slice(0, cut - Number(first));
+    const end = Number(first) + bytes.length - 1;
+    return new Response(bytes, {
+      status: 206,
+      headers: { 'Content-Range': `bytes ${first}-${end}/${cut}` },
+    });
+  };
+  // How an app reads a large file: piece by piece, until nothing comes.
+  for (const range of [
+    { start: 4 * MiB, end: 8 * MiB },
+    { start: 4 * MiB - 10, end: 5 * MiB },
+    { start: 20 * MiB, end: 30 * MiB },
+  ]) {
+    await expect(two.hestia.blobs.download(id, range)).rejects.toMatchObject({
+      code: 'unreadable',
+    });
+  }
+});
+
 test('a server that gives other bytes, or too few, is found out', async () => {
   const { id } = await one.hestia.blobs.upload('a', file);
   const other = await one.hestia.blobs.upload('b', file);

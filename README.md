@@ -2,7 +2,7 @@
 
 A small self-hosted server that keeps encrypted data for any web app, handles login, relays API calls that browsers block, and lets people reach services on their own computers at home. What an app encrypts before it sends it, Hestia cannot read. The client library, `hestia-client`, encrypts everything; an app that does without it has to do so itself.
 
-> **Status: before the first release.** One person can claim a new server, sign in and let apps in. Apps keep encrypted records and files there, in step on all of the person's devices; an example app shows it with one note. Nobody has audited it, there is no backup yet, and a later version may not read today's data. **Made-up data only.**
+> **Status: before the first release.** One person can claim a new server, sign in and let apps in. Apps keep encrypted records and files there, in step on all of the person's devices; an example app shows it with one note. Nobody outside the project has audited it ([our own audit](docs/audits/2026-12-23-before-0.1.0-pre.1.md)), there is no backup yet, and a later version may not read today's data. **Made-up data only.**
 
 Hestia is a project of Second Circuit AI. It is not related to the Hestia Control Panel.
 

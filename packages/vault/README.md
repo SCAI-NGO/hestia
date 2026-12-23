@@ -2,7 +2,7 @@
 
 Encrypts what an app stores on a server, and guards the key to it on every device. `hestia-client` uses it for everything it sends; you need this page only to look behind it, to write a client of your own, or to use the package with another server.
 
-> **Not reviewed yet.** The parts are standard ones, but how they are put together has seen no outside audit. Made-up data only, until it has.
+> **Not reviewed yet.** The parts are standard ones, but how they are put together has seen no outside audit, only [our own](../../docs/audits/2026-12-23-before-0.1.0-pre.1.md). Made-up data only, until it has.
 
 - Everything runs on the device. A server sees ciphertext, random-looking IDs, sizes rounded up, and wrapped keys.
 - The vault's keys are random. No password, passkey or login is ever turned into one; they only wrap it.

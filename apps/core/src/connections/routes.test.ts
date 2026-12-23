@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { afterEach, beforeEach, expect, test } from 'bun:test';
+import { createSession, sessionCookie } from '../auth/sessions.ts';
 import { signedIn, TestApp } from '../oauth/testing.ts';
-import { TestServer } from '../testing.ts';
+import { cookieFrom, TestServer } from '../testing.ts';
 
 let server: TestServer;
 let cookie: string;
@@ -36,7 +37,8 @@ test('ends every other access to the same data, at once and for good', async () 
   expect((await lost.app.refresh(lost.refresh_token)).status).toBe(400);
   expect(await ask(kept.access_token)).toBe(200);
   expect(await ask(another.access_token)).toBe(200);
-  // And there is a way back.
+  // And there is a way back, with the password.
+  cookie = cookieFrom(await server.signIn());
   expect(await ask((await connect()).access_token)).toBe(200);
 });
 
@@ -45,4 +47,37 @@ test('an access that has ended ends no others', async () => {
   await ask(kept.access_token, '/connections/end-others', 'POST');
   expect(await ask(lost.access_token, '/connections/end-others', 'POST')).toBe(401);
   expect(await ask(kept.access_token)).toBe(200);
+});
+
+// Hestia's own cookie lies on the lost device beside the app's tokens. With it alone, whoever has the device would let the
+// app in again on the approval page, without any password.
+test('the lost device cannot let itself in again: Hestia asks everywhere for the password', async () => {
+  const kept = await connect();
+  const lost = await TestApp.register(server);
+  const [here, onLostDevice] = [cookie, cookieFrom(await server.signIn())];
+  await lost.connect(onLostDevice);
+  // Allowed, but not picked up yet.
+  const late = await TestApp.register(server);
+  const code = await late.code(onLostDevice);
+  expect(await ask(kept.access_token, '/connections/end-others', 'POST')).toBe(204);
+
+  expect((await lost.decide(onLostDevice, true, {}, [])).status).toBe(401);
+  expect((await late.exchange(code)).status).toBe(400);
+  // The server cannot tell which browser the app asks from, so none is left out.
+  expect((await lost.decide(here, true, {}, [])).status).toBe(401);
+  // The person has the password.
+  const again = cookieFrom(await server.signIn());
+  expect(await ask((await lost.connect(again)).access_token)).toBe(200);
+});
+
+test('nobody else is signed out of Hestia', async () => {
+  const kept = await connect();
+  server.control.run(`
+    INSERT INTO users SELECT 'other', org_id, 'other', opaque_record, 'member', 'active', 0 FROM users;
+    INSERT INTO spaces SELECT 'other', org_id, 'other' FROM users WHERE id = 'other';
+  `);
+  const session = createSession(server.control, 'other', () => server.time);
+  const other = `${sessionCookie(server.config)}=${session}`;
+  await ask(kept.access_token, '/connections/end-others', 'POST');
+  expect((await server.get('/auth/apps', { Cookie: other })).status).toBe(200);
 });

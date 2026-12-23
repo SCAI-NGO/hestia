@@ -4,6 +4,7 @@ import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { asFailure, Failure, readRequest, sendDecision } from './api.ts';
 import { Address, Button, FormError, labelClass, Page } from './components.tsx';
+import { useSettled } from './useSettled.ts';
 
 /** What a right means. One that is missing here cannot be given: nobody should allow what they were not told. */
 const scopeTexts: Partial<Record<Scope, string>> = {
@@ -26,6 +27,8 @@ export function Approve({ onDone }: { onDone: () => Promise<unknown> }) {
   const [view, setView] = useState<View | null>(null);
   const [busy, setBusy] = useState(false);
   const [changes, setChanges] = useState(0);
+  // Only once there is something to read, and again when it has changed.
+  const settled = useSettled(view === null ? null : changes);
 
   const giveUp = useCallback(
     async (problem: Failure) => {
@@ -149,7 +152,12 @@ export function Approve({ onDone }: { onDone: () => Promise<unknown> }) {
         >
           Decline
         </Button>
-        <Button disabled={busy} onClick={(event) => decide(true, event.currentTarget)}>
+        {/* Not "disabled", which would take the focus from whoever comes back to the page with the keyboard. */}
+        <Button
+          disabled={busy}
+          aria-disabled={!settled}
+          onClick={(event) => settled && decide(true, event.currentTarget)}
+        >
           Allow
         </Button>
       </div>

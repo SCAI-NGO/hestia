@@ -5,6 +5,7 @@ import { BlobStore } from './blobs/store.ts';
 import { loadConfig } from './config.ts';
 import { openControl } from './db/control.ts';
 import { TenantPool } from './db/pool.ts';
+import { tidy } from './db/tidy.ts';
 import { Signals } from './events/signals.ts';
 import { Metrics } from './http/metrics.ts';
 
@@ -19,6 +20,7 @@ const metrics = config.metricsAt ? new Metrics({ config, tenants, signals }) : u
 const blobs = new BlobStore(config.dataDir, tenants);
 // Before anybody can start an upload: what a crash or an abandoned upload has left.
 blobs.cleanUp();
+tidy(control, tenants, Date.now);
 const app = createApp({ config, control, tenants, signals, blobs, metrics });
 
 const server = Bun.serve({
@@ -34,7 +36,10 @@ const server = Bun.serve({
 // Well within the 60 seconds after which the SDK takes a silent line for dead (packages/client/src/events.ts).
 setInterval(() => signals.tick(), 25_000);
 
-setInterval(() => blobs.endOldUploads(), 60 * 60_000);
+setInterval(() => {
+  blobs.endOldUploads();
+  tidy(control, tenants, Date.now);
+}, 60 * 60_000);
 
 console.log(`hestia-core listening on port ${server.port}`);
 if (metrics && config.metricsAt) {

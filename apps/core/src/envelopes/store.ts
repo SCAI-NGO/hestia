@@ -12,7 +12,7 @@ import type { RecordScope } from '../records/store.ts';
 const where = 'WHERE space = ? AND domain = ?';
 
 /** Whoever asks, the expired ones go first, so that none is ever given out or counted. */
-function removeExpired(db: Database, seconds: number): void {
+export function removeExpired(db: Database, seconds: number): void {
   db.query('DELETE FROM envelopes WHERE expires_at <= ?').run(seconds);
 }
 

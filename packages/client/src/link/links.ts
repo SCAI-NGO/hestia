@@ -274,21 +274,33 @@ export function linkOf({ api, oauth, records, store, domain }: LinkParts) {
   };
 }
 
+const answerMs = 20_000;
+
 /** Asks something at home that has one short answer of the same type. */
 export function askAt<const S extends v.GenericSchema>(
   connection: LinkConnection,
   type: FrameType,
   question: Uint8Array | undefined,
   answer: S,
+  patience = answerMs,
 ): Promise<v.InferOutput<S>> {
   return new Promise((resolve, reject) => {
+    // The relay keeps the line alive even if nothing comes from home any more.
+    const timer = setTimeout(() => {
+      connection.drop(stream);
+      reject(new HestiaError('unreachable', 'The computer at home does not answer.'));
+    }, patience);
     const stream = connection.add({
       frame(answered, payload) {
+        clearTimeout(timer);
         connection.drop(stream);
         if (answered === type) resolve(readJson(answer, payload));
         else reject(failureOf(payload, 'home'));
       },
-      lost: () => reject(new HestiaError('unreachable', 'The connection broke off.')),
+      lost() {
+        clearTimeout(timer);
+        reject(new HestiaError('unreachable', 'The connection broke off.'));
+      },
     });
     connection.mux.post(type, stream, question);
   });

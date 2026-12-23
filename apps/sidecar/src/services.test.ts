@@ -28,6 +28,11 @@ test.each([
   '/..%2fx',
   '/a/..%2F..%2fx',
   '/..%5cx',
+  '/%2e%2e%2fx',
+  '/.%2e%2fx',
+  '/%252e%252e%252fx',
+  '/..;/x',
+  '/..;a=1/x',
   '\\..\\x',
   '/\\..\\..\\x',
   '.evil/',
@@ -36,6 +41,10 @@ test.each([
   '',
 ])('%s does not leave the address', (path) => {
   expect(resolveIn('http://h:1/v1', path)).toBeNull();
+});
+
+test('a name with a percent sign stays as it is', () => {
+  expect(resolveIn('http://h:1/v1', '/100%/a%20b%zz')?.href).toBe('http://h:1/v1/100%/a%20b%zz');
 });
 
 test.each([

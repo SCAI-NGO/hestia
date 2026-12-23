@@ -143,6 +143,9 @@ export class Relay {
     // One at a time. Nobody who keeps to the protocol asks twice at once.
     if (data.asked) return socket.close(RelayClose.refused);
     data.asked = true;
+    // The time is for whoever says nothing. How long core may take has a limit of its own, and is not the caller's fault:
+    // told `refused`, a home would never come back.
+    clearTimeout(data.hello);
     try {
       if (data.kind === 'home') await this.#homeSays(socket, data, text);
       else if (data.home) await this.#appRenews(socket, data, text);

@@ -51,11 +51,23 @@ export function resolveIn(address: string, path: string): URL | null {
   const below = withoutSlash(base.pathname);
   if (url.origin !== base.origin) return null;
   if (url.pathname !== below && !url.pathname.startsWith(`${below}/`)) return null;
-  // `..%2f` is an ordinary name for a URL, but some servers decode it first and then walk up.
-  if (/(^|[/\\])\.\.([/\\]|$)/.test(url.pathname.replace(/%2f/gi, '/').replace(/%5c/gi, '\\'))) {
-    return null;
+  return walksUp(url.pathname) ? null : url;
+}
+
+/** `%2e%2e%2f` is an ordinary name for a URL, but some servers decode it first, even twice, and then walk up. */
+function walksUp(path: string): boolean {
+  let read = path;
+  // Behind a `;` some of them see a parameter, and `..` before it.
+  for (let round = 0; round < 5; round++) {
+    if (/(^|[/\\])\.\.([/\\;]|$)/.test(read)) return true;
+    const before = read;
+    read = read.replace(/%(2e|2f|5c|3b|25)/gi, (_, code) =>
+      String.fromCharCode(Number.parseInt(code, 16)),
+    );
+    if (read === before) return false;
   }
-  return url;
+  // Nobody packs an honest name that often.
+  return true;
 }
 
 /** What the service gets. Throws for what cannot be a header. */

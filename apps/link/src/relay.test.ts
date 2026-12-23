@@ -14,6 +14,8 @@ class FakeCore implements Core {
     'other-token': this.#access('home-2'),
   };
   reachable = true;
+  /** How long it thinks. */
+  delay = 0;
 
   #access(...ids: string[]): LinkAccess {
     return {
@@ -28,6 +30,7 @@ class FakeCore implements Core {
   }
   async home(credential: string) {
     if (!this.reachable) throw new Error('down');
+    await Bun.sleep(this.delay);
     const id = this.homes[credential];
     return id ? { id } : null;
   }
@@ -164,6 +167,12 @@ describe('refuses', () => {
 
   test('silence, after five seconds', async () => {
     expect(await new Caller('/link/connect').closed).toBe(4401);
+  }, 8000);
+
+  test('nobody because core takes its time', async () => {
+    core.delay = 5500;
+    const home = await new Caller('/link/connect').say({ credential: 'cred-1' });
+    expect(await Promise.race([home.ready().then(() => 'in'), home.closed])).toBe('in');
   }, 8000);
 
   test('the 65th app of a home, until one leaves', async () => {

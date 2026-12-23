@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// An app without a face: the tests call it by name. It has its own domain, and the right `link`.
+// An app without a face: the tests call it by name. It has its own domain, and the rights `link` and `proxy`.
 import './no-eval.ts';
 import { createHestia, type Hestia } from 'hestia-client';
 import { checks } from './clients.ts';
@@ -12,7 +12,7 @@ sessionStorage.server = server;
 const hestia: Hestia = createHestia({
   server,
   app: { name: 'Lamps', domain: 'example.lamps' },
-  scopes: ['records', 'link'],
+  scopes: ['records', 'link', 'proxy'],
   collections: [],
 });
 

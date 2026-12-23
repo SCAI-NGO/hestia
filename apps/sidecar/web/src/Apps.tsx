@@ -48,6 +48,11 @@ function Entry({ app, services }: { app: App; services: readonly Service[] }) {
   const [changing, setChanging] = useState(false);
   const { busy, failure, work } = useWork();
   const waits = app.targets.some(({ approved }) => !approved);
+  // Opens by itself for a question, and stays as the person leaves it.
+  const [open, setOpen] = useState(waits || app.any);
+  useEffect(() => {
+    if (waits) setOpen(true);
+  }, [waits]);
   // By what is shown, since the page asks again every few seconds.
   const settled = useSettled(JSON.stringify([app.any, app.targets]));
   const summary = useRef<HTMLElement>(null);
@@ -108,7 +113,11 @@ function Entry({ app, services }: { app: App; services: readonly Service[] }) {
           />
         </div>
       )}
-      <details open={waits || app.any || undefined} className="border-t border-line pt-1">
+      <details
+        open={open}
+        onToggle={(event) => setOpen(event.currentTarget.open)}
+        className="border-t border-line pt-1"
+      >
         <summary ref={summary} className="min-h-11 cursor-pointer py-2 text-text">
           Calls to the internet{waits && ': the app asks for an address'}
         </summary>

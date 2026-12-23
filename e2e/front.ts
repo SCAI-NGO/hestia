@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// What Caddy does for the home link (caddy/Caddyfile): one address for the server and the relay.
+// What Caddy does (caddy/Caddyfile): one address for the server, the relay and the proxy.
 import { createServer, request, type Server } from 'node:http';
 import { connect, type Socket } from 'node:net';
 
@@ -13,21 +13,19 @@ export interface Front {
   end(): void;
 }
 
-export function serveFront(corePort: number, relayPort: number): Front {
+export function serveFront(corePort: number, relayPort: number, proxyPort: number): Front {
   const relayed: Buffer[] = [];
   const sockets = new Set<Socket>();
   const server = createServer((incoming, outgoing) => {
     const { method, headers, url: path } = incoming;
-    const onward = request(
-      { host: '127.0.0.1', port: corePort, method, headers, path },
-      (answer) => {
-        outgoing.writeHead(answer.statusCode ?? 502, answer.headers);
-        // Before the first event: an open list of changes would otherwise look like no answer.
-        outgoing.flushHeaders();
-        answer.pipe(outgoing);
-        answer.on('error', () => outgoing.destroy());
-      },
-    );
+    const port = path === '/api/v1/proxy' ? proxyPort : corePort;
+    const onward = request({ host: '127.0.0.1', port, method, headers, path }, (answer) => {
+      outgoing.writeHead(answer.statusCode ?? 502, answer.headers);
+      // Before the first event: an open list of changes would otherwise look like no answer.
+      outgoing.flushHeaders();
+      answer.pipe(outgoing);
+      answer.on('error', () => outgoing.destroy());
+    });
     onward.on('error', () => outgoing.destroy());
     outgoing.on('close', () => onward.destroy());
     incoming.pipe(onward);

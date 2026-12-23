@@ -79,6 +79,7 @@ export class Home {
         HESTIA_SIDECAR_HTTPS: `127.0.0.1:${this.#ports[0]}`,
         HESTIA_SIDECAR_HTTP: `127.0.0.1:${this.#ports[1]}`,
       },
+      true,
     );
   }
 

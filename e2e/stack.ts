@@ -31,6 +31,7 @@ export class Stack {
   readonly #servers: Server[];
   #core: ChildProcess | undefined;
   #relay: ChildProcess | undefined;
+  #proxy: ChildProcess | undefined;
   #front: Front | undefined;
   #output = '';
 
@@ -45,7 +46,7 @@ export class Stack {
 
   /**
    * `slot` is a number no other test has at the same time. `secondDomain` is where the second app keeps its data. With
-   * `relay` the home link's relay runs too, behind one address with the server, as Caddy arranges it.
+   * `relay` the home link's relay and the proxy run too, behind one address with the server, as Caddy arranges it.
    */
   static async start(slot: number, secondDomain = appDomain, relay = false): Promise<Stack> {
     // Below the ports a system hands out by itself, or another process could take it before the server does.
@@ -80,7 +81,14 @@ export class Stack {
       HESTIA_CORE_URL: `http://127.0.0.1:${this.#port}`,
       HESTIA_PORT: String(relayPort),
     });
-    this.#front = serveFront(this.#port, relayPort);
+    const proxyPort = await freePort(relayPort + 1);
+    this.#proxy = await run(
+      'apps/proxy',
+      this.#read,
+      { HESTIA_CORE_URL: `http://127.0.0.1:${this.#port}`, HESTIA_PORT: String(proxyPort) },
+      true,
+    );
+    this.#front = serveFront(this.#port, relayPort, proxyPort);
     this.#servers.push(await listen(this.#front.server, port));
   }
 
@@ -131,7 +139,8 @@ export class Stack {
   }
 
   async stop(): Promise<void> {
-    await Promise.all([this.#core, this.#relay].map((program) => end(program, 'SIGKILL')));
+    const programs = [this.#core, this.#relay, this.#proxy];
+    await Promise.all(programs.map((program) => end(program, 'SIGKILL')));
     for (const server of this.#servers) {
       server.close();
       server.closeAllConnections();
@@ -141,13 +150,18 @@ export class Stack {
   }
 }
 
-/** Starts one of Hestia's programs, and resolves once it says that it is ready. Its output goes to `read`. */
+/**
+ * Starts one of Hestia's programs, and resolves once it says that it is ready. Its output goes to `read`. With
+ * `internet` it finds the one in internet.ts.
+ */
 export async function run(
   folder: string,
   read: (chunk: string) => void,
   env: Record<string, string> = {},
+  internet = false,
 ): Promise<ChildProcess> {
-  const program = spawn('bun', ['src/main.ts'], {
+  const preload = internet ? ['--preload', join(import.meta.dirname, 'internet.ts')] : [];
+  const program = spawn('bun', [...preload, 'src/main.ts'], {
     cwd: join(root, folder),
     env: { PATH: process.env.PATH, ...env },
     stdio: ['ignore', 'pipe', 'pipe'],

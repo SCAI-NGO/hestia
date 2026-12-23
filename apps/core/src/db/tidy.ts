@@ -3,7 +3,7 @@ import type { Database } from 'bun:sqlite';
 import { removeExpired } from '../envelopes/store.ts';
 import { forgetUnusedHomes } from '../homes/homes.ts';
 import { endIdleGrants } from '../oauth/tokens.ts';
-import { forgetOldPeopleEvents } from '../people/people.ts';
+import { forgetOldInvitationsAndEvents } from '../people/people.ts';
 import { forgetUnansweredTargets } from '../targets/targets.ts';
 import type { TenantPool } from './pool.ts';
 
@@ -16,7 +16,7 @@ export function tidy(control: Database, tenants: TenantPool, now: () => number):
   endIdleGrants(control, seconds);
   forgetUnusedHomes(control, seconds);
   forgetUnansweredTargets(control, seconds);
-  forgetOldPeopleEvents(control, seconds);
+  forgetOldInvitationsAndEvents(control, seconds);
   const organisations = control.query<{ id: string }, []>('SELECT id FROM organisations').all();
   for (const { id } of organisations) {
     tenants.use(id, (db) => {

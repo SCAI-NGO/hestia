@@ -1,6 +1,6 @@
 # Threat model
 
-Against whom Hestia protects, with what, and where that ends. It goes with each release and refines section 11 of the [design](hestia-v1-design.md). It covers version 0.1: one person, one server, records, files, the browser library, the home link and calls to the internet.
+Against whom Hestia protects, with what, and where that ends. It goes with each release and refines section 11 of the [design](hestia-v1-design.md). It covers version 0.1: one server for one person or a group, records, files, the browser library, the home link and calls to the internet.
 
 **The target is "C2Zero"** of Tidesson's protocol: the server's operator, whoever breaks into the server, the hosting company, and anyone who orders them to hand something over get no content, because they cannot, not because they promise not to. **Calls that Hestia's own proxy makes are outside of that:** the server reads them in passing. Whoever wants them inside lets the computer at home make them.
 
@@ -19,6 +19,10 @@ Against whom Hestia protects, with what, and where that ends. It goes with each 
 |---|---|---|
 | **Someone with the server's disk or a backup** | Content, names, keys. Tokens are stored as hashes only. | What the server [sees](plaintext-declaration.md). What was deleted within the last hour, or before the backup was made. Guessing a weak login password. The key that signs access tokens: with it and a running server someone can use an existing access, and still gets ciphertext. |
 | **The operator, or someone who has taken over the server** | Content, names, keys. Changed, swapped and invented records or deletions do not open. | Withholding and deleting. Offering an older state, that of the vault's key included: noticed only by a device that saw the newer one. Reading the login password through a changed page. Watching who writes when. |
+| **An admin of a server for several people** | Content, names of what is stored, keys: as with the operator | Taking over an account with a new sign-in link, which that person notices, as their own sign-ins and apps are cut off: it shows ciphertext, and lets the admin overwrite or delete it. Suspending or removing anyone. |
+| **Another person on the same server** | Everything of the others, even that there is something | Filling the disk: there are no limits for each person yet. Finding out, with an invitation in hand, whether a username is taken. |
+| **Someone who finds an invitation or a sign-in link** | It works once and not for long; an admin can withdraw it. The person it was meant for notices that it is used up. | Using it first. With a sign-in link they get the account, not the content. |
+| **Someone at an admin's unlocked browser** | Every change to people needs the password | Seeing the page, withdrawing invitations |
 | **Someone who orders the operator to hand over data** | As above: there is nothing readable to hand over | Being ordered to watch from now on: times, sizes, network addresses |
 | **Someone on the network** | Everything, through TLS 1.3 with the bundled Caddy. In current browsers its key exchange withstands quantum computers. | That a connection exists, and its size |
 | **Another website, or a malicious app** | An app gets in only after the person agrees, sees its own domain only, and never the login. The page that asks cannot be framed, and takes no answer in its first moment. | What is in the domain the person has agreed to: an app that knows no key can still overwrite and delete there. Filling the disk. Finding out which app addresses the server knows. |
@@ -43,6 +47,8 @@ Against whom Hestia protects, with what, and where that ends. It goes with each 
 ## Not covered
 
 Someone who forces the person to unlock; a device that is taken over; malicious extensions of the browser; a flood of requests; whoever has the setup token before the owner uses it.
+
+In a group, whoever runs the server is someone else than most of those who use it. Three things then weigh more: calls through Hestia's own proxy can be read there (`HESTIA_PROXY=off` ends that), the app's code should not come from the same person unless the group trusts them with it, and Hestia's page sees the password while it is typed.
 
 ## What is missing for the label
 

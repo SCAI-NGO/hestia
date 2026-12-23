@@ -28,6 +28,7 @@ export class Stack {
   readonly #dir = mkdtempSync(join(tmpdir(), 'hestia-e2e-'));
   /** The server's own port: that of `url`, unless something stands in front. */
   readonly #port: number;
+  readonly #group: boolean;
   readonly #servers: Server[];
   #core: ChildProcess | undefined;
   #relay: ChildProcess | undefined;
@@ -35,7 +36,13 @@ export class Stack {
   #front: Front | undefined;
   #output = '';
 
-  private constructor(port: number, corePort: number, apps: readonly [Server, Server, Server]) {
+  private constructor(
+    port: number,
+    corePort: number,
+    group: boolean,
+    apps: readonly [Server, Server, Server],
+  ) {
+    this.#group = group;
     this.#port = corePort;
     this.url = `http://localhost:${port}`;
     this.#servers = [...apps];
@@ -46,13 +53,19 @@ export class Stack {
 
   /**
    * `slot` is a number no other test has at the same time. `secondDomain` is where the second app keeps its data. With
-   * `relay` the home link's relay and the proxy run too, behind one address with the server, as Caddy arranges it.
+   * `relay` the home link's relay and the proxy run too, behind one address with the server, as Caddy arranges it. With
+   * `group` several people can share the server.
    */
-  static async start(slot: number, secondDomain = appDomain, relay = false): Promise<Stack> {
+  static async start(
+    slot: number,
+    secondDomain = appDomain,
+    relay = false,
+    group = false,
+  ): Promise<Stack> {
     // Below the ports a system hands out by itself, or another process could take it before the server does.
     const port = await freePort(20_000 + slot * 100);
     const corePort = relay ? await freePort(port + 1) : port;
-    const stack = new Stack(port, corePort, [
+    const stack = new Stack(port, corePort, group, [
       await serveApp(notes),
       await serveApp(notes, secondDomain),
       await serveApp(playground),
@@ -72,6 +85,7 @@ export class Stack {
       HESTIA_PUBLIC_URL: this.url,
       HESTIA_PORT: String(this.#port),
       HESTIA_DATA_DIR: this.#dir,
+      ...(this.#group && { HESTIA_GROUP: 'on', HESTIA_APP_URL: this.app }),
     });
   }
 

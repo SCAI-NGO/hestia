@@ -8,7 +8,12 @@ import {
   AuthState,
   ConnectedApps,
   Homes,
+  InvitationLink,
+  JoinDetails,
   NewHomeResponse,
+  type NewInvitation,
+  People,
+  type PersonChange,
   type TargetRef,
   Targets,
 } from 'hestia-protocol';
@@ -73,4 +78,31 @@ export async function approveTarget(target: TargetRef): Promise<void> {
 /** Refuses what an app asks for, or takes back what it was allowed. */
 export async function endTarget(target: TargetRef): Promise<void> {
   await post('/auth/targets/end', target);
+}
+
+/** What a link from an admin is for. */
+export async function readInvitation(secret: string): Promise<JoinDetails> {
+  return v.parse(JoinDetails, await (await post('/auth/join/look', { secret })).json());
+}
+
+/** Who shares this server. For admins. */
+export async function readPeople(): Promise<People> {
+  return v.parse(People, await (await request('/auth/people')).json());
+}
+
+export async function invite(invitation: NewInvitation): Promise<InvitationLink> {
+  return v.parse(InvitationLink, await (await post('/auth/people/invite', invitation)).json());
+}
+
+export async function withdrawInvitation(id: string): Promise<void> {
+  await post('/auth/people/withdraw', { id });
+}
+
+export async function changePerson(change: PersonChange): Promise<void> {
+  await post('/auth/people/change', change);
+}
+
+/** A link with which this person sets a new password. */
+export async function makeLink(proof: string, id: string): Promise<InvitationLink> {
+  return v.parse(InvitationLink, await (await post('/auth/people/link', { proof, id })).json());
 }

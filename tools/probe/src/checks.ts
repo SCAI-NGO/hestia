@@ -10,10 +10,12 @@ import {
   EnvelopeResult,
   EnvelopesResponse,
   HeadsResponse,
+  InvitationLink,
   KeyEnvelope,
   LinkAccess,
   limits,
   NewHomeResponse,
+  People,
   ProxyAccess,
   readEnrolmentCode,
   TargetAnswer,
@@ -466,6 +468,44 @@ export const checks: readonly Check[] = [
         await account.ask('/auth/homes/end', { id });
         await app?.disconnect();
       }
+      return undefined;
+    },
+  },
+  {
+    // Nobody joins: that account would stay for 30 days.
+    name: 'an invitation needs the password, and is good until it is withdrawn',
+    needs: 'password',
+    run: async (subject) => {
+      const { connection, credentials } = subject;
+      const { mode } = await connection.read(Discovery, '/.well-known/hestia');
+      if (mode !== 'pro') return 'this server is for one person';
+      expect(credentials, 'this check needs the password');
+      const account = accountOf(subject);
+      const { managesPeople } = await parse(AuthState, await account.ask('/auth/state'), 'state');
+      if (!managesPeople) return 'this account is no admin';
+      const wanted = { role: 'member', days: 1, username: 'hestia-probe' };
+      const unconfirmed = account.ask('/auth/people/invite', { ...wanted, proof: 'none' });
+      expect((await refusal(unconfirmed)) === 403, 'it goes without the password');
+      const proof = await account.confirm(credentials);
+      const { link } = await parse(
+        InvitationLink,
+        await account.ask('/auth/people/invite', { ...wanted, proof }),
+        'inviting',
+      );
+      const listed = async () =>
+        (await parse(People, await account.ask('/auth/people'), 'people')).invitations.filter(
+          ({ username }) => username === wanted.username,
+        );
+      const headers = { Origin: connection.origin };
+      const body = { secret: link.split('#')[1] };
+      const look = () => connection.ask('/auth/join/look', { method: 'POST', headers, body });
+      try {
+        await look();
+        await look();
+      } finally {
+        for (const { id } of await listed()) await account.ask('/auth/people/withdraw', { id });
+      }
+      expect((await refusal(look())) === 410, 'it works after its withdrawal');
       return undefined;
     },
   },

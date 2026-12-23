@@ -126,6 +126,7 @@ describe('an invitation', () => {
     server.time += day;
     const withdrawn = await invite(server, admin);
     const open = (await peopleFor(server, admin)).invitations;
+    expect(open).toHaveLength(1);
     const listed = open.find(({ expiresAt }) => expiresAt === withdrawn.expiresAt);
     const answer = await server.post(
       '/auth/people/withdraw',
@@ -535,6 +536,32 @@ describe('a new sign-in link', () => {
     expect(count('users')).toBe(2);
   });
 
+  test('voids what an admin with the old password has let in', async () => {
+    const kim = await person('kim', 'admin');
+    const theirs = await invite(server, kim.cookie);
+    const { secret } = await renew(server, admin, kim.id);
+    const app = await TestApp.register(server);
+    // An approval that began before, and whose body takes until after.
+    const body = JSON.stringify({ ...app.request(), approve: true, otherOrigins: [] });
+    let send = () => {};
+    const slow = server.request('/oauth/approve', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: origin, Cookie: kim.cookie },
+      body: new ReadableStream({
+        start(controller) {
+          send = () => {
+            controller.enqueue(new TextEncoder().encode(body));
+            controller.close();
+          };
+        },
+      }),
+    });
+    await join(server, secret, '', newPassword);
+    send();
+    await refused(await slow, 401, 'not_signed_in');
+    expect((await server.post('/auth/join/look', { secret: theirs.secret })).status).toBe(410);
+  });
+
   test('works once, for a day, and only the latest one', async () => {
     const robin = await person();
     const first = await renew(server, admin, robin.id);
@@ -580,6 +607,7 @@ describe('the page', () => {
     server.time += 366 * day;
     tidy(server.control, server.tenants, () => server.time);
     expect(count('audit_log')).toBe(0);
+    expect(count('invitations')).toBe(0);
   });
 });
 

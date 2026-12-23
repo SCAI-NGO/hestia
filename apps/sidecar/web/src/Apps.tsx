@@ -1,8 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { anyTarget } from 'hestia-protocol';
 import type { NewLinkCode, Overview } from 'hestia-sidecar/src/wire.ts';
-import { Button, Field, FormError, labelClass, TargetList, useSettled } from 'hestia-ui';
-import encodeQR from 'qr';
+import {
+  amountOf,
+  Button,
+  Field,
+  FormError,
+  labelClass,
+  QrCode,
+  TargetList,
+  useSettled,
+} from 'hestia-ui';
 import { useEffect, useRef, useState } from 'react';
 import { Choice, Confirm, cardClass, Section, useSend, useWork } from './parts.tsx';
 import { post } from './request.ts';
@@ -250,25 +258,6 @@ function Code({ code, onDone }: { code: string; onDone: () => void }) {
   );
 }
 
-/** Black on white in dark mode too, since not every camera reads it the other way round. */
-function QrCode({ text }: { text: string }) {
-  const rows = encodeQR(text, 'raw', { border: 4 });
-  const dots = rows.flatMap((row, y) => row.map((dark, x) => (dark ? `M${x} ${y}h1v1h-1z` : '')));
-  return (
-    <svg
-      viewBox={`0 0 ${rows.length} ${rows.length}`}
-      role="img"
-      aria-label="QR code of the text below"
-      shapeRendering="crispEdges"
-      className="w-full max-w-72 self-center rounded-[10px] bg-white"
-    >
-      <path d={dots.join('')} fill="#000" />
-    </svg>
-  );
-}
-
-const units = ['bytes', 'KB', 'MB', 'GB', 'TB'];
-
 function usageOf({ usage }: App): string {
   if (!usage) return 'Not used since this program started';
   if (usage.connections > 0) return `In use now, ${amountOf(usage.bytes)} so far`;
@@ -277,10 +266,4 @@ function usageOf({ usage }: App): string {
     timeStyle: 'short',
   });
   return `Last used ${last}, ${amountOf(usage.bytes)} since this program started`;
-}
-
-function amountOf(bytes: number): string {
-  const step = Math.min(units.length - 1, Math.floor(Math.log10(Math.max(bytes, 1)) / 3));
-  const amount = bytes / 1000 ** step;
-  return `${amount.toFixed(step > 0 && amount < 10 ? 1 : 0)} ${units[step]}`;
 }

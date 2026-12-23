@@ -4,13 +4,16 @@ What changed for the people who use, run and build on Hestia, per release.
 
 ## 0.1.0 (unreleased)
 
-Nothing released yet. The first version is for one person on their own server: apps keep encrypted records and files there, in step on all devices.
+Nothing released yet. The first version is for one person on their own server, or a group that shares one: apps keep encrypted records and files there, in step on all devices.
 
 ### New
 
+- **Share a server with others:** with `HESTIA_GROUP=on` an admin invites people by a link or a QR code. Each has a space of their own that nobody else can read, the admin included. Admins can suspend someone at once, or remove them, who then has 30 days to fetch their data before it is deleted. Every such change asks for the admin's password.
+- **A forgotten password is no longer the end:** an admin, or `cli.ts link` on the server, makes a link to set a new one. It ends all sign-ins and app accesses of that account and leaves the data, which it cannot open.
+- **A link to your app on Hestia's page,** with `HESTIA_APP_URL`.
 - **Hestia starts with one command,** `docker compose up`, and you need nothing but Docker. At home it answers your own computer only; on a server with a domain, two lines in `.env` open it to the network with an https certificate it gets by itself. The example app can start along with it.
 - **Pages to set up and sign in,** on phones and large screens, light or dark as your system is. Password managers can fill them in. They show the name set in `HESTIA_BRAND_NAME`.
-- **Claim a new server:** it prints a setup token at its start, and whoever has it creates the one account. The page says where to find the token.
+- **Claim a new server:** it prints a setup token at its start, and whoever has it creates the first account. The page says where to find the token.
 - **Sign in without showing the server your password** (OPAQUE), for 30 days. Unknown usernames get answers like known ones. The limit is ten attempts a minute from one address and a hundred for one name, so that nobody can lock you out by trying.
 - **`HESTIA_PUBLIC_URL` is now required;** the server refuses to start without it, and if the address is not written exactly as browsers write it, it says how. Docker Compose sets it for you. The README lists all settings.
 - **You decide which app gets in:** a page shows its exact address, where its data goes and what it may do, and says that nobody has checked its name. If another address already stores data there, it warns that the new one will be able to read and change it. Declining is as easy as allowing. "Allow" waits a moment before it takes an answer, so that nobody can be tricked into it with a double-click.

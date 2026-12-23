@@ -19,6 +19,8 @@ Switched off again, everybody keeps their account and data; only the page and in
 
 `HESTIA_APP_URL`: where new people go once they have an account. A plain link, with a query or a fragment if the app takes the server's address that way. Hestia knows nothing about the app.
 
+**Nothing here knows an app or what it stores.** The one new entity is the invitation: a hash, a role, an end, who made it. It is about access, and any app can be used by whoever comes in.
+
 ## 3. Roles
 
 | Role | May |
@@ -35,9 +37,10 @@ Switched off again, everybody keeps their account and data; only the page and in
 - Only an admin makes them: for a member or an admin, for 1, 7 or 30 days, with a suggested username if they like.
 - A link and the same as a QR code, shown once: `https://hestia.example/join#<secret>`. The secret has 256 random bits. Behind the `#` it reaches no server and no log by itself; the page sends it in the body of a request. The server keeps its hash.
 - It works once. Of two people who use it at the same moment, one gets the account.
+- **Opening the link does not use it up;** making the account does. Messengers open links for a preview.
 - Used up, expired, withdrawn and made up all give the same answer.
 
-**A new sign-in link** is the same thing for an account that exists: for a forgotten password. Using it sets a new password and ends every sign-in and every app's access of that person, since nobody knows who had the old one. Until it is used, everything stays as it is. It lasts a day. Making another one, suspending or removing the person voids it.
+**A new sign-in link** is the same thing for an account that exists: for a forgotten password. Using it sets a new password and ends every sign-in and every app's access of that person, and voids the links they have made as an admin, since nobody knows who had the old one. Until it is used, everything stays as it is. It lasts a day. Making another one, suspending or removing the person voids it.
 
 ## 5. Suspending and removing
 
@@ -59,8 +62,8 @@ Making an invitation, and every change to a person, asks for the admin's own pas
 ## 7. Command line
 
 ```sh
-docker compose exec hestia bun src/cli.ts people          # who there is
-docker compose exec hestia bun src/cli.ts link <username> # a new sign-in link
+docker compose exec core bun src/cli.ts people          # who there is
+docker compose exec core bun src/cli.ts link <username> # a new sign-in link
 ```
 
 For the admin who has forgotten their password. It works without `HESTIA_GROUP`, too, and so is the way back for a server with one person.

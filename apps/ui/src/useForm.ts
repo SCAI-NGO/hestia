@@ -6,6 +6,7 @@ import { asFailure, type Failure } from './request.ts';
 const fieldOf: Record<string, string> = {
   setup_token_wrong: 'setupToken',
   bad_username: 'username',
+  username_taken: 'username',
   password_short: 'password',
   password_mismatch: 'passwordAgain',
   login_failed: 'password',

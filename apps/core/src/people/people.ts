@@ -24,8 +24,9 @@ const daySeconds = 24 * 60 * 60;
 const logSeconds = 365 * daySeconds;
 const logLength = 100;
 
-/** What admins did, after a year. `now` in seconds. */
-export function forgetOldPeopleEvents(control: Database, now: number): void {
+/** Links nobody has used in time, and what admins did, after a year. `now` in seconds. */
+export function forgetOldInvitationsAndEvents(control: Database, now: number): void {
+  control.query('DELETE FROM invitations WHERE expires_at <= ?').run(now);
   control
     .query("DELETE FROM audit_log WHERE at < ? AND event GLOB 'person.*'")
     .run(now - logSeconds);
@@ -119,14 +120,15 @@ export class People {
             renews: number;
             expiresAt: number;
           },
-          [string]
+          [string, number]
         >(
           `SELECT invitations.id, coalesce(users.username, invitations.username) AS username,
              invitations.role, user_id IS NOT NULL AS renews, expires_at AS expiresAt
            FROM invitations LEFT JOIN users ON users.id = user_id
-           WHERE invitations.org_id = ? ORDER BY invitations.created_at DESC, invitations.id`,
+           WHERE invitations.org_id = ? AND expires_at > ?
+           ORDER BY invitations.created_at DESC, invitations.id`,
         )
-        .all(orgId)
+        .all(orgId, this.#seconds())
         .map(({ username, renews, ...rest }) => ({
           ...rest,
           renews: renews === 1,
@@ -253,6 +255,7 @@ export class People {
           control
             .query('UPDATE grants SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL')
             .run(seconds, userId);
+          control.query('DELETE FROM invitations WHERE created_by = ?').run(userId);
           this.#log(actor, 'person.link_used', userId);
         }
         control.query('DELETE FROM invitations WHERE secret_hash = ?').run(hash(secret));
@@ -295,7 +298,6 @@ export class People {
     const secret = newSecret();
     const seconds = this.#seconds();
     const expiresAt = seconds + days * daySeconds;
-    control.query('DELETE FROM invitations WHERE expires_at <= ?').run(seconds);
     control
       .query(
         `INSERT INTO invitations

@@ -122,7 +122,7 @@ When to ask? `onChange` calls you about a second after any device has written, a
 const stop = hestia.onChange(() => syncSoon()); // one run at a time; a call during a run means: once more
 ```
 
-It says *that* something changed, not what, also for this device's own writes. It reconnects by itself and ends for good when the access ends, so call it again after `signIn()`. Each tab holds a line of its own, 16 per person and app at most. On `http://localhost` a browser allows six connections per server in all, so many open tabs block each other there; https does not have this limit.
+It says *that* something changed, not what, also for this device's own writes. It reconnects by itself. When the access ends, it calls you a last time, so that your next request tells you (`signed_out`), and then ends for good: call it again after `signIn()`. Each tab holds a line of its own, 16 per person and app at most. On `http://localhost` a browser allows six connections per server in all, so many open tabs block each other there; https does not have this limit.
 
 - A record appears once, in its latest state. One that is rewritten while you page moves to the end, so nothing is missed.
 - `changes({ since, bodies: false })` gives up to 1,000 records per page without their content, and so without their `key`; `idOf(collection, key)` says which `id` belongs to a record you know. Fetch those the device lacks with `get`, or read them with their content later. Good for a first sync that shows a list early, and for skipping your own writes.

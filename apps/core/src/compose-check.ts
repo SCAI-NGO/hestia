@@ -237,6 +237,16 @@ async function reachHome() {
   process.exit(0); // The lines would stay open.
 }
 
+/** For sidecar-check.sh: a code for the program at home. */
+async function addHome() {
+  const added = await post('/auth/homes', JSON.stringify({ name: 'synthetic' }), {
+    Cookie: await signIn(),
+  });
+  console.log(v.parse(NewHomeResponse, await added.json()).code);
+}
+/** The same, for the app. */
+const appToken = async () => console.log(await connectApp('records link'));
+
 /** Someone who invents an address for every attempt is still counted as one. */
 async function forgeAddresses() {
   for (let attempt = 1; attempt <= 11; attempt++) {
@@ -258,6 +268,8 @@ const actions: Record<string, () => Promise<unknown>> = {
   pauseWhileSending,
   hearOfChange,
   reachHome,
+  addHome,
+  appToken,
   forgeAddresses,
 };
 const run = actions[action ?? ''];

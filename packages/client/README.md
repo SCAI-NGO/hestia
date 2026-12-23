@@ -145,6 +145,14 @@ const [ollama] = await hestia.services(['llm::ollama']);
 const client = new Ollama({ host: ollama.url, fetch: ollama.fetch });
 ```
 
+Ask by class, never by name. What the person has entered as an address is the same for every app:
+
+| Class | `url` is | So a library gets |
+|---|---|---|
+| `llm::ollama` | Ollama itself | `url` |
+| `llm::openai` | the service without `/v1` | `` `${url}/v1` `` |
+| `mcp::http` | the one address of the MCP server | `new URL(url)` |
+
 - **`fetch` and `WebSocket`** behave as the browser's own do, for this one service. So libraries that take a `fetch` work as they are. `url` is a made-up base address for them; nothing else can be reached through it.
 - **Everything streams,** in both directions of the WebSocket and in every answer. A request is sent as a whole, 64 MiB at most; a WebSocket message holds 16 MiB.
 - **`link.homes()`** says which homes there are, whether they are `online`, and whether this app is `linked`. `services()` leaves out homes that are away.

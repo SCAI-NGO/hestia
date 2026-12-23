@@ -45,6 +45,8 @@ export class FakeHestia implements Hestia {
   };
   readonly onChange = unused;
   readonly blobs = { upload: unused, download: unused, list: unused, delete: unused };
+  readonly link = { add: unused, homes: unused, remove: unused };
+  readonly services = unused;
 
   readonly vault: Hestia['vault'] = {
     state: async () => this.vaultState,

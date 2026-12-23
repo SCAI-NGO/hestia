@@ -76,7 +76,7 @@ If one of the two lines is missing or wrong, Hestia does not open up without htt
 
 ## Behind a Traefik you already have
 
-If [Traefik](https://traefik.io) already answers ports 80 and 443 on your server, take [`compose.traefik.yaml`](compose.traefik.yaml) instead. It is the only file you need, also for Komodo or Portainer, and it runs a ready-made image, so nothing is built.
+If [Traefik](https://traefik.io) already answers ports 80 and 443 on your server, take [`compose.traefik.yaml`](compose.traefik.yaml) instead. It is the only file you need, also for Komodo or Portainer, and it runs ready-made images, so nothing is built.
 
 > **There are no published images yet.** They come with 0.1.0-pre.1, privately at first: the server then has to sign in once with `docker login ghcr.io` and a token that may read packages.
 
@@ -91,7 +91,7 @@ If [Traefik](https://traefik.io) already answers ports 80 and 443 on your server
 
 2. Start it with `docker compose up -d`, and read the setup token with `docker compose logs core`.
 
-`HESTIA_IMAGE` pins a version, best with its digest. A second Hestia on the same machine, for trying things out, takes the same file with its own project name, `HESTIA_HOST` and `HESTIA_ROUTER`.
+`HESTIA_IMAGE` and `HESTIA_LINK_IMAGE` pin a version, best with its digest. A second Hestia on the same machine, for trying things out, takes the same file with its own project name, `HESTIA_HOST` and `HESTIA_ROUTER`.
 
 **Three things are Traefik's own settings,** and this file cannot make them:
 
@@ -100,6 +100,10 @@ If [Traefik](https://traefik.io) already answers ports 80 and 443 on your server
 - **Who is in the network.** Every container in Traefik's network can reach Hestia directly and choose the address its sign-in attempts are counted for. Let only containers in that you trust.
 
 Traefik's access log leaves Hestia out, because it would hold addresses and query strings.
+
+## Services at home
+
+To let your apps use Ollama or an MCP server on your own computer, run a small program there: **[the program at home](docs/home-link.md)**. Hestia passes on what it cannot read.
 
 ## Stop, update, remove
 
@@ -164,11 +168,13 @@ To see an app use it, run `pnpm --filter notes-example dev` beside it and open `
 
 `tools/compose-check.sh` starts the whole stack in Docker, beside one that is already running, and checks it: the pages, the account over a restart, the limits, an upload that pauses, and that no request ends up in the log.
 
-`tools/traefik-check.sh` does the same for `compose.traefik.yaml`, behind a Traefik of its own; it takes the image `hestia-core` as it is.
+`tools/traefik-check.sh` does the same for `compose.traefik.yaml`, behind a Traefik of its own; it takes the images `hestia-core` and `hestia-link` as they are.
+
+`tools/sidecar-check.sh` starts Hestia and the program at home, and lets an app use a service through both. It takes their images as they are, `hestia-sidecar` too ([how to build it](docs/home-link.md#from-source)).
 
 `tools/package-check.sh` packs the client library into one file, `packages/client/dist/hestia-client-….tgz`, and uses it in an empty project. An app in another repository can install that file: `pnpm add ./hestia-client-0.1.0-source.tgz`.
 
-CI runs all five on every pull request that changes code.
+CI runs all six on every pull request that changes code.
 
 **What is tested, and what is not.** In all three browsers: setting up, signing in, allowing and declining an app, saving and loading over a reload and over a restart of the server, several tabs at once, two devices with a code, signing the others out and coming back with the recovery key, two apps on one domain and on different ones, and that neither note nor password reaches the server. Passkeys only in Chromium, with a simulated one. Not tested:
 
@@ -189,7 +195,7 @@ With Docker Compose the settings go into a file `.env`; [`.env.example`](.env.ex
 | `HESTIA_PUBLIC_URL` | The address people open. On a server `https://` and the domain. | `http://localhost:` and the port |
 | `HESTIA_LOCAL_PORT` | The port on your own computer | `8080` |
 | `HESTIA_HOST` | Behind Traefik, instead of `HESTIA_PUBLIC_URL`: the domain alone | none, required there |
-| `HESTIA_IMAGE` | Behind Traefik: which image runs | `ghcr.io/scai-ngo/hestia-core:prerelease` |
+| `HESTIA_IMAGE`, `HESTIA_LINK_IMAGE` | Behind Traefik: which images run. Keep both at the same version | `ghcr.io/scai-ngo/hestia-core:prerelease`, `…/hestia-link:prerelease` |
 | `HESTIA_TRAEFIK_NETWORK`, `HESTIA_TRAEFIK_ENTRYPOINT`, `HESTIA_TRAEFIK_CERTRESOLVER` | What they are called in your Traefik | `traefik`, `websecure`, `letsencrypt` |
 | `HESTIA_ROUTER` | The name of this Hestia in Traefik; a second one needs another | `hestia` |
 | `HESTIA_BRAND_NAME` | The name people see | `Hestia` |

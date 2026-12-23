@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
+# The program at home, from a ready-made image. This file is all it needs; docs/home-link.md explains it.
+name: hestia-sidecar
+services:
+  sidecar:
+    # To stay with one version, name it, best with its digest: ghcr.io/scai-ngo/hestia-sidecar:0.1.0-pre.2@sha256:…
+    image: ${HESTIA_SIDECAR_IMAGE:-ghcr.io/scai-ngo/hestia-sidecar:prerelease}
+    # Goes into the certificate, and would be another name after every update.
+    hostname: hestia-sidecar
+    ports:
+      # Without HTTPS, for this computer only. Keep the 127.0.0.1.
+      - "127.0.0.1:7480:7480"
+      # With HTTPS, for your network. HESTIA_SIDECAR_ADDRESS=127.0.0.1 keeps it to this computer, too.
+      - "${HESTIA_SIDECAR_ADDRESS:-0.0.0.0}:7443:7443"
+    environment:
+      HESTIA_SIDECAR_NAMES: ${HESTIA_SIDECAR_NAMES:-}
+      HESTIA_SIDECAR_PLAIN_HTTP: ${HESTIA_SIDECAR_PLAIN_HTTP:-}
+    volumes:
+      - data:/data
+    # How the container calls the computer it runs on.
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    restart: unless-stopped
+    # Generous, so that a fault cannot take the whole computer along.
+    mem_limit: 1g
+    pids_limit: 200
+    # The image names an ordinary user and a health check.
+    read_only: true
+    tmpfs: /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  data:

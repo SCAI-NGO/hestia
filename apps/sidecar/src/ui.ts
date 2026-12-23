@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
-import { join } from 'node:path';
 import { isServiceClass } from 'hestia-protocol';
 import { type Context, Hono } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import * as v from 'valibot';
 import { Attempts } from './attempts.ts';
 import { headerName, headerValue } from './config.ts';
+import { pageFile } from './files.ts';
 import { EnrolError, type LineState, type Usage } from './line.ts';
 import { addLink, connect, nameOf, Refused } from './links.ts';
 import { type Setup, securityNotes } from './notes.ts';
@@ -287,16 +287,16 @@ export class Pages {
     const { folder } = this.#options;
     for (const path of ['/', '/security']) {
       app.get(path, async (c) => {
-        const page = Bun.file(join(folder, 'index.html'));
-        if (!(await page.exists())) return c.text('The pages have not been built.', 503);
+        const page = await pageFile(folder, 'index.html');
+        if (!page) return c.text('The pages have not been built.', 503);
         return c.html(await page.text());
       });
     }
     app.get('/assets/:name', async (c) => {
       const name = c.req.param('name');
       // One plain file name, decoded already: no separator, no leading dot, so it stays in the folder.
-      const file = Bun.file(join(folder, 'assets', name));
-      if (!/^[\w-][\w.-]*$/.test(name) || !(await file.exists())) return c.notFound();
+      const file = /^[\w-][\w.-]*$/.test(name) ? await pageFile(folder, `assets/${name}`) : null;
+      if (!file) return c.notFound();
       // The name carries a hash of the content, so it never changes.
       c.header('Cache-Control', 'public, max-age=31536000, immutable');
       c.header('Content-Type', file.type);

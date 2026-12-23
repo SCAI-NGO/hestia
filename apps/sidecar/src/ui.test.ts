@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { afterEach, beforeEach, describe, expect, setSystemTime, test } from 'bun:test';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { readLinkCode, writeEnrolmentCode } from 'hestia-protocol';
@@ -385,6 +385,24 @@ describe('Hestia', () => {
     expect(answer.status).toBe(400);
     expect(await answer.text()).toContain('not a code for a home link');
   });
+});
+
+test('the built pages, and nothing beside them', async () => {
+  expect((await browser.ask('/')).status).toBe(503);
+  mkdirSync(join(folder, 'pages/assets'), { recursive: true });
+  writeFileSync(join(folder, 'pages/index.html'), '<p>here</p>');
+  writeFileSync(join(folder, 'pages/assets/a-1.js'), 'here()');
+  writeFileSync(join(folder, 'pages/secret'), 'not here');
+  for (const path of ['/', '/security']) {
+    expect(await (await browser.ask(path)).text()).toBe('<p>here</p>');
+  }
+  const script = await browser.ask('/assets/a-1.js');
+  expect(await script.text()).toBe('here()');
+  expect(script.headers.get('Content-Type')).toContain('javascript');
+  expect(script.headers.get('Cache-Control')).toContain('immutable');
+  for (const name of ['..%2fsecret', '%2e%2e%2fsecret', '.hidden', 'none.js']) {
+    expect((await browser.ask(`/assets/${name}`)).status).toBe(404);
+  }
 });
 
 test('after a restart with the password asked for, signing in opens everything', async () => {

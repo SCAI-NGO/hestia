@@ -180,6 +180,21 @@ importers:
         specifier: 4.13.0
         version: 4.13.0
 
+  tools/probe:
+    dependencies:
+      '@serenity-kit/opaque':
+        specifier: 1.1.0
+        version: 1.1.0
+      hestia-client:
+        specifier: workspace:*
+        version: link:../../packages/client
+      hestia-protocol:
+        specifier: workspace:*
+        version: link:../../packages/protocol
+      valibot:
+        specifier: 1.6.0
+        version: 1.6.0(typescript@7.1.2)
+
 packages:
 
   '@babel/code-frame@7.29.20':

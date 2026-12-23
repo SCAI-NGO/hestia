@@ -33,5 +33,7 @@ Nothing released yet. The first version is for one person on their own server: a
 - **One step for a lost device:** it signs out all the others and changes the key, so that they can read nothing new.
 - **Everything about the protection is written down:** [against whom it helps](docs/threat-model.md), [what the server sees](docs/plaintext-declaration.md), and [how to write a client of your own](docs/client-security.md), with a checklist and test vectors. It has not been audited yet: for made-up data only.
 - **An example app,** `examples/notes`: one encrypted note on all your devices. When two of them or a restored backup disagree it asks and overwrites nothing by itself.
+- **Check your server from the command line:** `hestia-probe` signs in to a running Hestia, tries every function and measures how fast they are. It needs no browser, gives its result as JSON on request and says by its exit code whether all is well, so that an agent can run it too. With `--throwaway` it brings its own empty server.
+- **Metrics for Prometheus,** if you switch them on: how often each endpoint is asked, how long it takes, and what the server uses. They name nobody and are never on the public address.
 - **Tried in three browser engines:** the whole way from setting up to a saved note runs automatically in Chromium, Firefox and WebKit. Safari itself and phones have not been tried yet.
 - **The server's files are closed to other users of the machine,** also in a data folder that was open before.

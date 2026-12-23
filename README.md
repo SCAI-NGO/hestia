@@ -136,7 +136,8 @@ After that you can delete the folder.
 | `compose.yaml`, `compose.server.yaml`, `caddy` | Starting it all: Hestia behind [Caddy](https://caddyserver.com), which does https | AGPL-3.0-only |
 | `compose.traefik.yaml` | Hestia behind a Traefik that runs already | AGPL-3.0-only |
 | `e2e` | Browser tests of the whole way, from setting up to a saved note | AGPL-3.0-only |
-| `tools` | Checks for the build | AGPL-3.0-only |
+| `tools/probe` | A command line tool that checks a running Hestia and measures it ([how to use it](tools/probe/README.md)) | AGPL-3.0-only |
+| `tools`, the rest | Checks for the build | AGPL-3.0-only |
 | `spikes` | Throwaway experiments, not product code; results in [docs/spikes/](docs/spikes/) | Apache-2.0 |
 | `docs` | Design, decisions, spike results, plans | |
 
@@ -162,11 +163,13 @@ To see an app use it, run `pnpm --filter notes-example dev` beside it and open `
 
 `tools/compose-check.sh` starts the whole stack in Docker, beside one that is already running, and checks it: the pages, the account over a restart, the limits, an upload that pauses, and that no request ends up in the log.
 
+`pnpm probe all --throwaway` starts an empty Hestia, tries every function, measures how fast they are and removes it again, in about a minute and without Docker or a browser. The same tool works against your own server: see [tools/probe](tools/probe/README.md).
+
 `tools/traefik-check.sh` does the same for `compose.traefik.yaml`, behind a Traefik of its own; it takes the image `hestia-core` as it is.
 
 `tools/package-check.sh` packs the client library into one file, `packages/client/dist/hestia-client-….tgz`, and uses it in an empty project. An app in another repository can install that file: `pnpm add ./hestia-client-0.1.0-source.tgz`.
 
-CI runs all five on every pull request that changes code.
+CI runs all six on every pull request that changes code.
 
 **What is tested, and what is not.** In all three browsers: setting up, signing in, allowing and declining an app, saving and loading over a reload and over a restart of the server, several tabs at once, two devices with a code, signing the others out and coming back with the recovery key, two apps on one domain and on different ones, and that neither note nor password reaches the server. Passkeys only in Chromium, with a simulated one. Not tested:
 
@@ -191,6 +194,7 @@ With Docker Compose the settings go into a file `.env`; [`.env.example`](.env.ex
 | `HESTIA_TRAEFIK_NETWORK`, `HESTIA_TRAEFIK_ENTRYPOINT`, `HESTIA_TRAEFIK_CERTRESOLVER` | What they are called in your Traefik | `traefik`, `websecure`, `letsencrypt` |
 | `HESTIA_ROUTER` | The name of this Hestia in Traefik; a second one needs another | `hestia` |
 | `HESTIA_BRAND_NAME` | The name people see | `Hestia` |
+| `HESTIA_METRICS_PORT` | With `compose.metrics.yaml`: the port for [metrics](#metrics) on this computer | `9464` |
 | `HESTIA_MAX_BLOB_BYTES` | The largest file an app may store, in bytes | `1073741824` (1 GiB) |
 
 The server itself, started without Compose, reads these. Compose sets all but the name for you.
@@ -204,6 +208,32 @@ The server itself, started without Compose, reads these. Compose sets all but th
 | `HESTIA_MAX_BLOB_BYTES` | The largest file an app may store, in bytes | `1073741824` (1 GiB) |
 | `HESTIA_HTTPS_ONLY` | `true` refuses an `http` address for `localhost` too, as `compose.server.yaml` has it | `false` |
 | `HESTIA_BEHIND_PROXY` | `true` behind a reverse proxy: attempts are then counted by the last address in `X-Forwarded-For`. Without a proxy leave it off, or anyone can choose their address. | `false` |
+| `HESTIA_METRICS_LISTEN` | Address and port to answer with [metrics](#metrics) at, such as `127.0.0.1:9464`. There is no password: keep it off the network. | none, metrics are off |
+
+### Metrics
+
+Hestia can tell [Prometheus](https://prometheus.io) how it is doing: how often each endpoint was asked, how long it took, and what the process uses. This is off by default. The numbers name no person, app or address, but have no password, so they are on a port of their own that only the computer Hestia runs on can reach. Add `compose.metrics.yaml` to `COMPOSE_FILE` (see [`.env.example`](.env.example)), then:
+
+```sh
+docker compose up -d
+curl http://127.0.0.1:9464/metrics
+```
+
+A Prometheus in a container cannot reach that address. Let it join Hestia's network, `hestia_default`, and read `core:9464`.
+
+```yaml
+scrape_configs:
+  - job_name: hestia
+    static_configs:
+      - targets: ["core:9464"] # or 127.0.0.1:9464 for a Prometheus outside Docker
+```
+
+Requests per second, and the time that 95 % of them stay under, by endpoint:
+
+```promql
+sum by (route) (rate(hestia_http_request_duration_seconds_count[1m]))
+histogram_quantile(0.95, sum by (le, route) (rate(hestia_http_request_duration_seconds_bucket[1m])))
+```
 
 ## Versions
 

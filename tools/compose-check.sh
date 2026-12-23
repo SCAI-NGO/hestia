@@ -208,3 +208,8 @@ https_only=$(HESTIA_PUBLIC_URL=http://localhost server | sed -n 's/.*HESTIA_HTTP
 if docker run --rm -e HESTIA_PUBLIC_URL=http://localhost -e HESTIA_HTTPS_ONLY="$https_only" hestia-core \
   timeout 20 bun src/main.ts >"$work/log" 2>&1; then fail "a server starts without https"; fi
 grep -q 'must start with https://' "$work/log" || fail "a server without https does not say what is wrong"
+
+step "metrics are published for this machine only"
+published=$(docker compose --env-file /dev/null -f compose.yaml -f compose.metrics.yaml config --format json |
+  tr -d ' \n' | grep -o '"host_ip":"[^"]*","target":9464')
+[ "$published" = '"host_ip":"127.0.0.1","target":9464' ] || fail "metrics are published at: $published"

@@ -6,6 +6,7 @@ import { loadConfig } from './config.ts';
 import { openControl } from './db/control.ts';
 import { TenantPool } from './db/pool.ts';
 import { Signals } from './events/signals.ts';
+import { Metrics } from './http/metrics.ts';
 
 // The databases hold login and signing keys, and SQLite makes its files as readable as this allows.
 process.umask(0o077);
@@ -14,10 +15,11 @@ const config = loadConfig(process.env);
 const control = openControl(config.dataDir);
 const tenants = new TenantPool(config.dataDir);
 const signals = new Signals();
+const metrics = config.metricsAt ? new Metrics({ config, tenants, signals }) : undefined;
 const blobs = new BlobStore(config.dataDir, tenants);
 // Before anybody can start an upload: what a crash or an abandoned upload has left.
 blobs.cleanUp();
-const app = createApp({ config, control, tenants, signals, blobs });
+const app = createApp({ config, control, tenants, signals, blobs, metrics });
 
 const server = Bun.serve({
   port: config.port,
@@ -35,6 +37,12 @@ setInterval(() => signals.tick(), 25_000);
 setInterval(() => blobs.endOldUploads(), 60 * 60_000);
 
 console.log(`hestia-core listening on port ${server.port}`);
+if (metrics && config.metricsAt) {
+  Bun.serve({ ...config.metricsAt, fetch: (request) => metrics.answer(request) });
+  console.log(
+    `Metrics at port ${config.metricsAt.port}, without a password: keep it off the network`,
+  );
+}
 const setupToken = issueSetupToken(control);
 if (setupToken) console.log(`Setup token: ${setupToken}`);
 

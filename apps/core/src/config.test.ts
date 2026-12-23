@@ -63,6 +63,7 @@ describe('the rest', () => {
       behindProxy: false,
       maxBlobBytes: 1_073_741_824,
       homeLink: true,
+      proxy: true,
       metricsAt: undefined,
       version: `${versionTxt.trim()}-source`,
     });
@@ -70,6 +71,8 @@ describe('the rest', () => {
 
   test('refuses a word it does not know for the home link', () =>
     expect(() => loadConfig({ ...url, HESTIA_HOME_LINK: 'false' })).toThrow('"on" or "off"'));
+  test('nor whether it has the proxy', () =>
+    expect(() => loadConfig({ ...url, HESTIA_PROXY: 'false' })).toThrow('"on" or "off"'));
 
   test('takes what the environment says', () => {
     const config = loadConfig({

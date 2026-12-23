@@ -42,6 +42,7 @@ export function discoveryRoutes({
   publicUrl,
   maxBlobBytes,
   homeLink,
+  proxy,
 }: Config): Hono<AppEnv> {
   const issuer = publicUrl.origin;
   const app = new Hono<AppEnv>();
@@ -52,7 +53,7 @@ export function discoveryRoutes({
       mode: 'easy',
       api: '/api/v1',
       limits: { ...limits, blobBytes: maxBlobBytes, blobPartBytes },
-      features: ['records', 'blobs', ...(homeLink ? ['link'] : [])],
+      features: ['records', 'blobs', ...(proxy ? ['proxy'] : []), ...(homeLink ? ['link'] : [])],
     };
     return c.json(discovery);
   });

@@ -9,6 +9,8 @@ import {
   ConnectedApps,
   Homes,
   NewHomeResponse,
+  type TargetRef,
+  Targets,
 } from 'hestia-protocol';
 import { post, request } from 'hestia-ui';
 import * as v from 'valibot';
@@ -57,4 +59,18 @@ export async function addHome(name: string) {
 
 export async function removeHome(id: string): Promise<void> {
   await post('/auth/homes/end', { id });
+}
+
+/** Which addresses the person's apps may call through the proxy, and which they ask for. */
+export async function readTargets(): Promise<Targets> {
+  return v.parse(Targets, await (await request('/auth/targets')).json());
+}
+
+export async function approveTarget(target: TargetRef): Promise<void> {
+  await post('/auth/targets/approve', target);
+}
+
+/** Refuses what an app asks for, or takes back what it was allowed. */
+export async function endTarget(target: TargetRef): Promise<void> {
+  await post('/auth/targets/end', target);
 }

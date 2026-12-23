@@ -146,7 +146,7 @@ test('switched off, there is nothing of it', async () => {
   try {
     expect((await off.post('/link/enrol', { secret: 'x' })).status).toBe(404);
     const discovery = v.parse(Discovery, await (await off.get('/.well-known/hestia')).json());
-    expect(discovery.features).toEqual(['records', 'blobs']);
+    expect(discovery.features).not.toContain('link');
   } finally {
     off.stop();
   }

@@ -44,6 +44,21 @@ const attempts: Record<string, Attempt> = {
     stranger: { origin: expect.any(String), expiresAt: expect.any(Number), homes: [] },
     personal: true,
   },
+  'GET /api/v1/proxy/targets': {
+    shows: '"origin":"https://api.example.com"',
+    stranger: {
+      origin: expect.any(String),
+      expiresAt: expect.any(Number),
+      any: false,
+      targets: [],
+    },
+  },
+  // The owner has it approved, so another answer would tell.
+  'POST /api/v1/proxy/targets': {
+    body: { origin: 'https://api.example.com' },
+    shows: '"status":"approved"',
+    stranger: { status: 'waiting' },
+  },
   'GET /api/v1/records/changes': {
     query: '?since=0',
     stranger: { epoch, records: [], next: 0, more: false, oldest: 0 },
@@ -100,6 +115,8 @@ const middleware = [
   // The token.
   'ALL /api/v1/events/*',
   'ALL /api/v1/link/*',
+  'ALL /api/v1/proxy/targets/*',
+  'ALL /api/v1/proxy/targets/*',
   'ALL /api/v1/connections/*',
   // The token and the size of the request.
   'ALL /api/v1/blobs/*',
@@ -128,7 +145,7 @@ beforeEach(async () => {
   token = (await (await register()).connect(cookie)).access_token;
 });
 const register = (origin?: string, domain?: string) =>
-  TestApp.register(server, origin, domain, 'records blobs link');
+  TestApp.register(server, origin, domain, 'records blobs proxy link');
 afterEach(() => server.stop());
 
 async function send(route: string, body?: unknown, withToken?: string, query = '', offset = 10) {
@@ -210,6 +227,9 @@ async function fill() {
   server.control.run(
     "INSERT OR IGNORE INTO homes SELECT 'home', id, 'diimitra', NULL, NULL, x'00', 0 FROM users WHERE username = 'chris'",
   );
+  server.control.run(
+    "INSERT OR IGNORE INTO proxy_targets SELECT id, 'example.notes', 'https://api.example.com', 0, 0 FROM users WHERE username = 'chris'",
+  );
   await send('POST /api/v1/records/batch', { items: [{ ...item, body: secret }] }, token);
   await send('PUT /api/v1/envelopes/key', { base: 0, body: wrapped }, token);
   for (const id of [done, half]) {
@@ -233,6 +253,7 @@ const owned = () =>
     send('GET /api/v1/envelopes/key', undefined, token),
     send(`GET /api/v1/blobs/${done}`, undefined, token),
     send('POST /api/v1/blobs', { id: half, size: 20 }, token),
+    send('GET /api/v1/proxy/targets', undefined, token),
   ]);
 
 for (const [route, attempt] of Object.entries(attempts)) {
@@ -245,7 +266,7 @@ for (const [route, attempt] of Object.entries(attempts)) {
     expect((await send(real, body, token, query)).text).toContain(shows);
     await fill();
     const before = await owned();
-    expect(before.map(({ status }) => status)).toEqual([200, 200, 200, 200]);
+    expect(before.map(({ status }) => status)).toEqual([200, 200, 200, 200, 200]);
 
     const answer = await send(real, body, await strangers[who]?.(), query);
     expect(answer.status).toBe(status);

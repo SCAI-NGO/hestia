@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@serenity-kit/opaque": "1.1.0",
+    "hestia-net": "workspace:*",
     "hestia-protocol": "workspace:*",
     "hono": "^5.0.5",
     "jose": "6.3.1",

@@ -12,12 +12,13 @@ services:
       HESTIA_BRAND_NAME: ${HESTIA_BRAND_NAME:-}
       HESTIA_MAX_BLOB_BYTES: ${HESTIA_MAX_BLOB_BYTES:-}
       HESTIA_HOME_LINK: ${HESTIA_HOME_LINK:-}
+      HESTIA_PROXY: ${HESTIA_PROXY:-}
       HESTIA_HTTPS_ONLY: "true"
       # No port of its own: whoever could reach it past Traefik could choose the address their attempts count for.
       HESTIA_BEHIND_PROXY: "true"
     volumes:
       - hestia-data:/data
-    # The second is for the relay alone. A name of its own, since other stacks behind the same Traefik may have a `core`.
+    # The second is for the relay and the proxy alone. A name of its own, since other stacks behind the same Traefik may have a `core`.
     networks:
       proxy:
       inside:
@@ -63,6 +64,30 @@ services:
       - traefik.http.routers.${HESTIA_ROUTER:-hestia}-link.observability.accesslogs=false
       - traefik.http.routers.${HESTIA_ROUTER:-hestia}-link.service=${HESTIA_ROUTER:-hestia}-link
       - traefik.http.services.${HESTIA_ROUTER:-hestia}-link.loadbalancer.server.port=8080
+    restart: unless-stopped
+    mem_limit: 512m
+    pids_limit: 200
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+  # Makes the calls that a browser refuses to make, to addresses the person has approved. It keeps nothing.
+  proxy:
+    image: ${HESTIA_PROXY_IMAGE:-ghcr.io/scai-ngo/hestia-proxy:prerelease}
+    environment:
+      HESTIA_CORE_URL: http://hestia-inside:8080
+    networks: [proxy, inside]
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=${HESTIA_TRAEFIK_NETWORK:-traefik}
+      # Longer than core's rule, so Traefik asks it first.
+      - traefik.http.routers.${HESTIA_ROUTER:-hestia}-proxy.rule=Host(`${HESTIA_HOST}`) && Path(`/api/v1/proxy`)
+      - traefik.http.routers.${HESTIA_ROUTER:-hestia}-proxy.entrypoints=${HESTIA_TRAEFIK_ENTRYPOINT:-websecure}
+      - traefik.http.routers.${HESTIA_ROUTER:-hestia}-proxy.tls.certresolver=${HESTIA_TRAEFIK_CERTRESOLVER:-letsencrypt}
+      - traefik.http.routers.${HESTIA_ROUTER:-hestia}-proxy.observability.accesslogs=false
+      - traefik.http.routers.${HESTIA_ROUTER:-hestia}-proxy.service=${HESTIA_ROUTER:-hestia}-proxy
+      - traefik.http.services.${HESTIA_ROUTER:-hestia}-proxy.loadbalancer.server.port=8080
     restart: unless-stopped
     mem_limit: 512m
     pids_limit: 200

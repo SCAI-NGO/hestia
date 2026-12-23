@@ -98,7 +98,19 @@ const homes = `
   CREATE INDEX homes_owner ON homes (owner_user_id);
 `;
 
+// One row for each address, as an app has asked for it. `*` stands for every public one.
+const proxyTargets = `
+  CREATE TABLE proxy_targets (
+    user_id TEXT NOT NULL REFERENCES users,
+    domain TEXT NOT NULL,
+    origin TEXT NOT NULL,
+    asked_at INTEGER NOT NULL,
+    approved_at INTEGER,
+    PRIMARY KEY (user_id, domain, origin)
+  ) STRICT, WITHOUT ROWID;
+`;
+
 /** The database of the installation: who exists, which apps may do what. */
 export function openControl(dataDir: string): Database {
-  return openDatabase(dataDir, 'control.sqlite', [schema, repeatedRenewals, homes]);
+  return openDatabase(dataDir, 'control.sqlite', [schema, repeatedRenewals, homes, proxyTargets]);
 }

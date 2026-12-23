@@ -22,6 +22,8 @@ import { pages } from './http/pages.ts';
 import { notStored, sameOrigin, securityHeaders } from './http/security.ts';
 import { discoveryRoutes, oauthRoutes } from './oauth/routes.ts';
 import { recordRoutes } from './records/routes.ts';
+import { proxyRoutes, targetRoutes } from './targets/routes.ts';
+import { Targets } from './targets/targets.ts';
 
 export interface AppDeps {
   readonly config: Config;
@@ -99,6 +101,11 @@ export function createApp({
     app.route('/auth/homes', homeRoutes({ config, control, now }, homes));
     app.route('/link', linkRoutes(homes, limiter));
     app.route('/api/v1/link', accessRoutes(homes, requireBearer('link')));
+  }
+  if (config.proxy) {
+    const targets = new Targets(control, now);
+    app.route('/auth/targets', targetRoutes({ config, control, now }, targets));
+    app.route('/api/v1/proxy/targets', proxyRoutes(targets, requireBearer('proxy')));
   }
   app.route('/', pages(pagesDir));
   return app;

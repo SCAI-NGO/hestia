@@ -156,23 +156,3 @@ export function Choice({
     </label>
   );
 }
-
-/** A triangle with an exclamation mark. What it means is always beside it, as text. */
-export function WarningSign({ degree }: { degree: 'red' | 'amber' }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-      className={`size-5 shrink-0 ${degree === 'red' ? 'text-danger' : 'text-warning'}`}
-    >
-      <path
-        d="M12 3.5 22 20.5H2Z"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinejoin="round"
-      />
-      <path d="M12 10v5m0 2.2v.3" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-    </svg>
-  );
-}

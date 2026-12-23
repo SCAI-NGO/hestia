@@ -40,14 +40,21 @@ jobs:
           - name: core
             image: ghcr.io/scai-ngo/hestia-core
             file: apps/core/Dockerfile
-            others: caddy example playground link
+            others: caddy example playground link proxy
             checks: compose-check.sh traefik-check.sh
             components: hono jose react
           - name: link
             image: ghcr.io/scai-ngo/hestia-link
             file: apps/link/Dockerfile
-            others: caddy example playground core
+            others: caddy example playground core proxy
             checks: compose-check.sh traefik-check.sh
+            components: valibot
+          - name: proxy
+            image: ghcr.io/scai-ngo/hestia-proxy
+            file: apps/proxy/Dockerfile
+            # The check with the most of it runs with core.
+            others: caddy core link example playground
+            checks: compose-check.sh
             components: valibot
           - name: sidecar
             image: ghcr.io/scai-ngo/hestia-sidecar

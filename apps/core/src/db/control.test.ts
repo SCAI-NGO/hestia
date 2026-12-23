@@ -42,6 +42,7 @@ test('has the tables of the plan, all strict', () => {
     'grants',
     'homes',
     'organisations',
+    'proxy_targets',
     'refresh_tokens',
     'sessions',
     'settings',

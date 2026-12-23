@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { Button, Failure, Field, FormError, Page, post } from 'hestia-ui';
-import { useSend, WarningSign } from './parts.tsx';
+import { Button, Failure, Field, FormError, Page, post, WarningSign } from 'hestia-ui';
+import { useSend } from './parts.tsx';
 
 /** Before anybody has signed in, only the address tells. */
 function NotEncrypted() {

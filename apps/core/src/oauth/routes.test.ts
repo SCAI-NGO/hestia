@@ -238,7 +238,7 @@ describe('discovery', () => {
         blobBytes: 1073741824,
         blobPartBytes: 5242880,
       },
-      features: ['records', 'blobs', 'link'],
+      features: ['records', 'blobs', 'proxy', 'link'],
     }));
 
   test('describes OAuth (RFC 8414)', async () =>
@@ -249,7 +249,7 @@ describe('discovery', () => {
       registration_endpoint: `${origin}/oauth/register`,
       revocation_endpoint: `${origin}/oauth/revoke`,
       revocation_endpoint_auth_methods_supported: ['none'],
-      scopes_supported: ['records', 'blobs', 'link'],
+      scopes_supported: ['records', 'blobs', 'proxy', 'link'],
       response_types_supported: ['code'],
       response_modes_supported: ['query'],
       grant_types_supported: ['authorization_code', 'refresh_token'],

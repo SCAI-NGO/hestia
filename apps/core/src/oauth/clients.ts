@@ -5,9 +5,8 @@ import * as v from 'valibot';
 import { newId } from '../db/migrate.ts';
 import { OAuthError } from '../http/errors.ts';
 
-/** The scopes there is something behind; the others follow with their features. */
-export const offeredScopes: readonly Scope[] = ['records', 'blobs', 'link'];
-/** For an app that does not say. Reaching into someone's home is never meant by accident. */
+export const offeredScopes: readonly Scope[] = ['records', 'blobs', 'proxy', 'link'];
+/** For an app that does not say. Reaching into someone's home, or anywhere else, is never meant by accident. */
 const defaultScope = 'records blobs';
 export const grantTypes = ['authorization_code', 'refresh_token'];
 

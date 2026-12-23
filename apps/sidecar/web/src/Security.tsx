@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type { Overview } from 'hestia-sidecar/src/wire.ts';
-import { Button, Field, FormError, post } from 'hestia-ui';
+import { Button, Field, FormError, post, SecurityNotes } from 'hestia-ui';
 import { useState } from 'react';
 import { mustMatch } from './Enter.tsx';
-import { cardClass, Section, useSend, WarningSign } from './parts.tsx';
+import { cardClass, Section, useSend } from './parts.tsx';
 
 /** What in this setup is not fully safe, and what can be changed about it here. */
 export function Security({ overview }: { overview: Overview }) {
@@ -33,35 +33,7 @@ function Notes({ notes }: { notes: Overview['notes'] }) {
   }
   return (
     <Section title="Open notes">
-      <ul className="flex flex-col gap-3">
-        {notes.map(({ id, degree, what, why, steps }) => (
-          <li
-            key={id}
-            className={`flex flex-col gap-3 rounded-[10px] border-2 bg-surface px-3 py-3 ${degree === 'red' ? 'border-danger' : 'border-line'}`}
-          >
-            <h3 className="flex gap-3 font-medium text-text">
-              <WarningSign degree={degree} />
-              <span className="min-w-0">
-                <span className="sr-only">
-                  {degree === 'red' ? 'Not safe: ' : 'Could be stricter: '}
-                </span>
-                {what}
-              </span>
-            </h3>
-            <p>{why}</p>
-            <div>
-              <p className="font-medium text-text">How to close it</p>
-              <ol className="ml-5 list-decimal">
-                {steps.map((step) => (
-                  <li key={step} className="mt-1 pl-1">
-                    {step}
-                  </li>
-                ))}
-              </ol>
-            </div>
-          </li>
-        ))}
-      </ul>
+      <SecurityNotes notes={notes} />
     </Section>
   );
 }

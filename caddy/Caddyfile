@@ -26,13 +26,21 @@
 # An https address gets its certificate by itself.
 {$HESTIA_PUBLIC_URL} {
 	import {$HESTIA_SITE:local}
-	encode zstd gzip
+	# What the proxy passes on belongs to somebody else, and has the proxy's own limit, 64 MiB.
+	@hestia not path /api/v1/proxy
+	encode @hestia zstd gzip
 
 	# Clearly above what core takes (requestBytes in packages/protocol/src/wire.ts), so that core is the one to refuse:
 	# an answer from Caddy itself has no CORS headers, and the browser would hide the reason from the app.
-	request_body {
+	request_body @hestia {
 		max_size 8MiB
 	}
+	@proxy path /api/v1/proxy
+	request_body @proxy {
+		max_size 65MiB
+	}
+	# Without anything about flushing: Caddy passes on at once what has no length, and hangs up when the app does.
+	reverse_proxy @proxy proxy:8080
 
 	# The two lines of the home link. If its container is missing, only these fail.
 	@link path /api/v1/link/connect /link/connect

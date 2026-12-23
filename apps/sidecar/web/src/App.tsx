@@ -1,11 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type { Overview, State } from 'hestia-sidecar/src/wire.ts';
-import { asFailure, BrandName, Button, FormError, Page, post, request } from 'hestia-ui';
+import {
+  asFailure,
+  BrandName,
+  Button,
+  FormError,
+  Page,
+  post,
+  request,
+  WarningSign,
+} from 'hestia-ui';
 import { type MouseEvent, type ReactNode, useCallback, useEffect, useState } from 'react';
 import { Apps } from './Apps.tsx';
 import { Connection } from './Connection.tsx';
 import { SetUp, SignIn } from './Enter.tsx';
-import { Reload, WarningSign } from './parts.tsx';
+import { Reload } from './parts.tsx';
 import { Security } from './Security.tsx';
 import { Services } from './Services.tsx';
 

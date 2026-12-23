@@ -9,10 +9,12 @@ import {
   ApproveResponse,
   blobPartBytes,
   EnrolResponse,
+  ErrorBody,
   keyStretching,
   LoginStartResponse,
   NewHomeResponse,
   packRelay,
+  proxyHeaders,
   RegistrationResponse,
   Relay,
   readEnrolmentCode,
@@ -20,6 +22,7 @@ import {
   relayReady,
   requestBytes,
   SetupStartResponse,
+  Targets,
   TokenResponse,
 } from 'hestia-protocol';
 import * as v from 'valibot';
@@ -237,6 +240,46 @@ async function reachHome() {
   process.exit(0); // The lines would stay open.
 }
 
+/** Through everything in front, but never to a stranger: this check must not depend on the internet. */
+async function callThroughProxy() {
+  const token = await connectApp('proxy');
+  const target = 'https://core.internal.example';
+  const call = (to: string, body?: Uint8Array<ArrayBuffer>) =>
+    fetch(`${origin}/api/v1/proxy`, {
+      method: 'POST',
+      headers: {
+        Origin: appOrigin,
+        [proxyHeaders.authorization]: `Bearer ${token}`,
+        [proxyHeaders.target]: to,
+      },
+      ...(body && { body }),
+    });
+  const expectCode = async (response: Response, expected: string) => {
+    const { code } = v.parse(ErrorBody, await response.json()).error;
+    if (code !== expected) throw new Error(`${expected} expected, got ${code}`);
+    // Or an app could not read it.
+    const allowed = response.headers.get('Access-Control-Allow-Origin');
+    if (allowed !== appOrigin) throw new Error(`open to ${allowed}`);
+  };
+  await expectCode(await call(target), 'target_not_approved');
+
+  const headers = { Authorization: `Bearer ${token}`, Origin: appOrigin };
+  const Cookie = await signIn();
+  for (const to of [target, 'https://core']) {
+    await post('/api/v1/proxy/targets', JSON.stringify({ origin: to }), headers);
+    const { apps } = v.parse(
+      Targets,
+      await (await fetch(`${origin}/auth/targets`, { headers: { Cookie } })).json(),
+    );
+    const domain = apps.find(({ targets }) => targets.some((known) => known.origin === to))?.domain;
+    await post('/auth/targets/approve', JSON.stringify({ domain, origin: to }), { Cookie });
+  }
+  // Nobody has this name.
+  await expectCode(await call(target), 'target_unreachable');
+  // More than anything else may take. It is Hestia's neighbour, in the network of the containers.
+  await expectCode(await call('https://core', new Uint8Array(20 * 1024 * 1024)), 'target_blocked');
+}
+
 /** For sidecar-check.sh: a code for the program at home. */
 async function addHome() {
   const added = await post('/auth/homes', JSON.stringify({ name: 'synthetic' }), {
@@ -268,6 +311,7 @@ const actions: Record<string, () => Promise<unknown>> = {
   pauseWhileSending,
   hearOfChange,
   reachHome,
+  callThroughProxy,
   addHome,
   appToken,
   forgeAddresses,

@@ -18,17 +18,18 @@ const only = (path: string, answer: unknown) => (request: Request) =>
 
 test('an Ollama', async () => {
   const address = at(only('/api/version', { version: '0.12.0' }));
-  const { works, says } = await probe(entry(address, 'llm::ollama'), outside);
-  expect(works).toBe(true);
-  expect(says).toContain('0.12.0');
+  expect(await probe(entry(address, 'llm::ollama'), outside)).toEqual({
+    works: true,
+    findings: [{ found: 'ollama', version: '0.12.0' }],
+  });
   expect((await probe(entry(address, 'llm::openai'), outside)).works).toBe(false);
 });
 
 test.each(['/v1/models', '/models'])('an OpenAI-compatible service at %s', async (path) => {
   const address = at(only(path, { object: 'list', data: [{ id: 'a' }, { id: 'b' }] }));
-  const { works, says } = await probe(entry(address, 'llm::openai'), outside);
+  const { works, findings } = await probe(entry(address, 'llm::openai'), outside);
   expect(works).toBe(true);
-  expect(says).toContain('2 models');
+  expect(findings).toEqual([{ found: 'openai', count: 2 }]);
 });
 
 test('an MCP server, answering as an event stream', async () => {
@@ -51,16 +52,16 @@ test('an MCP server, answering as an event stream', async () => {
       { headers: { 'Content-Type': 'text/event-stream' } },
     );
   }, '/mcp');
-  const { works, says } = await probe(entry(address, 'mcp::http'), outside);
-  expect(says).toContain('Synthetic');
+  const { works, findings } = await probe(entry(address, 'mcp::http'), outside);
+  expect(findings).toEqual([{ found: 'mcp', name: 'Synthetic' }]);
   expect(works).toBe(true);
 });
 
 test('something else, of which only the answer can be checked', async () => {
   const address = at(() => new Response('', { status: 404 }));
-  const { works, says } = await probe(entry(address, 'x::own'), outside);
+  const { works, findings } = await probe(entry(address, 'x::own'), outside);
   expect(works).toBe(true);
-  expect(says).toContain('answers');
+  expect(findings).toEqual([{ found: 'answers' }]);
 });
 
 test('says that the key is refused, and sends the one that is kept', async () => {
@@ -70,9 +71,13 @@ test('says that the key is refused, and sends the one that is kept', async () =>
       : new Response('', { status: 401 }),
   );
   const service = entry(address, 'llm::openai');
-  expect((await probe(service, outside)).says).toContain('key');
+  expect((await probe(service, outside)).findings).toEqual([{ found: 'key_missing' }]);
   const header = { name: 'X-Key', value: 'synthetic' };
   expect((await probe({ ...service, header }, outside)).works).toBe(true);
+  const wrong = { ...header, value: 'other' };
+  expect((await probe({ ...service, header: wrong }, outside)).findings).toEqual([
+    { found: 'key_refused' },
+  ]);
 });
 
 test('names the place it is sent to, and does not go there', async () => {
@@ -81,19 +86,23 @@ test('names the place it is sent to, and does not go there', async () => {
     asked++;
     return new Response(null, { status: 307, headers: { Location: '/mcp/' } });
   }, '/mcp');
-  const { works, says } = await probe(entry(address, 'mcp::http'), outside);
+  const { works, findings } = await probe(entry(address, 'mcp::http'), outside);
   expect(works).toBe(false);
-  expect(says).toContain('/mcp/');
+  expect(findings).toEqual([{ found: 'elsewhere', address: `${address}/` }]);
   expect(asked).toBe(1);
 });
 
 test('nothing there: in a container with the reason why', async () => {
   const address = at(() => new Response(''));
   await server?.stop(true);
-  const outsideSays = await probe(entry(address, 'llm::ollama'), outside);
-  expect(outsideSays.works).toBe(false);
-  expect(outsideSays.says).not.toContain('container');
-  expect((await probe(entry(address), { inContainer: true })).says).toContain('container');
+  const { host } = new URL(address);
+  expect(await probe(entry(address, 'llm::ollama'), outside)).toEqual({
+    works: false,
+    findings: [{ found: 'nothing', host }],
+  });
+  expect((await probe(entry(address), { inContainer: true })).findings).toEqual([
+    { found: 'nothing_container', host },
+  ]);
 });
 
 test('does not wait for ever', async () => {
@@ -101,7 +110,8 @@ test('does not wait for ever', async () => {
     await Bun.sleep(5000);
     return new Response('');
   });
-  const { works, says } = await probe(entry(address), { ...outside, patience: 50 });
-  expect(works).toBe(false);
-  expect(says).toContain('no answer');
+  expect(await probe(entry(address), { ...outside, patience: 50 })).toEqual({
+    works: false,
+    findings: [{ found: 'no_answer' }],
+  });
 });

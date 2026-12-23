@@ -83,3 +83,47 @@ test('has the tables of the plan, all strict', () => {
   ]);
   expect(tables.every((t) => t.strict === 1)).toBe(true);
 });
+
+test('counts what is stored, also what was there before anybody counted', () => {
+  const usage = (db: Database) =>
+    db
+      .query<{ domain: string; bytes: number }, []>(
+        'SELECT domain, bytes FROM usage ORDER BY domain',
+      )
+      .all();
+  const db = open('a');
+  db.run(`
+    INSERT INTO records VALUES ('s', 'a', x'01', x'01', 1, 1, 0, 1, zeroblob(100), NULL);
+    INSERT INTO records VALUES ('s', 'a', x'01', x'02', 1, 2, 0, 1, zeroblob(50), NULL);
+    INSERT INTO envelopes (space, domain, label, body, rev) VALUES ('s', 'a', 'k', zeroblob(7), 1);
+    INSERT INTO blobs (space, domain, id, size, sha256) VALUES ('s', 'b', x'01', 1000, x'');
+    INSERT INTO uploads VALUES ('s', 'b', x'02', 2000, 0);
+  `);
+  const all = [
+    { domain: 'a', bytes: 157 + 3 * 512 },
+    { domain: 'b', bytes: 3000 + 2 * 4096 },
+  ];
+  expect(usage(db)).toEqual(all);
+
+  // As the version before left it.
+  const names = db.query<{ name: string }, []>(
+    "SELECT name FROM sqlite_schema WHERE type = 'trigger'",
+  );
+  for (const { name } of names.all()) db.run(`DROP TRIGGER ${name}`);
+  db.run(`
+    DROP TABLE usage;
+    CREATE TABLE usage (space TEXT, domain TEXT, bytes INTEGER, records INTEGER) STRICT;
+    ALTER TABLE sequences DROP COLUMN epoch;
+    PRAGMA user_version = 3;
+  `);
+  const again = open('a');
+  expect(usage(again)).toEqual(all);
+
+  again.run("UPDATE records SET body = zeroblob(10) WHERE id = x'01'");
+  again.run("DELETE FROM records WHERE id = x'02'");
+  again.run('DELETE FROM uploads');
+  expect(usage(again)).toEqual([
+    { domain: 'a', bytes: 17 + 2 * 512 },
+    { domain: 'b', bytes: 1000 + 4096 },
+  ]);
+});

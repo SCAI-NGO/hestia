@@ -20,6 +20,8 @@ export const AuthState = v.object({
   username: v.optional(v.string()),
   /** The person is an admin of a server for several people. */
   managesPeople: v.optional(v.boolean()),
+  /** The person is an admin, on whatever kind of server. */
+  isAdmin: v.optional(v.boolean()),
   /** The person was removed and can only read, until the account is deleted, in seconds since 1970. */
   deletedFrom: v.optional(v.number()),
   /** Where the operator wants people to go from here. */

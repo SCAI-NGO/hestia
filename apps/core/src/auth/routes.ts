@@ -102,6 +102,7 @@ export function authRoutes(
       ...(config.group &&
         session?.role === 'admin' &&
         session.removedAt === null && { managesPeople: true }),
+      ...(session?.role === 'admin' && session.removedAt === null && { isAdmin: true }),
       ...(session &&
         session.removedAt !== null && { deletedFrom: session.removedAt + graceSeconds }),
       ...(session && config.appUrl && { appUrl: config.appUrl }),

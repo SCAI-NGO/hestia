@@ -55,6 +55,7 @@ The exact bytes are in the [format of `hestia-vault`](../packages/vault/README.m
 - [ ] A deletion counts only if it opens too: the server's mark alone may be made up.
 - [ ] `rev` grows with everything this device has *sent*, whether or not an answer came. The number is stored before sending.
 - [ ] You remember the highest `rev` seen of each record, and tell the person when the server sends a lower one or leaves the record out.
+- [ ] A new `epoch` means that the server was restored from a backup, or that the person had your app's data deleted. You compare everything, and ask before you send up again what the server does not have.
 - [ ] What you cache on the device is encrypted as well. Mind temporary files, logs, crash reports, notifications and the search of the system.
 
 **Several devices**

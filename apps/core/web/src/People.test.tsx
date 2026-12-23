@@ -9,18 +9,26 @@ import { FakeServer } from './testing.ts';
 const password = 'synthetic correct horse battery staple';
 const wait = { timeout: 10_000 };
 const at = Date.parse('2037-03-02T12:00:00Z') / 1000;
-const person = { role: 'member', state: 'active', you: false, since: at, bytes: 0 } as const;
+const person = {
+  role: 'member',
+  state: 'active',
+  you: false,
+  since: at,
+  bytes: 0,
+  limit: null,
+} as const;
 const group: People = {
   people: [
     { ...person, id: 'c', username: 'chris', role: 'admin', you: true },
     { ...person, id: 'k', username: 'kim', state: 'suspended' },
     { ...person, id: 'l', username: 'lou', state: 'removed', deletedFrom: at },
-    { ...person, id: 'r', username: 'robin', bytes: 2_500_000 },
+    { ...person, id: 'r', username: 'robin', bytes: 2_500_000, limit: 5e9 },
   ],
   invitations: [
     { id: 'i', role: 'admin', renews: false, expiresAt: at },
     { id: 'j', role: 'member', renews: true, username: 'robin', expiresAt: at },
   ],
+  defaultLimit: 1e10,
   log: [
     { at, event: 'person.suspended', actor: 'chris', subject: 'kim' },
     { at, event: 'person.removed', actor: 'chris', subject: null },
@@ -85,7 +93,7 @@ test('shows who is here, which links are open and what was done', async () => {
   expect(items[2]).toContain('chris (you)Admin');
   expect(items[3]).toContain('Member, suspended');
   expect(items[4]).toContain('Can still read until 2 Mar 2037');
-  expect(items[5]).toContain('2.5 MB stored');
+  expect(items[5]).toContain('2.5 MB of 5 GB stored');
   expect(items[6]).toBe('2 Mar 2037: chris suspended kim');
   expect(items[7]).toBe('2 Mar 2037: chris removed someone who is gone');
   expect(items[8]).toBe('2 Mar 2037: Someone made an invitation');
@@ -166,7 +174,7 @@ test('makes a new sign-in link and says for whom', async () => {
 
 test('withdraws a link', async () => {
   render(<App />);
-  await user.click(await button('Withdraw the link for someone new'));
+  await user.click(await button('Withdraw the link: Someone new'));
   await screen.findByText('The link no longer works.', {}, wait);
   expect(server.acts).toEqual([{ act: 'withdraw', id: 'i' }]);
 });
@@ -179,4 +187,32 @@ test('someone who was removed is told until when they can fetch their data', asy
   const note = await screen.findByRole('alert', {}, wait);
   expect(within(note).getByText(/Until 2 Mar 2037 your apps can still read/)).toBeTruthy();
   expect(screen.queryByText('Home links')).toBeNull();
+});
+
+test('sets how much someone may store, an admin for themselves as well', async () => {
+  render(<App />);
+  await user.click(await button('Space for robin'));
+  const field = screen.getByLabelText<HTMLInputElement>('How much this person may store, in GB');
+  expect(field.value).toBe('5');
+  expect(document.body.textContent).toContain('Empty: as everybody here, 10 GB.');
+  await user.clear(field);
+  await user.type(field, 'much');
+  await type(password);
+  await user.click(await button('Save'));
+  await screen.findByText(/Give a number above 0/, {}, wait);
+  // Nobody was asked for a proof that would have been wasted.
+  expect(server.acts).toEqual([]);
+  await user.clear(field);
+  await user.type(field, '0,5');
+  await user.click(await button('Save'));
+  await vi.waitFor(() => expect(status()).toBe('The space for robin is set.'), wait);
+
+  await user.click(await button('Space for chris'));
+  await type(password);
+  await user.click(await button('Save'));
+  await vi.waitFor(() => expect(status()).toBe('The space for chris is set.'), wait);
+  expect(server.acts).toEqual([
+    { act: 'limit', id: 'r', bytes: 5e8 },
+    { act: 'limit', id: 'c', bytes: null },
+  ]);
 });

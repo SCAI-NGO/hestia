@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import type { ApprovalDetails, Scope } from 'hestia-protocol';
+import type { ApprovalDetails } from 'hestia-protocol';
 import {
   Address,
   asFailure,
   Button,
   type Failure,
+  Filled,
   FormError,
   labelClass,
   Page,
@@ -12,28 +13,19 @@ import {
 } from 'hestia-ui';
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
+import { useTranslation } from 'react-i18next';
 import { readRequest, sendDecision } from './api.ts';
-
-/** What each right means: nobody should allow what they were not told. */
-const scopeTexts: Record<Scope, string> = {
-  records:
-    "Store and read its data here. This server can't read the content if the app encrypts it.",
-  blobs:
-    "Store and read files here. The same goes for them: this server can't read what is encrypted.",
-  proxy:
-    'Call addresses on the internet through this server, each only once you have allowed it. This server sees what passes there, but keeps nothing.',
-  link: "See the names of your home links and connect to them. What it may use there, you decide on that computer. This server can't read what passes.",
-};
 
 type View =
   | { readonly details: ApprovalDetails; readonly notice?: string; readonly failure?: string }
   | { readonly problem: Failure };
 
 /** Failures that may pass by themselves; every other one is about the request, which stays as bad as it is. */
-const passing = ['unreachable', 'internal'];
+const passing = ['unreachable', 'unexpected_answer', 'internal'];
 
 /** Asks whether the app that sent the person here may have access. `onDone` is called if they are signed out by now. */
 export function Approve({ onDone }: { onDone: () => Promise<unknown> }) {
+  const { t } = useTranslation();
   const [query] = useState(location.search);
   const [view, setView] = useState<View | null>(null);
   const [busy, setBusy] = useState(false);
@@ -75,9 +67,11 @@ export function Approve({ onDone }: { onDone: () => Promise<unknown> }) {
   if ('problem' in view) {
     return (
       // Its own key: a new page, which takes the focus from the button that is gone.
-      <Page key="problem" title="This request can't be answered">
+      <Page key="problem" title={t('approve.impossible')}>
         <FormError>{view.problem.message}</FormError>
-        {passing.includes(view.problem.code) && <Button onClick={() => load()}>Try again</Button>}
+        {passing.includes(view.problem.code) && (
+          <Button onClick={() => load()}>{t('ui.tryAgain')}</Button>
+        )}
       </Page>
     );
   }
@@ -94,9 +88,7 @@ export function Approve({ onDone }: { onDone: () => Promise<unknown> }) {
       const failure = asFailure(error);
       if (failure.code === 'request_changed') {
         setChanges((count) => count + 1);
-        await load(
-          'Something has changed since this page was opened. Read it again before you decide.',
-        );
+        await load(t('approve.changed'));
       } else if (passing.includes(failure.code)) {
         // Being disabled has cost the button its focus. It gets it back to try again, once it can take it.
         flushSync(() => {
@@ -113,37 +105,42 @@ export function Approve({ onDone }: { onDone: () => Promise<unknown> }) {
 
   return (
     // A change makes it a new page: the focus goes back to the top, away from the button just pressed.
-    <Page key={changes} title="Let this app in?">
+    <Page key={changes} title={t('approve.title')}>
       {notice && <FormError>{notice}</FormError>}
       <dl className="flex flex-col gap-4">
-        <Fact label="Address of the app">
+        <Fact label={t('approve.address')}>
           <Address large>{details.origin}</Address>
         </Fact>
-        <Fact label="Stores its data under">
+        <Fact label={t('approve.domain')}>
           <Address>{details.domain}</Address>
         </Fact>
-        <Fact label="What it may do">
+        <Fact label={t('approve.rights')}>
           {details.scopes.map((scope) => (
-            <p key={scope}>{scopeTexts[scope]}</p>
+            <p key={scope}>{t(`approve.scopes.${scope}`)}</p>
           ))}
         </Fact>
       </dl>
       {/* The name stands out, so that one with quotation marks in it cannot pass for our own words. */}
       <p className="break-words">
-        The app calls itself "<bdi className="font-medium text-text">{details.appName}</bdi>".
-        Nobody has checked this name.
+        <Filled
+          text={t('approve.name')}
+          parts={{ name: <bdi className="font-medium text-text">{details.appName}</bdi> }}
+        />
       </p>
       {details.otherOrigins.length > 0 && (
         <section className="flex flex-col gap-2 rounded-[10px] border-2 border-warning bg-surface px-3 py-3">
           <h2 className="font-bold text-warning">
-            {details.otherOrigins.length > 1
-              ? 'Other addresses use this domain'
-              : 'Another address uses this domain'}
+            {t('approve.others', { count: details.otherOrigins.length })}
           </h2>
           {details.otherOrigins.map((other) => (
             <p key={other} className="text-text">
-              <Address>{details.origin}</Address> will be able to read and change everything{' '}
-              <Address>{other}</Address> has stored.
+              <Filled
+                text={t('approve.othersMean')}
+                parts={{
+                  app: <Address>{details.origin}</Address>,
+                  other: <Address>{other}</Address>,
+                }}
+              />
             </p>
           ))}
         </section>
@@ -155,7 +152,7 @@ export function Approve({ onDone }: { onDone: () => Promise<unknown> }) {
           disabled={busy}
           onClick={(event) => decide(false, event.currentTarget)}
         >
-          Decline
+          {t('approve.decline')}
         </Button>
         {/* Not "disabled", which would take the focus from whoever comes back to the page with the keyboard. */}
         <Button
@@ -163,7 +160,7 @@ export function Approve({ onDone }: { onDone: () => Promise<unknown> }) {
           aria-disabled={!settled}
           onClick={(event) => settled && decide(true, event.currentTarget)}
         >
-          Allow
+          {t('approve.allow')}
         </Button>
       </div>
     </Page>

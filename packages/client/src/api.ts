@@ -38,6 +38,9 @@ export function apiOf(oauth: OAuth, send: Send): Api {
     const error = v.safeParse(ErrorBody, await answer.json().catch(() => undefined));
     const reason = error.success ? shown(error.output.error.message) : undefined;
     if (status === 413) throw tooLarge(reason, status);
+    if (status === 507) {
+      throw new HestiaError('full', reason ?? 'There is no room left on the server.', status);
+    }
     throw new HestiaError('refused', reason ?? 'The server refused the request.', status);
   };
 }

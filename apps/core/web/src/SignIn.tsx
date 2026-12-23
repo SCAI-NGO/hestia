@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type { AuthState } from 'hestia-protocol';
 import { Button, Failure, Field, FormError, Page, useForm } from 'hestia-ui';
+import i18next from 'i18next';
 import { useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { loadOpaque, signIn } from './opaque.ts';
 
-const noCookies = (before: string, after: string) =>
-  new Failure(
-    'no_cookies',
-    `${before}, but your browser does not keep you signed in. This site needs cookies: allow them and sign in${after}.`,
-  );
+const noCookies = (text: 'noCookies' | 'noCookiesAtSetup') =>
+  new Failure('no_cookies', i18next.t(`signIn.${text}`));
 
 /** `justSetUp`: the account was made a moment ago, which should have signed the person in. */
 export function SignIn({
@@ -18,29 +17,30 @@ export function SignIn({
   justSetUp: boolean;
   onDone: () => Promise<AuthState | null>;
 }) {
+  const { t } = useTranslation();
   useEffect(() => void loadOpaque().catch(() => {}), []);
   const { form, busy, errorAt, failure } = useForm(
     async (value) => {
       await signIn(value('username'), value('password'));
       const state = await onDone();
       if (state && !state.signedIn) {
-        throw noCookies('Your password is right', ' again');
+        throw noCookies('noCookies');
       }
     },
-    justSetUp ? noCookies('Your account is there', '') : null,
+    justSetUp ? noCookies('noCookiesAtSetup') : null,
   );
 
   return (
-    <Page title="Sign in">
+    <Page title={t('signIn.title')}>
       <form {...form} className="flex flex-col gap-4">
         <Field
-          label="Username"
+          label={t('username')}
           name="username"
           autoComplete="username"
           error={errorAt('username')}
         />
         <Field
-          label="Password"
+          label={t('password.label')}
           name="password"
           type="password"
           autoComplete="current-password"
@@ -48,7 +48,7 @@ export function SignIn({
         />
         {failure && <FormError>{failure.message}</FormError>}
         <Button type="submit" disabled={busy}>
-          {busy ? 'Signing in…' : 'Sign in'}
+          {t(busy ? 'signIn.busy' : 'signIn.title')}
         </Button>
       </form>
     </Page>

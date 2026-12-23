@@ -118,7 +118,9 @@ test('a password under 12 characters is refused with a reason', async () => {
 test('a wrong setup token is said at its field, and the rest stays', async () => {
   open('/setup');
   await fillSetup({ token: 'wrong' });
-  expect(await alert()).toBe('This is not the current setup token.');
+  expect(await alert()).toBe(
+    'This is not the current setup token. The server prints it when it starts.',
+  );
   expect(document.activeElement).toBe(await field('Setup token'));
   expect((await field('Setup token')).getAttribute('aria-invalid')).toBe('true');
   expect((await field('Password')).value).toBe(password);
@@ -129,7 +131,7 @@ test('someone who finds the server claimed meanwhile gets a way to sign in', asy
   await field('Setup token');
   await server.haveAccount(password);
   await fillSetup();
-  expect(await alert()).toContain('This server has its account.');
+  expect(await alert()).toContain('This server already has its account.');
   expect(screen.getByRole('link', { name: 'Sign in' }).getAttribute('href')).toBe('/sign-in');
 });
 

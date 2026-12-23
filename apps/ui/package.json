@@ -8,7 +8,9 @@
   "exports": {
     ".": "./src/index.ts",
     "./request": "./src/request.ts",
-    "./index.css": "./src/index.css"
+    "./checks": "./src/checks.ts",
+    "./index.css": "./src/index.css",
+    "./locales/*": "./src/locales/*.ts"
   },
   "scripts": {
     "typecheck": "tsc"
@@ -16,9 +18,12 @@
   "dependencies": {
     "@fontsource/ibm-plex-mono": "5.3.2",
     "@fontsource/ibm-plex-sans": "5.3.1",
+    "flag-icons": "7.9.0",
     "hestia-protocol": "workspace:*",
+    "i18next": "27.2.16",
     "qr": "0.7.2",
     "react": "19.3.1",
+    "react-i18next": "18.0.4",
     "tailwindcss": "4.3.5",
     "valibot": "1.6.0"
   },

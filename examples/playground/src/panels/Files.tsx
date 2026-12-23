@@ -157,6 +157,21 @@ export function Files({ hestia, sync, state }: { hestia: Hestia; sync: Sync; sta
       >
         Clean up leftovers
       </button>
+      <button
+        type="button"
+        disabled={task.busy}
+        onClick={() =>
+          task.run(async () => {
+            // With a limit, warn before it is reached: a write that finds no room fails with `full`.
+            const { bytes: used, left } = await hestia.usage();
+            const room =
+              left === null ? 'You have no limit here.' : `There is room for ${bytes(left)} more.`;
+            return `This app has stored ${bytes(used)}. ${room}`;
+          })
+        }
+      >
+        How much is stored?
+      </button>
       {task.outcome}
     </Panel>
   );

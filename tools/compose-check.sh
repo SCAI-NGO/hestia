@@ -15,6 +15,7 @@ if [ "${1:-}" = --no-build ]; then build=--no-build; fi
 
 # Settings of whoever runs this must not change what is checked; .env is left out below.
 unset COMPOSE_FILE COMPOSE_PROFILES COMPOSE_PROJECT_NAME
+unset HESTIA_SPACE_LIMIT_BYTES HESTIA_DISK_RESERVE_BYTES
 unset HESTIA_PUBLIC_URL HESTIA_LOCAL_PORT HESTIA_BRAND_NAME HESTIA_HOME_LINK HESTIA_PROXY
 
 free_port() {
@@ -161,6 +162,17 @@ wait_for "$url/healthz"
 [ "$(compose exec -T core stat -c %a /data)" = 700 ] || fail "/data stayed open to others"
 read_log core
 [ "$(count_setup_tokens)" = 0 ] || fail "a claimed server still offers a setup token"
+in_browser signIn
+
+step "a backup is made beside the running server, is whole, and brings a stopped one back"
+cli() { compose run --rm -T --no-deps core bun src/cli.ts "$@"; }
+compose exec -T core bun src/cli.ts backup >"$work/backup.tar" 2>"$work/answer" || fail "backup: $(cat "$work/answer")"
+cli verify - <"$work/backup.tar" >"$work/answer" 2>&1 || fail "the backup is not whole: $(cat "$work/answer")"
+if cli restore --replace <"$work/backup.tar" >"$work/answer" 2>&1; then fail "restore takes a running server's data"; fi
+compose stop core >/dev/null 2>&1
+cli restore --replace <"$work/backup.tar" >"$work/answer" 2>&1 || fail "restore: $(cat "$work/answer")"
+up --no-build
+wait_for "$url/healthz"
 in_browser signIn
 
 step "an app is told when it sends too much, and may pause while it sends"

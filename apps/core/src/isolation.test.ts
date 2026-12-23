@@ -65,6 +65,8 @@ const attempts: Record<string, Attempt> = {
     query: '?since=0',
     stranger: { epoch, records: [], next: 0, more: false, oldest: 0 },
   },
+  // Of the owner's two other apps nothing shows, only what there is room for.
+  'GET /api/v1/usage': { shows: '"bytes":', stranger: { bytes: 0, left: null } },
   'GET /api/v1/envelopes': { shows: '"label":"key"', stranger: { envelopes: [] } },
   'GET /api/v1/envelopes/:label': { shows: wrapped, status: 404, stranger: missing },
   'PUT /api/v1/envelopes/:label': {
@@ -120,6 +122,7 @@ const middleware = [
   'ALL /api/v1/proxy/targets/*',
   'ALL /api/v1/proxy/targets/*',
   'ALL /api/v1/connections/*',
+  'ALL /api/v1/usage/*',
   // The token and the size of the request.
   'ALL /api/v1/blobs/*',
   'ALL /api/v1/blobs/*',

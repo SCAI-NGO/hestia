@@ -211,6 +211,13 @@ export class Line {
 
 export class EnrolError extends Error {
   override readonly name = 'EnrolError';
+  /** For the pages, which say it in the person's language. */
+  readonly code: string;
+
+  constructor(code: string, message: string) {
+    super(message);
+    this.code = code;
+  }
 }
 
 /** Trades the code from Hestia's page for this program's own credential. The message of an EnrolError is for people. */
@@ -218,6 +225,7 @@ export async function enrol(code: string): Promise<Home> {
   const read = readEnrolmentCode(code);
   if (!read) {
     throw new EnrolError(
+      'code_malformed',
       'This is not a code for a home link. Add one in your account in Hestia and copy the whole code.',
     );
   }
@@ -226,6 +234,7 @@ export async function enrol(code: string): Promise<Home> {
   // The credential goes there: not readable for everybody on the way.
   if (!url || !(url.protocol === 'https:' || (url.protocol === 'http:' && local))) {
     throw new EnrolError(
+      'code_plain_http',
       'The code names an address without https. Only this computer may do without.',
     );
   }
@@ -239,15 +248,22 @@ export async function enrol(code: string): Promise<Home> {
       signal: AbortSignal.timeout(20_000),
     });
   } catch {
-    throw new EnrolError(`${url.host} cannot be reached from here.`);
+    throw new EnrolError('code_unreachable', `${url.host} cannot be reached from here.`);
   }
   if (response.status === 410) {
-    throw new EnrolError('This code was used already or is too old. Make a new one in Hestia.');
+    throw new EnrolError(
+      'code_gone',
+      'This code was used already or is too old. Make a new one in Hestia.',
+    );
   }
-  if (response.status === 429) throw new EnrolError('Too many attempts. Wait a minute.');
+  if (response.status === 429)
+    throw new EnrolError('too_many', 'Too many attempts. Wait a minute.');
   const answer = v.safeParse(EnrolResponse, await response.json().catch(() => null));
   if (!response.ok || !answer.success) {
-    throw new EnrolError(`${url.host} answered, but not as a Hestia with home links does.`);
+    throw new EnrolError(
+      'code_elsewhere',
+      `${url.host} answered, but not as a Hestia with home links does.`,
+    );
   }
   return { server: url.origin, ...answer.output };
 }

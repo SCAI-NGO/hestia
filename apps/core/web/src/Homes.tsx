@@ -2,12 +2,14 @@
 import type { Homes as HomesAnswer } from 'hestia-protocol';
 import { asFailure, Button, Field, FormError } from 'hestia-ui';
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { addHome, readHomes, removeHome } from './api.ts';
 
 type Home = HomesAnswer['homes'][number];
 
 /** The person's own computers that their apps can reach through Hestia. */
 export function Homes({ onSignedOut }: { onSignedOut: () => Promise<unknown> }) {
+  const { t } = useTranslation();
   const [homes, setHomes] = useState<readonly Home[] | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   /** The home the person is being asked about. */
@@ -64,24 +66,18 @@ export function Homes({ onSignedOut }: { onSignedOut: () => Promise<unknown> }) 
   return (
     <section className="flex flex-col gap-3" aria-busy={busy}>
       <h2 ref={heading} tabIndex={-1} className="font-bold text-text outline-none">
-        Home links
+        {t('homes.title')}
       </h2>
-      <p>
-        Let your apps use services on your own computer, such as Ollama. This server passes on what
-        it can't read.
-      </p>
+      <p>{t('homes.intro')}</p>
       {failure && <FormError>{failure}</FormError>}
       {failure && !homes && (
         <Button look="secondary" disabled={busy} onClick={load}>
-          Try again
+          {t('ui.tryAgain')}
         </Button>
       )}
       {code && (
         <div className="flex flex-col gap-3 rounded-[10px] border-2 border-accent bg-surface px-3 py-3">
-          <p>
-            Paste this code into the program on your computer within ten minutes. It works once, and
-            you won't see it again here.
-          </p>
+          <p>{t('homes.code')}</p>
           <code className="font-mono text-sm break-all text-text select-all">{code}</code>
           <div className="grid grid-cols-2 gap-3">
             <Button
@@ -93,10 +89,10 @@ export function Homes({ onSignedOut }: { onSignedOut: () => Promise<unknown> }) 
                 })
               }
             >
-              {copied ? 'Copied' : 'Copy'}
+              {t(copied ? 'ui.copied' : 'ui.copy')}
             </Button>
             <Button look="secondary" disabled={busy} onClick={() => setCode(null)}>
-              Done
+              {t('ui.done')}
             </Button>
           </div>
         </div>
@@ -110,17 +106,17 @@ export function Homes({ onSignedOut }: { onSignedOut: () => Promise<unknown> }) 
             >
               <div className="flex flex-col gap-1">
                 <bdi className="break-words text-text">{home.name}</bdi>
-                <p className="text-sm">{stateOf(home)}</p>
+                <p className="text-sm">{t(`homes.${stateOf(home)}`)}</p>
               </div>
               {asked === home.id ? (
                 <>
-                  <p>Your apps can no longer reach this computer. Nothing is deleted on it.</p>
+                  <p>{t('homes.removeMeans')}</p>
                   <div className="grid grid-cols-2 gap-3">
                     <Button look="secondary" disabled={busy} onClick={() => setAsked(null)}>
-                      Keep
+                      {t('ui.keep')}
                     </Button>
                     <Button autoFocus disabled={busy} onClick={() => remove(home)}>
-                      Remove
+                      {t('ui.remove')}
                     </Button>
                   </div>
                 </>
@@ -128,10 +124,10 @@ export function Homes({ onSignedOut }: { onSignedOut: () => Promise<unknown> }) 
                 <Button
                   look="secondary"
                   disabled={busy}
-                  aria-label={`Remove ${home.name}`}
+                  aria-label={t('ui.removeOne', { name: home.name })}
                   onClick={() => setAsked(home.id)}
                 >
-                  Remove…
+                  {t('ui.removeAsk')}
                 </Button>
               )}
             </li>
@@ -140,18 +136,18 @@ export function Homes({ onSignedOut }: { onSignedOut: () => Promise<unknown> }) 
       )}
       {homes && !adding && (
         <Button look="secondary" disabled={busy} onClick={() => setAdding(true)}>
-          Add a home link
+          {t('homes.add')}
         </Button>
       )}
       {adding && (
         <form onSubmit={add} className="flex flex-col gap-3">
-          <Field label="Name of the computer" name="name" autoFocus required maxLength={60} />
+          <Field label={t('homes.name')} name="name" autoFocus required maxLength={60} />
           <div className="grid grid-cols-2 gap-3">
             <Button look="secondary" disabled={busy} onClick={() => setAdding(false)}>
-              Cancel
+              {t('ui.cancel')}
             </Button>
             <Button type="submit" disabled={busy}>
-              Make a code
+              {t('homes.makeCode')}
             </Button>
           </div>
         </form>
@@ -160,7 +156,7 @@ export function Homes({ onSignedOut }: { onSignedOut: () => Promise<unknown> }) 
   );
 }
 
-function stateOf({ enrolled, online }: Home): string {
-  if (!enrolled) return 'Waiting for its code';
-  return online ? 'Online' : 'Offline';
+function stateOf({ enrolled, online }: Home) {
+  if (!enrolled) return 'waiting';
+  return online ? 'online' : 'offline';
 }

@@ -14,6 +14,7 @@ import type { AppDeps, AppEnv } from '../app.ts';
 import type { AccessEnv } from '../http/bearer.ts';
 import { ApiError } from '../http/errors.ts';
 import { readRequest, sizeLimit } from '../http/request.ts';
+import { roomOf } from '../storage/room.ts';
 import { applyBatch, epochOf, getRecords, readChanges } from './store.ts';
 
 const dayMs = 24 * 60 * 60 * 1000;
@@ -43,7 +44,13 @@ const ChangesQuery = v.strictObject({
 
 /** Writing and reading records, under `/api/v1/records`. */
 export function recordRoutes(
-  { tenants, signals, now }: Required<Pick<AppDeps, 'tenants' | 'signals' | 'now'>>,
+  {
+    config,
+    control,
+    tenants,
+    signals,
+    now,
+  }: Required<Pick<AppDeps, 'config' | 'control' | 'tenants' | 'signals' | 'now'>>,
   requireRecords: MiddlewareHandler<AccessEnv>,
 ): Hono<AppEnv & AccessEnv> {
   const app = new Hono<AppEnv & AccessEnv>();
@@ -54,13 +61,14 @@ export function recordRoutes(
   app.post('/batch', async (c) => {
     const { items, mode } = await readRequest(c, BatchRequest);
     checkBatch(items);
-    const { orgId, spaceId, domain } = c.var.access;
+    const { orgId, userId, spaceId, domain } = c.var.access;
+    const room = roomOf({ config, control }, userId);
     const today = Math.floor(now() / dayMs);
     const answer = tenants.use(
       orgId,
       (db): BatchResponse => ({
-        epoch: epochOf(db),
-        results: applyBatch(db, { space: spaceId, domain }, items, today, mode),
+        epoch: epochOf(db, { space: spaceId, domain }),
+        results: applyBatch(db, { space: spaceId, domain }, items, today, mode, room),
       }),
     );
     const written = answer.results.flatMap((result) => (result.status === 'ok' ? result.seq : []));
@@ -77,7 +85,7 @@ export function recordRoutes(
     const answer = tenants.use(
       orgId,
       (db): GetResponse => ({
-        epoch: epochOf(db),
+        epoch: epochOf(db, { space: spaceId, domain }),
         records: getRecords(db, { space: spaceId, domain }, records),
       }),
     );
@@ -95,7 +103,7 @@ export function recordRoutes(
     const answer = tenants.use(orgId, (db) =>
       // Both from one state: a restore may not come in between.
       db.transaction(() => ({
-        epoch: epochOf(db),
+        epoch: epochOf(db, { space: spaceId, domain }),
         ...readChanges(db, { space: spaceId, domain }, since, bodies === 'true'),
       }))(),
     );

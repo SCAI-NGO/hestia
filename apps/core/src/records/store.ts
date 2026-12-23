@@ -15,6 +15,7 @@ import {
   type WriteResult,
 } from 'hestia-protocol';
 import { ApiError } from '../http/errors.ts';
+import { endless, type Room, withRoom } from '../storage/room.ts';
 
 /** Where records live: from the token, never from the request. */
 export interface RecordScope {
@@ -94,17 +95,23 @@ export function getRecords(
 
 type Page<T> = Omit<T, 'epoch'>;
 
-export const epochOf = (db: Database) =>
-  db.query<{ epoch: string }, []>('SELECT epoch FROM meta').get()?.epoch as string;
+/** Of the whole database, unless this app's data was deleted since: then it has one of its own. */
+export const epochOf = (db: Database, { space, domain }: RecordScope) =>
+  db
+    .query<{ epoch: string }, [string, string]>(
+      `SELECT coalesce((SELECT epoch FROM sequences WHERE space = ? AND domain = ?), epoch) AS epoch
+       FROM meta`,
+    )
+    .get(space, domain)?.epoch as string;
 
 /** Up to where this space and domain have been written. */
-export function feedState(db: Database, { space, domain }: RecordScope): FeedState {
+export function feedState(db: Database, scope: RecordScope): FeedState {
   const row = db
     .query<{ last: number }, [string, string]>(
       'SELECT last FROM sequences WHERE space = ? AND domain = ?',
     )
-    .get(space, domain);
-  return { epoch: epochOf(db), seq: row?.last ?? 0 };
+    .get(scope.space, scope.domain);
+  return { epoch: epochOf(db, scope), seq: row?.last ?? 0 };
 }
 
 /**
@@ -166,7 +173,7 @@ export function readChanges(
  * Writes the items that build on the current revision; with `mode` `all` only if every one does. The caller has checked
  * that each `rev` is above its `base` and that no record appears twice. `today` is the day since 1970, for the expiry
  * of deletions. Throws `answer_too_large` if the records in conflict do not fit into one answer; nothing is written
- * then either.
+ * then either. The same goes for `room`: with too little of it, nothing is written.
  */
 export function applyBatch(
   db: Database,
@@ -174,6 +181,7 @@ export function applyBatch(
   items: readonly WriteItem[],
   today: number,
   mode: BatchRequest['mode'] = 'all',
+  room: Room = endless,
 ): WriteResult[] {
   const keys = items.map((item) => keyOf(scope, item));
   // Immediate: nobody may write between our comparing the revisions and our writing.
@@ -204,19 +212,24 @@ export function applyBatch(
         null,
         [...Key, number, number, boolean, number, Uint8Array, number | null]
       >(
-        `REPLACE INTO records
+        `INSERT INTO records
          (space, domain, collection, id, rev, seq, deleted, envelope, body, received_day)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT DO UPDATE SET rev = excluded.rev, seq = excluded.seq,
+           deleted = excluded.deleted, envelope = excluded.envelope, body = excluded.body,
+           received_day = excluded.received_day`,
       );
       let seq = last - writes;
-      return items.map((item, i) => {
-        const conflict = conflictOf(item);
-        if (conflict) return conflict;
-        const { rev, deleted, envelope, body } = item;
-        const receivedDay = deleted ? today : null;
-        write.run(...(keys[i] as Key), rev, ++seq, deleted, envelope, decode(body), receivedDay);
-        return { status: 'ok', seq };
-      });
+      return withRoom(db, scope.space, room, () =>
+        items.map((item, i) => {
+          const conflict = conflictOf(item);
+          if (conflict) return conflict;
+          const { rev, deleted, envelope, body } = item;
+          const receivedDay = deleted ? today : null;
+          write.run(...(keys[i] as Key), rev, ++seq, deleted, envelope, decode(body), receivedDay);
+          return { status: 'ok', seq };
+        }),
+      );
     })
     .immediate();
 }

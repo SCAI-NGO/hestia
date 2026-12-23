@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { Scope } from 'hestia-protocol';
+import { type Scope, Usage } from 'hestia-protocol';
 import type { Passkeys, Stretch } from 'hestia-vault';
-import { apiOf } from './api.ts';
+import { apiOf, read } from './api.ts';
 import { type Blobs, blobsOf, rawBlobsOf } from './blobs.ts';
 import { envelopesOf } from './envelopes.ts';
 import { type OnChange, onChangeOf } from './events.ts';
@@ -67,6 +67,11 @@ export interface Hestia {
    * away are left out: `link.homes` tells which.
    */
   services(classes?: readonly string[]): Promise<Service[]>;
+  /**
+   * How many bytes this app has stored, and how many the person may still add, null if nobody has set a limit. Once
+   * there is no room, writing fails with `full`; reading and deleting go on.
+   */
+  usage(): Promise<Usage>;
   /** For addresses on the internet that refuse calls from a page. The person allows each of them. */
   readonly proxy: CorsProxy;
   /**
@@ -157,6 +162,7 @@ export function createHestia(options: HestiaOptions): Hestia {
     blobs: blobsOf(api, blobs, format),
     link: homes.link,
     services: homes.services,
+    usage: async () => read(await api('/usage', { method: 'GET' }), Usage),
     proxy: proxyOf({ api, oauth, scopes, homes, fetchWith: connection.fetchWith }),
     onChange: connection.onChange,
   };

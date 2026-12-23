@@ -19,7 +19,7 @@ export function deleteRemoved(
     )
     .all(Math.floor(now() / 1000) - graceSeconds);
   for (const { id, orgId, spaceId } of due) {
-    blobs.deleteSpace(orgId, spaceId);
+    blobs.deleteAll(orgId, spaceId);
     tenants.use(orgId, (db) => {
       db.transaction(() => {
         for (const table of ['records', 'envelopes', 'sequences', 'usage']) {

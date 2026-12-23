@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { createApp } from './app.ts';
 import { issueSetupToken } from './auth/setup-token.ts';
+import { removeLeftovers } from './backup/backup.ts';
+import { refuseHalfRestored } from './backup/restore.ts';
 import { BlobStore } from './blobs/store.ts';
 import { loadConfig } from './config.ts';
 import { openControl } from './db/control.ts';
@@ -14,7 +16,9 @@ import { deleteRemoved } from './people/removal.ts';
 process.umask(0o077);
 
 const config = loadConfig(process.env);
+refuseHalfRestored(config.dataDir);
 const control = openControl(config.dataDir);
+removeLeftovers(config.dataDir);
 const tenants = new TenantPool(config.dataDir);
 const signals = new Signals();
 const metrics = config.metricsAt ? new Metrics({ config, tenants, signals }) : undefined;

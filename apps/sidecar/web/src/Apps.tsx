@@ -7,11 +7,15 @@ import {
   Field,
   FormError,
   labelClass,
+  listOf,
   QrCode,
   TargetList,
+  timeOf,
   useSettled,
 } from 'hestia-ui';
+import type { TFunction } from 'i18next';
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Choice, Confirm, cardClass, Section, useSend, useWork } from './parts.tsx';
 import { post } from './request.ts';
 
@@ -20,15 +24,16 @@ type Service = Overview['services'][number];
 
 /** Who may come in, and to what. */
 export function Apps({ overview: { home, links, services } }: { overview: Overview }) {
+  const { t } = useTranslation();
   const [linking, setLinking] = useState(false);
   const [code, setCode] = useState<string | null>(null);
   // By what is shown, since the page asks again every few seconds. Of all apps: a question of one moves the buttons of
   // the next.
   const settled = useSettled(JSON.stringify(links.map(({ any, targets }) => [any, targets])));
-  const missing = home ? null : 'Connect with Hestia first.';
+  const missing = home ? null : t('apps.connectFirst');
   return (
-    <Section title="Apps">
-      {links.length === 0 && !missing && <p>No app can reach this computer.</p>}
+    <Section title={t('apps.title')}>
+      {links.length === 0 && !missing && <p>{t('apps.none')}</p>}
       {missing && <p>{missing}</p>}
       {code && <Code code={code} onDone={() => setCode(null)} />}
       {links.length > 0 && (
@@ -49,7 +54,7 @@ export function Apps({ overview: { home, links, services } }: { overview: Overvi
           />
         ) : (
           <Button look="secondary" onClick={() => setLinking(true)}>
-            Link an app
+            {t('apps.link')}
           </Button>
         ))}
     </Section>
@@ -65,6 +70,7 @@ function Entry({
   services: readonly Service[];
   settled: boolean;
 }) {
+  const { t } = useTranslation();
   const [changing, setChanging] = useState(false);
   const { busy, failure, work } = useWork();
   const waits = app.targets.some(({ approved }) => !approved);
@@ -86,9 +92,9 @@ function Entry({
       <div className="flex flex-col gap-1">
         <bdi className="break-words text-text">{app.name}</bdi>
         <p className="text-sm break-words">
-          {names.length > 0 ? `May use ${names.join(', ')}` : 'May use no service'}
+          {names.length > 0 ? t('apps.mayUse', { names: listOf(names) }) : t('apps.mayUseNone')}
         </p>
-        <p className="text-sm">{usageOf(app)}</p>
+        <p className="text-sm">{usageOf(app, t)}</p>
       </div>
       {failure && <FormError>{failure}</FormError>}
       {changing ? (
@@ -106,10 +112,10 @@ function Entry({
           <Choices services={services} chosen={app.services} />
           <div className="grid grid-cols-2 gap-3">
             <Button look="secondary" disabled={busy} onClick={() => setChanging(false)}>
-              Cancel
+              {t('ui.cancel')}
             </Button>
             <Button type="submit" disabled={busy}>
-              Save
+              {t('ui.save')}
             </Button>
           </div>
         </form>
@@ -117,16 +123,16 @@ function Entry({
         <div className="grid grid-cols-2 gap-3">
           <Button
             look="secondary"
-            aria-label={`Change what ${app.name} may use`}
+            aria-label={t('apps.changeOne', { name: app.name })}
             onClick={() => setChanging(true)}
           >
-            Change
+            {t('services.change')}
           </Button>
           <Confirm
-            label="Remove…"
-            name={`Remove ${app.name}`}
-            question="This app can no longer reach your services, on any of your devices. To let it in again you need a new code."
-            yes="Remove"
+            label={t('ui.removeAsk')}
+            name={t('ui.removeOne', { name: app.name })}
+            question={t('apps.removeMeans')}
+            yes={t('ui.remove')}
             onYes={() => post('/api/links/end', { id: app.id })}
           />
         </div>
@@ -137,13 +143,10 @@ function Entry({
         className="border-t border-line pt-1"
       >
         <summary ref={summary} className="min-h-11 cursor-pointer py-2 text-text">
-          Calls to the internet{waits && ': the app asks for an address'}
+          {t(waits ? 'apps.callsWaiting' : 'apps.calls')}
         </summary>
         <div className="flex flex-col gap-3">
-          <p>
-            Many services on the internet refuse calls from an app in the browser. This computer
-            makes them instead, to the addresses you allow. Hestia cannot read them.
-          </p>
+          <p>{t('apps.callsIntro')}</p>
           <TargetList
             of={app.name}
             targets={app.targets}
@@ -167,6 +170,7 @@ function LinkForm({
   services: readonly Service[];
   onDone: (code?: string) => void;
 }) {
+  const { t } = useTranslation();
   const { form, busy, errorAt, failure } = useSend(async (value) => {
     const chosen = new FormData(form.ref.current ?? undefined).getAll('service');
     const answer = await post('/api/links', { name: value('name'), services: chosen });
@@ -175,7 +179,7 @@ function LinkForm({
   return (
     <form {...form} className={cardClass}>
       <Field
-        label="Name of the app"
+        label={t('apps.name')}
         name="name"
         maxLength={60}
         autoFocus
@@ -184,17 +188,14 @@ function LinkForm({
         error={errorAt('name')}
       />
       <Choices services={services} chosen={services.length === 1 ? [services[0]?.id ?? ''] : []} />
-      <p>
-        The app can do everything these services offer, also change and delete. It may also ask to
-        call addresses on the internet through this computer. Link only apps you trust.
-      </p>
+      <p>{t('apps.linkMeans')}</p>
       {failure && <FormError>{failure.message}</FormError>}
       <div className="grid grid-cols-2 gap-3">
         <Button look="secondary" disabled={busy} onClick={() => onDone()}>
-          Cancel
+          {t('ui.cancel')}
         </Button>
         <Button type="submit" disabled={busy}>
-          Make a code
+          {t('apps.makeCode')}
         </Button>
       </div>
     </form>
@@ -208,10 +209,11 @@ function Choices({
   services: readonly Service[];
   chosen: readonly string[];
 }) {
-  if (services.length === 0) return <p>There is no service yet. You can choose later.</p>;
+  const { t } = useTranslation();
+  if (services.length === 0) return <p>{t('apps.noServices')}</p>;
   return (
     <fieldset className="flex flex-col gap-2">
-      <legend className={`${labelClass} mb-1.5 text-muted`}>It may use</legend>
+      <legend className={`${labelClass} mb-1.5 text-muted`}>{t('apps.choose')}</legend>
       {services.map(({ id, name }) => (
         <Choice key={id} name="service" value={id} defaultChecked={chosen.includes(id)}>
           {name}
@@ -222,6 +224,7 @@ function Choices({
 }
 
 function Code({ code, onDone }: { code: string; onDone: () => void }) {
+  const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
   const { failure, work } = useWork();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -229,13 +232,10 @@ function Code({ code, onDone }: { code: string; onDone: () => void }) {
   return (
     <div className="flex flex-col gap-3 rounded-[10px] border-2 border-accent bg-surface px-3 py-3">
       <h3 ref={heading} tabIndex={-1} className="font-medium text-text outline-none">
-        Scan this with the app
+        {t('apps.codeTitle')}
       </h3>
       <QrCode text={code} />
-      <p>
-        Or paste it there. Whoever has this code can use these services as this app. You won't see
-        it again.
-      </p>
+      <p>{t('apps.codeMeans')}</p>
       <code className="font-mono text-sm break-all text-text select-all">{code}</code>
       {failure && <FormError>{failure}</FormError>}
       <div className="grid grid-cols-2 gap-3">
@@ -248,22 +248,19 @@ function Code({ code, onDone }: { code: string; onDone: () => void }) {
             })
           }
         >
-          {copied ? 'Copied' : 'Copy'}
+          {t(copied ? 'ui.copied' : 'ui.copy')}
         </Button>
         <Button look="secondary" onClick={onDone}>
-          Done
+          {t('ui.done')}
         </Button>
       </div>
     </div>
   );
 }
 
-function usageOf({ usage }: App): string {
-  if (!usage) return 'Not used since this program started';
-  if (usage.connections > 0) return `In use now, ${amountOf(usage.bytes)} so far`;
-  const last = new Date(usage.last).toLocaleString('en-GB', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  });
-  return `Last used ${last}, ${amountOf(usage.bytes)} since this program started`;
+function usageOf({ usage }: App, t: TFunction): string {
+  if (!usage) return t('apps.notUsed');
+  const amount = amountOf(usage.bytes);
+  if (usage.connections > 0) return t('apps.inUse', { amount });
+  return t('apps.lastUsed', { time: timeOf(usage.last / 1000), amount });
 }

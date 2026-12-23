@@ -30,8 +30,13 @@ export function normalised(password: string): string {
   return password.replace(/\p{Zs}/gu, ' ').normalize('NFC');
 }
 
-/** Has a new password registered under `path` and signs in. `about` goes along with the first request. */
-async function register(path: string, about: object, typed: string): Promise<void> {
+/** Has a new password registered under `path`. `about` goes along with the first request, `proof` with the last. */
+async function register(
+  path: string,
+  about: object,
+  typed: string,
+  proof?: { proof: string },
+): Promise<void> {
   const password = normalised(typed);
   const client = await loadOpaque();
   const { registrationRequest, clientRegistrationState } = client.startRegistration({ password });
@@ -43,7 +48,7 @@ async function register(path: string, about: object, typed: string): Promise<voi
     clientRegistrationState,
     registrationResponse,
   });
-  const finish: SetupFinishRequest = { flowId, registrationRecord };
+  const finish: SetupFinishRequest = { flowId, registrationRecord, ...proof };
   await post(`${path}/finish`, finish);
 }
 
@@ -51,6 +56,11 @@ async function register(path: string, about: object, typed: string): Promise<voi
 export function createAccount(setupToken: string, username: string, typed: string): Promise<void> {
   const about: Omit<SetupStartRequest, 'registrationRequest'> = { setupToken, username };
   return register('/auth/setup', about, typed);
+}
+
+/** Replaces the person's password. */
+export async function changePassword(proof: string, typed: string): Promise<void> {
+  await register('/auth/password', {}, typed, { proof });
 }
 
 /** Uses a link from an admin, and signs in. */
@@ -79,7 +89,7 @@ export async function signIn(username: string, typed: string): Promise<void> {
   await prove('/auth/login', about, typed, wrong);
 }
 
-/** The password once more, for one change to people. Returns what to send along with it. */
+/** The password once more, for one step that nobody else should take. Returns what to send along with it. */
 export async function confirm(typed: string): Promise<string> {
   const wrong = new Failure('password_wrong', 'This is not your password.');
   const answer = await prove('/auth/confirm', {}, typed, wrong);

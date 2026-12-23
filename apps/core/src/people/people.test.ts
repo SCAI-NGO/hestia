@@ -644,7 +644,7 @@ describe('the page', () => {
     const { people, invitations, log } = await peopleFor(server, admin);
     expect(people).toMatchObject([
       { username: 'chris', role: 'admin', state: 'active', you: true, bytes: 0 },
-      { username: 'robin', role: 'member', state: 'active', you: false, bytes: 300 },
+      { username: 'robin', role: 'member', state: 'active', you: false, bytes: 300 + 512 },
     ]);
     expect(invitations).toMatchObject([{ username: 'kim', role: 'admin', renews: false }]);
     expect(log.map(({ event, actor, subject }) => [event, actor, subject])).toEqual([

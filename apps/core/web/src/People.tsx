@@ -3,24 +3,34 @@ import {
   type InvitationLink,
   invitationDays,
   type People as PeopleAnswer,
-  type PeopleEvent,
   type PersonChange,
 } from 'hestia-protocol';
 import {
   amountOf,
   asFailure,
   Button,
+  dayOf,
+  Failure,
   Field,
+  Filled,
   FormError,
   labelClass,
   Page,
   QrCode,
-  useForm,
 } from 'hestia-ui';
-import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react';
-import { changePerson, invite, makeLink, readPeople, withdrawInvitation } from './api.ts';
-import { dayOf } from './day.ts';
-import { confirm, loadOpaque } from './opaque.ts';
+import type { TFunction } from 'i18next';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import {
+  changePerson,
+  invite,
+  limitPerson,
+  makeLink,
+  readPeople,
+  withdrawInvitation,
+} from './api.ts';
+import { Confirmed, cardClass, Section, stored } from './Confirmed.tsx';
+import { loadOpaque } from './opaque.ts';
 
 type Person = PeopleAnswer['people'][number];
 type Invitation = PeopleAnswer['invitations'][number];
@@ -28,14 +38,13 @@ type Invitation = PeopleAnswer['invitations'][number];
 /** A link that was just made, and for whom. */
 type Fresh = InvitationLink & { readonly renews: string | null };
 
-const cardClass = 'flex flex-col gap-3 rounded-[10px] border border-line bg-surface px-3 py-3';
-
 /** The admins' page: who shares this server, and who may come. */
 export function People({ onSignedOut }: { onSignedOut: () => Promise<unknown> }) {
+  const { t } = useTranslation();
   const [all, setAll] = useState<PeopleAnswer | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  /** Whose form is open: a person's ID, or `invite`. */
+  /** Which form is open: a person's ID, the same with `limit:` before it, or `invite`. */
   const [open, setOpen] = useState<string | null>(null);
   const [fresh, setFresh] = useState<Fresh | null>(null);
   const status = useRef<HTMLParagraphElement>(null);
@@ -74,26 +83,23 @@ export function People({ onSignedOut }: { onSignedOut: () => Promise<unknown> })
   const withdraw = ({ id }: Invitation) =>
     attempt(async () => {
       await withdrawInvitation(id);
-      await finish('The link no longer works.');
+      await finish(t('people.withdrawn'));
     });
 
   return (
     <Page
-      title="People"
+      title={t('people.title')}
       aside={
         <a href="/" className="text-accent-text underline underline-offset-4">
-          Your account
+          {t('people.account')}
         </a>
       }
     >
-      <p>
-        Everyone here has a space of their own. You decide who comes in. What they store is
-        encrypted, for you as well.
-      </p>
+      <p>{t('people.intro')}</p>
       {failure && <FormError>{failure}</FormError>}
       {failure && !all && (
         <Button look="secondary" disabled={busy} onClick={load}>
-          Try again
+          {t('ui.tryAgain')}
         </Button>
       )}
       <p
@@ -111,79 +117,105 @@ export function People({ onSignedOut }: { onSignedOut: () => Promise<unknown> })
             <InviteForm onCancel={() => setOpen(null)} onDone={finish} />
           ) : (
             <Button disabled={busy} onClick={() => setOpen('invite')}>
-              Invite someone
+              {t('people.invite')}
             </Button>
           )}
           {all.invitations.length > 0 && (
-            <Section title="Open links">
+            <Section title={t('people.openLinks')}>
               <ul className="flex flex-col gap-3">
                 {all.invitations.map((invitation) => (
                   <li key={invitation.id} className={cardClass}>
                     <div className="flex flex-col gap-1">
                       <bdi className="break-words text-text">
-                        {invitation.username ?? 'Someone new'}
+                        {invitation.username ?? t('people.someoneNew')}
                       </bdi>
                       <p className="text-sm">
-                        {invitation.renews ? 'New sign-in link' : `Invited as ${invitation.role}`},
-                        until {dayOf(invitation.expiresAt)}
+                        {t(kindOf(invitation), { day: dayOf(invitation.expiresAt) })}
                       </p>
                     </div>
                     <Button
                       look="secondary"
                       disabled={busy}
-                      aria-label={`Withdraw the link for ${invitation.username ?? 'someone new'}`}
+                      aria-label={t('people.withdrawFor', {
+                        name: invitation.username ?? t('people.someoneNew'),
+                      })}
                       onClick={() => withdraw(invitation)}
                     >
-                      Withdraw
+                      {t('people.withdraw')}
                     </Button>
                   </li>
                 ))}
               </ul>
             </Section>
           )}
-          <Section title="Who is here">
+          <Section title={t('people.here')}>
             <ul className="flex flex-col gap-3">
               {all.people.map((person) => (
                 <li key={person.id} className={cardClass}>
                   <div className="flex flex-col gap-1">
                     <bdi className="break-words text-text">
-                      {person.username}
-                      {person.you && ' (you)'}
+                      {person.you ? t('people.you', { name: person.username }) : person.username}
                     </bdi>
-                    <p className="text-sm">{stateOf(person)}</p>
+                    <p className="text-sm">{stateOf(person, t)}</p>
                     <p className="text-sm">
-                      Since {dayOf(person.since)}, {amountOf(person.bytes)} stored
+                      {t('people.since', {
+                        day: dayOf(person.since),
+                        amount: stored(person.bytes, person.limit ?? all.defaultLimit, t),
+                      })}
                     </p>
                   </div>
                   {open === person.id ? (
                     <ChangeForm person={person} onCancel={() => setOpen(null)} onDone={finish} />
+                  ) : open === `limit:${person.id}` ? (
+                    <LimitForm
+                      person={person}
+                      usual={all.defaultLimit}
+                      onCancel={() => setOpen(null)}
+                      onDone={finish}
+                    />
                   ) : (
-                    !person.you && (
+                    <div className="flex flex-wrap gap-3 *:flex-1">
                       <Button
                         look="secondary"
                         disabled={busy}
-                        aria-label={`Change ${person.username}`}
-                        onClick={() => setOpen(person.id)}
+                        aria-label={t('people.limitOne', { name: person.username })}
+                        onClick={() => setOpen(`limit:${person.id}`)}
                       >
-                        Change…
+                        {t('people.limit')}
                       </Button>
-                    )
+                      {!person.you && (
+                        <Button
+                          look="secondary"
+                          disabled={busy}
+                          aria-label={t('people.changeOne', { name: person.username })}
+                          onClick={() => setOpen(person.id)}
+                        >
+                          {t('people.change')}
+                        </Button>
+                      )}
+                    </div>
                   )}
                 </li>
               ))}
             </ul>
           </Section>
-          <Section title="What was done">
+          <Section title={t('people.log')}>
             <ul className="flex flex-col gap-2 text-sm">
               {all.log.map((entry, index) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: entries have nothing of their own to tell them apart
                 <li key={index}>
-                  {dayOf(entry.at)}: <bdi>{entry.actor ?? 'Someone'}</bdi> {said[entry.event]}
-                  {subjectOf(entry)}
+                  {dayOf(entry.at)}:{' '}
+                  <Filled
+                    text={t(`people.events.${eventOf(entry)}`)}
+                    parts={{
+                      actor: <bdi>{entry.actor ?? t('people.someone')}</bdi>,
+                      subject: <bdi>{entry.subject ?? t('people.someoneGone')}</bdi>,
+                    }}
+                  />
                 </li>
               ))}
             </ul>
-            {all.log.length === 0 && <p className="text-sm">Nothing yet.</p>}
+            {all.log.length === 0 && <p className="text-sm">{t('people.noLog')}</p>}
           </Section>
         </>
       )}
@@ -191,26 +223,24 @@ export function People({ onSignedOut }: { onSignedOut: () => Promise<unknown> })
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="flex flex-col gap-3">
-      <h2 className="font-bold text-text">{title}</h2>
-      {children}
-    </section>
-  );
+const kindOf = ({ renews, role }: Invitation) =>
+  renews ? 'people.renews' : role === 'admin' ? 'people.invitedAdmin' : 'people.invitedMember';
+
+function stateOf({ role, state, deletedFrom }: Person, t: TFunction): string {
+  const isAdmin = role === 'admin';
+  if (state === 'suspended') return t(isAdmin ? 'people.suspendedAdmin' : 'people.suspendedMember');
+  if (state === 'removed') return t('people.removed', { day: dayOf(deletedFrom ?? 0) });
+  return t(isAdmin ? 'people.admin' : 'people.member');
 }
 
-function stateOf({ role, state, deletedFrom }: Person): string {
-  const name = role === 'admin' ? 'Admin' : 'Member';
-  if (state === 'suspended') return `${name}, suspended`;
-  if (state === 'removed') {
-    return `Removed. Can still read until ${dayOf(deletedFrom ?? 0)}, then everything is deleted`;
-  }
-  return name;
-}
+/** The part of its name that says what happened, which is what the texts go by. */
+const eventOf = ({ event }: PeopleAnswer['log'][number]) =>
+  event.slice('person.'.length) as EventName<typeof event>;
+type EventName<E> = E extends `person.${infer Name}` ? Name : never;
 
 /** The link and its QR code, this once. */
 function FreshLink({ link: { link, renews }, onDone }: { link: Fresh; onDone: () => void }) {
+  const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     // Without the right to write there, the link can still be selected.
@@ -222,19 +252,17 @@ function FreshLink({ link: { link, renews }, onDone }: { link: Fresh; onDone: ()
   return (
     <div className="flex flex-col gap-3 rounded-[10px] border-2 border-accent bg-surface px-3 py-3">
       <p>
-        {renews === null
-          ? 'Send this link to the person, or let them scan it. '
-          : `Send this link to ${renews}, or let them scan it. `}
-        It works once, for whoever uses it first, and you won't see it again here.
+        {renews === null ? t('people.linkForNew') : t('people.linkFor', { name: renews })}{' '}
+        {t('people.linkOnce')}
       </p>
       <QrCode text={link} />
       <code className="font-mono text-sm break-all text-text select-all">{link}</code>
       <div className="grid grid-cols-2 gap-3">
         <Button look="secondary" onClick={copy}>
-          {copied ? 'Copied' : 'Copy'}
+          {t(copied ? 'ui.copied' : 'ui.copy')}
         </Button>
         <Button look="secondary" onClick={onDone}>
-          Done
+          {t('ui.done')}
         </Button>
       </div>
     </div>
@@ -244,45 +272,6 @@ function FreshLink({ link: { link, renews }, onDone }: { link: Fresh; onDone: ()
 interface FormProps {
   onCancel: () => void;
   onDone: (said: string, link?: Fresh) => Promise<void>;
-}
-
-/** Some choices, the password, and the two ways out. */
-function Confirmed({
-  send,
-  onCancel,
-  submit,
-  children,
-}: {
-  send: (proof: string, value: (name: string) => string) => Promise<void>;
-  onCancel: () => void;
-  submit: string;
-  children: ReactNode;
-}) {
-  const { form, busy, errorAt, failure } = useForm(async (value) =>
-    send(await confirm(value('password')), value),
-  );
-  return (
-    <form {...form} className="flex flex-col gap-4">
-      {children}
-      <Field
-        label="Your own password"
-        name="password"
-        type="password"
-        autoComplete="current-password"
-        hint="So that nobody else does this at your screen."
-        error={errorAt('password')}
-      />
-      {failure && <FormError>{failure.message}</FormError>}
-      <div className="grid grid-cols-2 gap-3">
-        <Button look="secondary" disabled={busy} onClick={onCancel}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={busy}>
-          {busy ? 'One moment…' : submit}
-        </Button>
-      </div>
-    </form>
-  );
 }
 
 /** One of several. The first is chosen unless `initial` says otherwise. */
@@ -337,43 +326,49 @@ function Choices({
 }
 
 function InviteForm({ onCancel, onDone }: FormProps) {
+  const { t } = useTranslation();
   return (
     <section className={cardClass}>
-      <h2 className="font-bold text-text">Invite someone</h2>
+      <h2 className="font-bold text-text">{t('people.invite')}</h2>
       <Confirmed
-        submit="Make a link"
+        submit={t('people.makeLink')}
         onCancel={onCancel}
-        send={async (proof, value) => {
+        send={async (askProof, value) => {
           const role = value('role') === 'admin' ? 'admin' : 'member';
           const days = invitationDays.find((days) => String(days) === value('days')) ?? 7;
           const username = value('username').trim();
-          const link = await invite({ proof, role, days, ...(username && { username }) });
-          await onDone('The link is ready.', { ...link, renews: null });
+          const link = await invite({
+            proof: await askProof(),
+            role,
+            days,
+            ...(username && { username }),
+          });
+          await onDone(t('people.linkReady'), { ...link, renews: null });
         }}
       >
         <Field
-          label="Username, if you like"
+          label={t('people.suggested')}
           name="username"
           autoComplete="off"
           required={false}
           autoFocus
-          hint="A suggestion. The person can choose another."
+          hint={t('people.suggestedHint')}
         />
         <Choices
-          label="Role"
+          label={t('people.role')}
           name="role"
           options={[
-            { value: 'member', title: 'Member' },
-            { value: 'admin', title: 'Admin', hint: 'Can do everything on this page, like you.' },
+            { value: 'member', title: t('people.member') },
+            { value: 'admin', title: t('people.admin'), hint: t('people.adminHint') },
           ]}
         />
         <Choices
-          label="The link works for"
+          label={t('people.works')}
           name="days"
           initial="7"
           options={invitationDays.map((days) => ({
             value: String(days),
-            title: days === 1 ? '1 day' : `${days} days`,
+            title: t('people.days', { count: days }),
           }))}
         />
       </Confirmed>
@@ -383,107 +378,115 @@ function InviteForm({ onCancel, onDone }: FormProps) {
 
 type Action = PersonChange['change'] | 'link';
 
-const link = {
-  value: 'link',
-  title: 'New sign-in link',
-  hint: 'For a forgotten password. Once it is used, every other sign-in and app access of this person ends.',
-} as const;
-const remove = {
-  value: 'remove',
-  title: 'Remove',
-  hint: 'Can still sign in and read for 30 days, to take everything along, but save nothing. Then it is all deleted. If they must be out at once, suspend them.',
-} as const;
-
-function actionsFor({ state, role }: Person): { value: Action; title: string; hint: string }[] {
-  if (state === 'removed') {
-    return [
-      {
-        value: 'reinstate',
-        title: 'Take back',
-        hint: 'Can save again. Everything they have stored is still there.',
-      },
-      link,
-    ];
-  }
-  if (state === 'suspended') {
-    return [
-      {
-        value: 'reinstate',
-        title: 'Reinstate',
-        hint: 'Can sign in again and finds everything they have stored. Their apps have to be connected again.',
-      },
-      remove,
-    ];
-  }
+function actionsFor(
+  { state, role }: Person,
+  t: TFunction,
+): { value: Action; title: string; hint: string }[] {
+  const option = (value: Action, name: keyof typeof hintOf) => ({
+    value,
+    title: t(`people.actions.${name}`),
+    hint: t(`people.actions.${hintOf[name]}`),
+  });
+  const link = option('link', 'link');
+  const remove = option('remove', 'remove');
+  if (state === 'removed') return [option('reinstate', 'takeBack'), link];
+  if (state === 'suspended') return [option('reinstate', 'reinstate'), remove];
   return [
     link,
-    role === 'admin'
-      ? { value: 'make_member', title: 'Make a member', hint: 'Can no longer change people.' }
-      : { value: 'make_admin', title: 'Make an admin', hint: 'Can do everything here, like you.' },
-    {
-      value: 'suspend',
-      title: 'Suspend',
-      hint: 'Is signed out everywhere, and their apps reach nothing here, from this moment. What they have stored is kept until you reinstate or remove them.',
-    },
+    role === 'admin' ? option('make_member', 'makeMember') : option('make_admin', 'makeAdmin'),
+    option('suspend', 'suspend'),
     remove,
   ];
 }
 
-const results: Record<PersonChange['change'], string> = {
-  suspend: 'is suspended.',
-  reinstate: 'is back.',
-  remove: 'is removed.',
-  make_admin: 'is an admin now.',
-  make_member: 'is a member now.',
-};
+const hintOf = {
+  link: 'linkHint',
+  remove: 'removeHint',
+  takeBack: 'takeBackHint',
+  reinstate: 'reinstateHint',
+  makeMember: 'makeMemberHint',
+  makeAdmin: 'makeAdminHint',
+  suspend: 'suspendHint',
+} as const;
 
 function ChangeForm({ person, onCancel, onDone }: FormProps & { person: Person }) {
-  const actions = actionsFor(person);
+  const { t } = useTranslation();
+  const actions = actionsFor(person, t);
   return (
     <Confirmed
-      submit="Confirm"
+      submit={t('people.confirm')}
       onCancel={onCancel}
-      send={async (proof, value) => {
+      send={async (askProof, value) => {
         const action = actions.find(({ value: name }) => name === value('action'))?.value;
         if (action === undefined) return;
         const { id, username } = person;
+        const proof = await askProof();
         if (action === 'link') {
           const made = await makeLink(proof, id);
-          return onDone('The link is ready.', { ...made, renews: username });
+          return onDone(t('people.linkReady'), { ...made, renews: username });
         }
         await changePerson({ proof, id, change: action });
-        await onDone(`${username} ${results[action]}`);
+        await onDone(t(`people.results.${action}`, { name: username }));
       }}
     >
-      <Choices label={`What to do with ${person.username}`} name="action" options={actions} focus />
+      <Choices
+        label={t('people.what', { name: person.username })}
+        name="action"
+        options={actions}
+        focus
+      />
     </Confirmed>
   );
 }
 
-const said: Record<PeopleEvent, string> = {
-  'person.invited': 'made an invitation',
-  'person.uninvited': 'withdrew a link',
-  'person.joined': 'joined',
-  'person.suspended': 'suspended',
-  'person.reinstated': 'reinstated',
-  'person.removed': 'removed',
-  'person.made_admin': 'made an admin of',
-  'person.made_member': 'made a member of',
-  'person.link_made': 'made a sign-in link for',
-  'person.link_used': 'set a new password',
-};
-/** Those that need no one else to be complete. */
-const alone: readonly PeopleEvent[] = [
-  'person.invited',
-  'person.uninvited',
-  'person.joined',
-  'person.link_used',
-];
-
-const subjectOf = ({ event, subject }: PeopleAnswer['log'][number]) =>
-  !alone.includes(event) && (
-    <>
-      {' '}
-      <bdi>{subject ?? 'someone who is gone'}</bdi>
-    </>
+/** How much this person may store. In gigabytes, as nobody counts bytes. */
+function LimitForm({
+  person,
+  usual,
+  onCancel,
+  onDone,
+}: FormProps & { person: Person; usual: number | null }) {
+  const { t } = useTranslation();
+  return (
+    <Confirmed
+      submit={t('ui.save')}
+      onCancel={onCancel}
+      fields={limitFields}
+      send={async (askProof, value) => {
+        const bytes = bytesOf(value('limit'));
+        if (bytes === undefined) throw new Failure('bad_limit', '');
+        await limitPerson({ proof: await askProof(), id: person.id, bytes });
+        await onDone(t('people.limited', { name: person.username }));
+      }}
+    >
+      {(errorAt) => (
+        <Field
+          label={t('people.limitIn')}
+          name="limit"
+          inputMode="decimal"
+          autoComplete="off"
+          required={false}
+          autoFocus
+          defaultValue={person.limit === null ? '' : String(person.limit / gigabyte)}
+          hint={
+            usual === null
+              ? t('people.limitHint')
+              : t('people.limitHintUsual', { amount: amountOf(usual) })
+          }
+          error={errorAt('limit')}
+        />
+      )}
+    </Confirmed>
   );
+}
+
+const gigabyte = 1e9;
+const limitFields = { bad_limit: 'limit', password_wrong: 'password' };
+
+/** Null for an empty field, undefined for what is no size. */
+function bytesOf(typed: string): number | null | undefined {
+  if (typed.trim() === '') return null;
+  // Half the world writes a comma.
+  const bytes = Math.round(Number(typed.trim().replace(',', '.')) * gigabyte);
+  return Number.isSafeInteger(bytes) && bytes > 0 ? bytes : undefined;
+}

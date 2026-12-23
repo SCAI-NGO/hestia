@@ -27,6 +27,7 @@ export const PeopleEvent = v.picklist([
   'person.removed',
   'person.made_admin',
   'person.made_member',
+  'person.limited',
   'person.link_made',
   'person.link_used',
 ]);
@@ -45,6 +46,8 @@ export const People = v.object({
       since: v.number(),
       /** What they have stored, encrypted. */
       bytes: v.number(),
+      /** How many bytes they may store. Null: `defaultLimit`. */
+      limit: v.nullable(v.number()),
       /** When a removed person's account is deleted. */
       deletedFrom: v.optional(v.number()),
     }),
@@ -60,6 +63,8 @@ export const People = v.object({
       expiresAt: v.number(),
     }),
   ),
+  /** What everybody may store for whom nothing else is said. Null: as much as there is. */
+  defaultLimit: v.nullable(v.number()),
   /** The latest first. Null: the command line did it, or nobody is known, or their account is gone. */
   log: v.array(
     v.object({
@@ -109,6 +114,14 @@ export const PersonChange = v.object({
   change: v.picklist(['suspend', 'reinstate', 'remove', 'make_admin', 'make_member']),
 });
 export type PersonChange = v.InferOutput<typeof PersonChange>;
+
+/** `POST /auth/people/limit`. Null: what the server allows everybody. */
+export const PersonLimit = v.object({
+  proof,
+  id,
+  bytes: v.nullable(v.pipe(v.number(), v.safeInteger(), v.minValue(1))),
+});
+export type PersonLimit = v.InferOutput<typeof PersonLimit>;
 
 /** `POST /auth/join/look`: what the link is for. */
 export const JoinRequest = v.object({ secret });

@@ -140,8 +140,6 @@ export function createHestia(options: HestiaOptions): Hestia {
     api,
     oauth,
     records: recordsOf(records, [linkCollection], format, nextStep),
-    store,
-    domain: app.domain,
   });
   return {
     signIn: connection.signIn,

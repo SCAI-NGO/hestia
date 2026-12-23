@@ -1,7 +1,7 @@
 # 0036. Offer the proxy at home as well
 
 - **Date:** 2026-12-23
-- **Status:** Accepted
+- **Status:** Accepted; in part superseded by [0042](0042-the-app-names-the-route-for-each-call.md)
 - **Decided by:** the maintainer: people with a home link are offered their own computer as the safe option. The rules below are calls made while building.
 - **Spec:** [home link design](../superpowers/specs/2026-12-23-home-link-design.md), sections 8 and 9
 

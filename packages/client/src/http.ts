@@ -12,7 +12,7 @@ export type HestiaErrorCode =
   | 'home_offline'
   /** The link was removed at home, or this service is no longer part of it. */
   | 'not_linked'
-  /** The person has not allowed this address yet: `proxy.ask` asks. */
+  /** The person has not allowed this address yet: `ask` of the same route asks. */
   | 'target_not_approved'
   | VaultErrorCode;
 

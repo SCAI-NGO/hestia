@@ -35,7 +35,7 @@ The app asks for each address. It waits on the page "Apps", under "Calls to the 
 
 - **Your home stays closed:** addresses in your network and on this computer are refused, whatever a name points to. For those, enter a service. In a container the program cannot tell which IPv6 addresses belong to your home, so it calls none; an address that exists on IPv6 only then needs [the computer's network](#a-service-that-listens-on-127001-only).
 - **"Any public address"** saves the asking, and lets the app send anything anywhere under your address. A red sign reminds you.
-- **While this computer is away, the calls fail.** They never go through Hestia instead, unless you choose that in the app.
+- **While this computer is away, the calls fail.** Hestia does not take them over. An app can make a call through Hestia only by saying so, and only to addresses you have allowed there too.
 
 ## A computer without a screen
 

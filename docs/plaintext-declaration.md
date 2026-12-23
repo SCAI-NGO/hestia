@@ -70,6 +70,6 @@ For APIs that refuse browsers, somebody has to make the call. **This is the one 
 | The program at home | Nothing | Everything, never written |
 | The provider | Everything, and the server's network address | Everything, and the home's network address |
 
-An app that is linked with a home uses it from then on, and never falls back to Hestia by itself. Which of the two makes the calls is kept encrypted.
+The app names one of the two for each call, and the library never takes the other instead. It does not store which one: an app that remembers a choice should keep it encrypted.
 
 Kept, on the server or at home: which addresses each app may reach, and those it has asked for, until they are withdrawn or the app is removed. On the server an unanswered question goes after a week. Not kept: that a call was made. The operator can switch Hestia's proxy off, with `HESTIA_PROXY=off`.

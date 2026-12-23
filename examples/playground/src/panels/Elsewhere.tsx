@@ -17,7 +17,11 @@ export function Elsewhere({ hestia }: { hestia: Hestia }) {
   const [code, setCode] = useState('');
   const [path, setPath] = useState('/api/tags');
   const [address, setAddress] = useState('');
+  const [routeId, setRouteId] = useState('');
   const [answer, setAnswer] = useState<{ from: string; text: string } | null>(null);
+
+  // Nothing is picked beforehand: whoever makes the call may read it, so the person says who.
+  const route = found?.routes.find(({ id }) => id === routeId);
 
   const reload = async () => setFound(await findOut(hestia));
   // biome-ignore lint/correctness/useExhaustiveDependencies: once, as soon as the vault is open
@@ -114,23 +118,17 @@ export function Elsewhere({ hestia }: { hestia: Hestia }) {
 
       {found && found.routes.length > 0 && (
         <fieldset disabled={task.busy}>
-          <legend className="label">Who calls the internet for this app</legend>
-          {found.routes.map(({ id, name, online, readsTraffic, chosen }) => (
+          <legend className="label">Who makes the call</legend>
+          {found.routes.map(({ id, name, online, readsTraffic }) => (
             <label key={id}>
               <input
                 type="radio"
                 name="route"
-                checked={chosen}
-                onChange={() =>
-                  task.run(async () => {
-                    await hestia.proxy.use(id);
-                    await reload();
-                    return `${name} makes the calls now, for all your devices.`;
-                  })
-                }
+                checked={id === routeId}
+                onChange={() => setRouteId(id)}
               />
               {name}
-              {readsTraffic ? ', which can read them' : ', and Hestia cannot read them'}
+              {readsTraffic ? ', which can read it' : ', and Hestia cannot read it'}
               {!online && ' (away)'}
             </label>
           ))}
@@ -140,8 +138,10 @@ export function Elsewhere({ hestia }: { hestia: Hestia }) {
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
-          if (!task.busy && URL.canParse(address)) {
-            void show(address, () => askInternet(hestia, address));
+          if (!task.busy && route && URL.canParse(address)) {
+            void show(`${address}, called by ${route.name}`, () =>
+              askInternet(hestia, route.id, address),
+            );
           }
         }}
       >
@@ -152,7 +152,7 @@ export function Elsewhere({ hestia }: { hestia: Hestia }) {
           value={address}
           onChange={(event) => setAddress(event.target.value)}
         />
-        <button type="submit" disabled={task.busy}>
+        <button type="submit" disabled={task.busy || !route}>
           Call
         </button>
       </form>

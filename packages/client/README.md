@@ -184,20 +184,26 @@ Ask by class, never by name. What the person has entered as an address is the sa
 
 ## Calls to the internet
 
-Many APIs do not answer a web page. With the right `proxy`, Hestia calls them for the app; with `link`, the person's own computer does. Ask for both, and people can choose. If a provider does answer browsers, call it directly.
+Many APIs do not answer a web page. With the right `proxy`, Hestia calls them for the app; with `link`, the person's own computer does. **The app says for each call who makes it.** If a provider does answer browsers, call it directly.
 
 ```ts
-if ((await hestia.proxy.ask('https://api.example.com')) === 'waiting') {
+const routes = await hestia.proxy.routes();
+// [{ id: 'k3…', name: 'Cellar', readsTraffic: false, online: true },
+//  { id: 'hestia', name: 'Hestia', readsTraffic: true, online: true }]
+
+const { ask, fetch } = hestia.proxy.via('hestia'); // or via(home.id)
+if ((await ask('https://api.example.com')) === 'waiting') {
   // The person has to allow it, in Hestia or at home. Tell them, and try again later.
 }
-const answer = await hestia.proxy.fetch('https://api.example.com/v1/models', { headers });
+const answer = await fetch('https://api.example.com/v1/models', { headers });
 ```
 
-- **`proxy.fetch`** behaves as the browser's own, for any `https` address the person has allowed, so libraries can take it. A request holds 64 MiB at most, an answer streams. Cookies are not sent. There are no WebSockets.
-- **`proxy.routes()`** says who can make the calls and which one is `chosen`. `readsTraffic` is true for Hestia: **it sees everything, keys included.** Show that to people.
-- **The first home the app is linked with makes the calls from then on,** for all devices. `proxy.use(id)` changes it.
-- **There is no way back by itself.** If the chosen home is away, `fetch` fails with `home_offline`; if its link was removed, with `not_linked`. Only `use` leads to Hestia again. Ask the person first.
-- **Allowed is allowed there:** Hestia and the home each have their own list, so ask again after a change.
+- **`via(id)`** takes `'hestia'` or the ID of a linked home, and gives an `ask` and a `fetch` for this route. Nothing is asked of the server yet, so call it as often as you like.
+- **`fetch`** behaves as the browser's own, for any `https` address the person has allowed, so libraries can take it: `new OpenAI({ fetch: hestia.proxy.via(id).fetch, … })`. A request holds 64 MiB at most, an answer streams. Cookies are not sent. There are no WebSockets.
+- **`routes()`** says who can make calls. `readsTraffic` is true for Hestia: **it sees everything, keys included.** Show that to people, and let them decide. Hestia is missing without the right `proxy` or if the server has its proxy switched off.
+- **There is no default and no way round.** If the home is away, the call fails with `home_offline`; if its link was removed, with `not_linked`. Do not try `'hestia'` then by yourself: ask the person first.
+- **The SDK remembers no choice.** If yours has one, keep it in an encrypted record. When the record or the home is missing, ask again rather than take whatever `routes()` still offers: a server can hide both.
+- **Allowed is allowed there:** Hestia and the home each have their own list, so `ask` each route you use.
 - **A redirect** is followed if the new address is allowed too. To another origin only harmless headers go along, so no key does.
 
 ## Limits
@@ -232,7 +238,7 @@ Everything the package throws on purpose is a `HestiaError`; `message` can be sh
 | `bad_code` | A code or recovery key that is mistyped, used up, too old or no longer valid | Ask for a new one |
 | `key_changed`, `other_vault` | This device was removed; or its key belongs to other data than the server has | `join` or `restore` |
 | `home_offline` | The computer at home is off, or its program is not running | Say so; try again later |
-| `target_not_approved` | The person has not allowed this address yet | `proxy.ask`, and tell them where to allow it |
+| `target_not_approved` | The person has not allowed this address yet | `ask` of the same route, and tell them where to allow it |
 | `not_linked` | The link was deleted at home, or this service was taken out of it | Offer to link again |
 | `unreadable` | A file that was changed or damaged | Tell the person |
 | `refused` | Anything else, also an answer that does not fit what was asked; the message says why | Usually a mistake in the app, or the wrong address |

@@ -194,7 +194,7 @@ test('Hestia passes on what it cannot read, and writes none of it down', async (
   }
 });
 
-test('addresses on the internet are called by Hestia, and by the home once there is one', async ({
+test('addresses on the internet are called by Hestia or by the home, as each call says', async ({
   page,
   browser,
   stack,
@@ -207,12 +207,12 @@ test('addresses on the internet are called by Hestia, and by the home once there
   await openApp(page, stack, home);
   const question = marked('A synthetic question');
   /** The answer in its pieces, or why there is none. */
-  const call = () =>
+  const call = (route: string) =>
     page.evaluate(
-      async ([target, prompt]) => {
+      async ([target, prompt, route]) => {
         const { proxy } = window.app.hestia;
         try {
-          const answer = await proxy.fetch(`${target}/api/chat?why=${prompt}`, {
+          const answer = await proxy.via(route).fetch(`${target}/api/chat?why=${prompt}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Authorization: 'Bearer its-own' },
             body: JSON.stringify({ model: 'synthetic:1b', prompt, stream: true }),
@@ -227,29 +227,36 @@ test('addresses on the internet are called by Hestia, and by the home once there
           return (error as { cause?: { code?: string } }).cause?.code ?? String(error);
         }
       },
-      [target, question] as const,
+      [target, question, route] as const,
     );
-  const ask = () => page.evaluate((target) => window.app.hestia.proxy.ask(target), target);
+  const ask = (route: string) =>
+    page.evaluate(([target, route]) => window.app.hestia.proxy.via(route).ask(target), [
+      target,
+      route,
+    ] as const);
   const throughHestia = () => sent.filter((request) => /\/api\/v1\/proxy /.test(request)).length;
 
-  expect(await call()).toBe('target_not_approved');
-  expect(await ask()).toBe('waiting');
+  expect(await call('hestia')).toBe('target_not_approved');
+  expect(await ask('hestia')).toBe('waiting');
   const account = await page.context().newPage();
   await account.goto(stack.url);
   await account.getByRole('button', { name: `Allow ${target}` }).click();
   await expect(account.getByRole('button', { name: `Remove ${target}` })).toBeVisible();
-  expect(await call()).toBe('in pieces');
+  expect(await call('hestia')).toBe('in pieces');
   const before = throughHestia();
   expect(before).toBeGreaterThan(0);
 
-  // From the link on, it is the home's turn, which has not heard of this address.
+  // The home has a list of its own and has not heard of this address.
   await link(page, await codeFor(pages, 'Lamps', []));
-  expect(await call()).toBe('target_not_approved');
-  expect(await ask()).toBe('waiting');
+  const atHome = await page.evaluate(
+    async () => (await window.app.hestia.proxy.routes()).find((one) => !one.readsTraffic)?.id ?? '',
+  );
+  expect(await call(atHome)).toBe('target_not_approved');
+  expect(await ask(atHome)).toBe('waiting');
   await expect(pages.getByText('the app asks for an address')).toBeVisible();
   await pages.getByRole('button', { name: `Allow ${target}` }).click();
   await expect(pages.getByRole('button', { name: `Remove ${target}` })).toBeVisible();
-  expect(await call()).toBe('in pieces');
+  expect(await call(atHome)).toBe('in pieces');
   for (const secret of [question, 'api.synthetic.example', 'its-own', '/api/chat']) {
     expect(holds(stack.relayed, secret), secret).toBe(false);
     expect(home.output, secret).not.toContain(secret);
@@ -264,10 +271,9 @@ test('addresses on the internet are called by Hestia, and by the home once there
   await expect(pages.getByText('Something here is not safe.')).toBeAttached();
 
   await home.end();
-  await expect.poll(call).toBe('home_offline');
+  await expect.poll(() => call(atHome)).toBe('home_offline');
   expect(throughHestia()).toBe(before);
-  await page.evaluate(() => window.app.hestia.proxy.use('hestia'));
-  expect(await call()).toBe('in pieces');
+  expect(await call('hestia')).toBe('in pieces');
   expectStatus(problems, 403);
 });
 

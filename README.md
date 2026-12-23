@@ -112,7 +112,7 @@ To let your apps use Ollama or an MCP server on your own computer, run a small p
 
 Many APIs do not answer a web page. Hestia can make such calls for an app, once you have allowed the address on your account page. **It sees what passes, keys included,** and keeps nothing of it. Whoever runs or hosts the server could look on. `HESTIA_PROXY=off` switches it off.
 
-If the app is linked with your computer at home, that one makes the calls instead, and Hestia cannot read them. While it is away the calls fail; they never go to Hestia by themselves.
+If the app is linked with your computer at home, that one can make the calls instead, and Hestia cannot read them. The app says for each call who makes it. While your computer is away, calls meant for it fail; Hestia does not take them over.
 
 Neither calls an address inside its own network.
 

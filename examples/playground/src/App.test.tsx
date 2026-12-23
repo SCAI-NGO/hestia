@@ -184,7 +184,7 @@ test('an access that has ended leads back to connecting', async () => {
   expect(screen.queryByRole('region', { name: 'Notes' })).toBeNull();
 });
 
-test('a home is linked and asked, and makes the calls to the internet from then on', async () => {
+test('a home is linked and asked, and each call to the internet goes by the route picked for it', async () => {
   const device = await server.device();
   device.homes = [{ id: 'h', name: 'Cellar', online: true, linked: false }];
   await open('unlocked', device);
@@ -192,21 +192,23 @@ test('a home is linked and asked, and makes the calls to the internet from then 
   const chosen = () =>
     here.getAllByRole('radio').map((radio) => (radio as HTMLInputElement).checked);
   await here.findByText('online, not linked');
-  expect(chosen()).toEqual([true]);
+  expect(chosen()).toEqual([false]);
   await person.type(
     here.getByLabelText('Code from your computer at home'),
     'hestia-link:synthetic',
   );
   await press('Link', here);
   await here.findByText('Linked with Cellar, on all your devices.');
-  expect(chosen()).toEqual([true, false]);
+  expect(chosen()).toEqual([false, false]);
   await press('Ask Ollama', here);
   await here.findByText(/hello from https:\/\/s\.home\.invalid\/api\/tags/, { selector: 'pre' });
 
   await person.type(here.getByLabelText('Address on the internet'), 'https://api.example.com/v1');
+  expect((here.getByRole('button', { name: 'Call' }) as HTMLButtonElement).disabled).toBe(true);
+  await person.click(here.getByLabelText(/^Cellar/));
   await press('Call', here);
-  await here.findByText(/It waits for you/, { selector: 'pre' });
-  device.allowed.add('https://api.example.com');
+  await here.findByText(/allow the address on the pages at home/, { selector: 'pre' });
+  device.allowed.add('h https://api.example.com');
   await press('Call', here);
   await here.findByText(/hello from https:\/\/api\.example\.com\/v1/, { selector: 'pre' });
   device.answering = (() =>
@@ -218,6 +220,7 @@ test('a home is linked and asked, and makes the calls to the internet from then 
   await press('Call', here);
   await here.findByText('Cellar is away.');
   await person.click(here.getByLabelText(/^Hestia/));
-  await here.findByText('Hestia makes the calls now, for all your devices.');
-  expect(device.route).toBe('hestia');
+  await press('Call', here);
+  await here.findByText(/allow the address in your account in Hestia/, { selector: 'pre' });
+  expect(device.calledBy).toEqual(['h', 'h']);
 });

@@ -8,8 +8,8 @@ Nothing released yet. The first version is for one person on their own server, o
 
 ### New
 
-- **Share a server with others:** with `HESTIA_GROUP=on` an admin invites people by a link or a QR code. Each has a space of their own that nobody else can read, the admin included. Admins can suspend someone at once, or remove them, who then has 30 days to fetch their data before it is deleted. Every such change asks for the admin's password.
-- **A forgotten password is no longer the end:** an admin, or `cli.ts link` on the server, makes a link to set a new one. It ends all sign-ins and app accesses of that account and leaves the data, which it cannot open.
+- **Share a server with others:** with `HESTIA_GROUP=on` an admin invites people by a link or a QR code. Each has a space of their own that nobody else can read, the admin included. Admins can suspend someone at once, which also signs them out everywhere, or remove them, who then has 30 days to fetch their data before it is deleted. Every such change asks for the admin's password.
+- **A forgotten password is no longer the end:** an admin, or `cli.ts link` on the server, makes a link to set a new one. It ends all sign-ins and app accesses of that account, takes back which addresses its apps may call, and leaves the data, which it cannot open.
 - **A link to your app on Hestia's page,** with `HESTIA_APP_URL`.
 - **Hestia starts with one command,** `docker compose up`, and you need nothing but Docker. At home it answers your own computer only; on a server with a domain, two lines in `.env` open it to the network with an https certificate it gets by itself. The example app can start along with it.
 - **Pages to set up and sign in,** on phones and large screens, light or dark as your system is. Password managers can fill them in. They show the name set in `HESTIA_BRAND_NAME`.
@@ -25,7 +25,7 @@ Nothing released yet. The first version is for one person on their own server, o
 - **Devices learn what others have changed:** an app asks for everything since its last visit and gets each record once, with or without its content. For a first upload it can let the server write whatever is not in conflict.
 - **Devices hear of a change at once:** an app with an open line is told within a second that something is new, never what. The line comes back by itself after a bad connection or a sleep, and ends when the app's access ends.
 - **Apps can keep wrapped keys on the server,** in up to 100 small labelled packages that may expire, for example to set up a new device. The server cannot open them, and two devices that change one at the same time do not overwrite each other.
-- **Lost a device?** An app can end every other access to its data at once, so that only the device in your hand is left. Whoever connects again needs your password.
+- **Lost a device?** An app can end every other access to its data at once, so that only the device in your hand is left. Requests that are under way end as well. Whoever connects again needs your password.
 - **Apps can store files,** up to 1 GiB each, or what `HESTIA_MAX_BLOB_BYTES` says. They travel in parts of up to 5 MiB, and an upload that broke off goes on where it stopped, for a day. Apps can fetch parts of a file, and see the size and the day of everything they have stored.
 - **Ready for a public address:** browsers are told to use https only, no neighbouring service can plant a session cookie, and the bundled Caddy speaks nothing older than TLS 1.3, whose key exchange is safe against quantum computers in current browsers. Access tokens are signed with a secret instead of an elliptic curve.
 - **Runs behind a Traefik you already have,** from one file and a ready-made image. The README says what to set in Traefik itself.

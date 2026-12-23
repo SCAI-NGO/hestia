@@ -24,6 +24,7 @@ export function homeRoutes(
   homes: Homes,
 ): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
+  // To be asked after the body, which can take its time: the sign-in may have ended meanwhile.
   const userOf = (request: Request) => requireSession(control, config, request, now).userId;
   app.use(notStored, small);
   app.get('/', (c) => {
@@ -31,13 +32,13 @@ export function homeRoutes(
     return c.json(answer);
   });
   app.post('/', async (c) => {
-    const userId = userOf(c.req.raw);
-    const { id, secret } = homes.add(userId, (await readBody(c, NewHome)).name);
+    const { name } = await readBody(c, NewHome);
+    const { id, secret } = homes.add(userOf(c.req.raw), name);
     return c.json({ id, code: writeEnrolmentCode({ server: config.publicUrl.origin, secret }) });
   });
   app.post('/end', async (c) => {
-    const userId = userOf(c.req.raw);
-    homes.remove(userId, (await readBody(c, HomeRef)).id);
+    const { id } = await readBody(c, HomeRef);
+    homes.remove(userOf(c.req.raw), id);
     return c.body(null, 204);
   });
   return app;

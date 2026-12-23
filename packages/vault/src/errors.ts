@@ -13,7 +13,7 @@ export type VaultErrorCode =
   | 'vault_exists'
   /** There is no vault on this device. */
   | 'no_vault'
-  /** The vault on this device is not the one the backend's data belongs to. */
+  /** The backend's data is not what the vault on this device is for: another person's, or a new backend's. */
   | 'other_vault'
   /** A recovery key or device code that is wrong, used or expired. */
   | 'bad_code'

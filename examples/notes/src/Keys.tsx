@@ -14,7 +14,7 @@ export function Locked({
   onEnter,
   onJoin,
 }: {
-  state: 'none' | 'locked' | 'join';
+  state: 'none' | 'locked' | 'join' | 'other';
   vault: Vault;
   busy: boolean;
   /** Runs what opens the vault, then shows the note. */
@@ -51,6 +51,26 @@ export function Locked({
             </button>
           )}
         </div>
+      </Form>
+    );
+  }
+
+  if (state === 'other') {
+    return (
+      <Form
+        title="Whose key is this?"
+        onSubmit={() => onEnter(() => vault.moveHere({ passphrase }))}
+        busy={busy}
+      >
+        <p>
+          The key in this browser is for other data than you are signed in to now. If it is not
+          yours, disconnect and use a browser profile of your own. If it is yours and your server is
+          a new one, take it there.
+        </p>
+        <Secret label="Passphrase" value={passphrase} onChange={setPassphrase} />
+        <button type="submit" className="primary" disabled={busy}>
+          Take my key there
+        </button>
       </Form>
     );
   }

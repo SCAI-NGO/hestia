@@ -27,6 +27,8 @@ export class FakeHestia implements Hestia {
   passkey = false;
   /** Another device has changed the key. */
   keyChanged = false;
+  /** Somebody else is signed in, or the server is a new one. */
+  otherData = false;
   /** The backend has a vault already. */
   vaultExists = false;
   readonly done: string[] = [];
@@ -85,6 +87,10 @@ export class FakeHestia implements Hestia {
       this.done.push('others removed');
     },
     changePassphrase: unused,
+    moveHere: async (proof) => {
+      this.#prove(proof);
+      this.otherData = false;
+    },
     removePasskey: unused,
     forget: unused,
     seal: async (name, value) => {
@@ -104,11 +110,13 @@ export class FakeHestia implements Hestia {
     idOf: unused,
     get: async () => {
       this.#open();
+      this.#belong();
       this.#answer(true);
       return { epoch: 'synthetic', records: [this.stored] };
     },
     write: async ([item]) => {
       this.#open();
+      this.#belong();
       if (!item || 'deleted' in item) throw new Error('Nothing to write.');
       if (JSON.stringify(item.value).length > 1_048_576) {
         throw new HestiaError('too_large', 'A record can hold at most 1 MiB.');
@@ -154,6 +162,9 @@ export class FakeHestia implements Hestia {
   #open() {
     if (this.vaultState !== 'unlocked') throw new HestiaError('locked', 'Unlock it first.');
     if (this.keyChanged) throw new HestiaError('key_changed', 'Join again.');
+  }
+  #belong() {
+    if (this.otherData) throw new HestiaError('other_vault', 'The key here is for other data.');
   }
   #answer(needsAccess = false) {
     if (!this.reachable) throw new HestiaError('unreachable', 'The server cannot be reached.');

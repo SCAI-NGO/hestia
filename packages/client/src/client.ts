@@ -133,11 +133,11 @@ export function createHestia(options: HestiaOptions): Hestia {
   let homes: ReturnType<typeof linkOf> | undefined;
   const withBlobs = scopes.includes('blobs') ? blobs : undefined;
   const { vault, format } = vaultOf({
-    // By the app's data, not by the server: the same vault can move to another one.
+    // By the app's data, not by the server: the same vault can move to another one (`moveHere`).
     name: app.domain,
     appName: app.name,
     store,
-    backend: backendOf(server, api, envelopes, records, withBlobs, connection.session),
+    backend: backendOf(server, api, envelopes, records, withBlobs, connection),
     locks,
     ...(passkeys && { passkeys }),
     ...(stretch && { stretch }),

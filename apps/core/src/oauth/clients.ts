@@ -6,7 +6,7 @@ import { newId } from '../db/migrate.ts';
 import { OAuthError } from '../http/errors.ts';
 
 /** The scopes there is something behind; the others follow with their features. */
-export const offeredScopes: readonly Scope[] = ['records'];
+export const offeredScopes: readonly Scope[] = ['records', 'blobs'];
 export const grantTypes = ['authorization_code', 'refresh_token'];
 
 const pendingSeconds = 15 * 60;

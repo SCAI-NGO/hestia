@@ -11,13 +11,14 @@ afterEach(() => server.stop());
 const read = (cookie: string) =>
   readSession(
     server.control,
+    server.config,
     new Request(origin, { headers: { Cookie: cookie } }),
     () => server.time,
   );
 
 test('the cookie is for this server and its pages only', async () => {
   const cookie = (await server.setUp()).headers.get('Set-Cookie') ?? '';
-  expect(cookie).toMatch(/^hestia_session=[\w-]{43};/);
+  expect(cookie).toMatch(/^__Host-hestia_session=[\w-]{43};/);
   const attributes = cookie.split('; ').slice(1).sort();
   expect(attributes).toEqual(['HttpOnly', 'Max-Age=2592000', 'Path=/', 'SameSite=Lax', 'Secure']);
 });
@@ -28,10 +29,12 @@ test('on http, for trying it at home, the cookie is not Secure', async () => {
   const body = await server.prepareSetup();
   const response = await server.post('/auth/setup/finish', body);
   expect(response.headers.get('Set-Cookie')).not.toContain('Secure');
+  expect(cookieFrom(response)).toMatch(/^hestia_session=/);
+  expect(read(cookieFrom(response))).not.toBeNull();
 });
 
 test('is stored only as a hash', async () => {
-  const token = cookieFrom(await server.setUp()).replace('hestia_session=', '');
+  const token = cookieFrom(await server.setUp()).replace('__Host-hestia_session=', '');
   const rows = server.control
     .query<{ token_hash: Uint8Array }, []>('SELECT token_hash FROM sessions')
     .all();
@@ -56,7 +59,7 @@ test('a suspended user has no session and cannot sign in', async () => {
   expect((await server.signIn()).status).toBe(401);
 });
 
-test.each(['', 'hestia_session=', 'hestia_session=unknown', 'other=1'])(
+test.each(['', '__Host-hestia_session=', '__Host-hestia_session=unknown', 'other=1'])(
   '%j is no session',
   (cookie) => expect(read(cookie)).toBeNull(),
 );

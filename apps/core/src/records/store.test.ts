@@ -5,10 +5,10 @@
 //   have (design, section 5.1).
 // - A deletion won with a stale base, was final, and could be repeated for nothing. Here it is a write with a revision
 //   of its own (ADR 0005), and its marker keeps a body.
-// - Each item was judged alone. Here a batch is written whole or not at all; `mode: each` comes in step 2.
+// - Each item was judged alone. That is `mode: each` here; by default a batch is written whole or not at all.
 // - A wrong collection for a known ID was an error. Here the collection is part of the key, so it is another record.
 // - Dropped: known collections, the repair of providers and the delete rate; the server knows no collections.
-// - Step 2: quotas and `pullSince`. The size of a record is checked in routes.test.ts.
+// - `pullSince` is `readChanges`. Quotas come later. The size of a record is checked in routes.test.ts.
 import type { Database } from 'bun:sqlite';
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -17,7 +17,7 @@ import { join } from 'node:path';
 import type { WriteItem } from 'hestia-protocol';
 import { openTenant } from '../db/tenant.ts';
 import { ApiError } from '../http/errors.ts';
-import { applyBatch, getRecords } from './store.ts';
+import { applyBatch, getRecords, readChanges } from './store.ts';
 
 const scope = { space: 's1', domain: 'example.notes' };
 const today = 24_532;
@@ -216,5 +216,127 @@ describe('an answer holds at most 16 MiB of bodies', () => {
       'not_written',
       ...Array(8).fill('conflict'),
     ]);
+  });
+});
+
+describe('mode each', () => {
+  const each = (...items: WriteItem[]) => applyBatch(db, scope, items, today, 'each');
+
+  test('writes what fits and reports the rest', () => {
+    write(item(2));
+    expect(each(item(1), item(2, { body: bytes(9) }), item(3))).toMatchObject([
+      { status: 'ok', seq: 2 },
+      { status: 'conflict', current: { id: bytes(2), body: bytes(2, 100) } },
+      { status: 'ok', seq: 3 },
+    ]);
+    expect(read(1)).not.toBeNull();
+    expect(read(3)).not.toBeNull();
+    expect(lastSeq()).toBe(3);
+  });
+
+  test('with nothing but conflicts uses up no sequence number', () => {
+    write(item(1));
+    expect(each(item(1))[0]?.status).toBe('conflict');
+    expect(lastSeq()).toBe(1);
+  });
+
+  test('writes nothing if its conflicts do not fit into one answer', () => {
+    const body = Buffer.alloc(2 * 1024 * 1024, 5).toString('base64url');
+    const nine = Array.from({ length: 9 }, (_, i) => item(i + 1));
+    for (const large of nine) write({ ...large, body });
+    expect(() => each(item(20), ...nine)).toThrow(ApiError);
+    expect(read(20)).toBeNull();
+  });
+});
+
+describe('the change feed', () => {
+  const changes = (since = 0, bodies = true, where = scope) =>
+    readChanges(db, where, since, bodies);
+  const ids = (page: { records: readonly { id: string }[] }) => page.records.map(({ id }) => id);
+  /** IDs beyond 255, which `bytes` cannot make. */
+  const wide = (n: number) => {
+    const id = Buffer.alloc(16);
+    id.writeUInt32BE(n);
+    return id.toString('base64url');
+  };
+  const fill = (count: number) => {
+    for (let n = 0; n < count; n += 100) {
+      const size = Math.min(100, count - n);
+      write(...Array.from({ length: size }, (_, i) => item(1, { id: wide(n + i), body: '' })));
+    }
+  };
+
+  test('gives each record once, in its latest state, in the order of seq', () => {
+    write(item(1), item(2));
+    write(item(1, { base: 1, rev: 2, body: bytes(9) }));
+    const { base: _, ...second } = item(2);
+    const { base: __, ...first } = item(1, { rev: 2, body: bytes(9) });
+    expect(changes()).toEqual({
+      records: [
+        { ...second, seq: 2 },
+        { ...first, seq: 3 },
+      ],
+      next: 3,
+      more: false,
+      oldest: 0,
+    });
+    expect(ids(changes(2))).toEqual([bytes(1)]);
+  });
+
+  test('with nothing new stays where it is', () => {
+    expect(changes()).toEqual({ records: [], next: 0, more: false, oldest: 0 });
+    write(item(1));
+    expect(changes(1)).toMatchObject({ records: [], next: 1, more: false });
+    // After a restore a device may be ahead of the server. The epoch tells it so.
+    expect(changes(7)).toMatchObject({ records: [], next: 7, more: false });
+  });
+
+  test('a page ends after 200 records, or 1,000 without bodies', () => {
+    fill(1001);
+    const page = changes();
+    expect(page.records).toHaveLength(200);
+    expect(page).toMatchObject({ next: 200, more: true });
+    expect(changes(801)).toMatchObject({ next: 1001, more: false });
+    const heads = changes(0, false);
+    expect(heads.records).toHaveLength(1000);
+    expect(heads).toMatchObject({ next: 1000, more: true });
+    expect(changes(1, false)).toMatchObject({ next: 1001, more: false });
+  });
+
+  test('a page ends before 8 MiB of bodies are exceeded', () => {
+    const body = Buffer.alloc(2 * 1024 * 1024, 5).toString('base64url');
+    for (const n of [1, 2, 3, 4, 5]) write(item(n, { body }));
+    expect(ids(changes())).toEqual([1, 2, 3, 4].map((n) => bytes(n)));
+    expect(changes()).toMatchObject({ next: 4, more: true });
+    expect(changes(4)).toMatchObject({ next: 5, more: false });
+    expect(changes(0, false).records).toHaveLength(5);
+  });
+
+  test('a record written while a device is paging still arrives', () => {
+    fill(250);
+    const first = changes();
+    write(item(1, { id: wide(3), base: 1, rev: 2, body: bytes(9) }));
+    // Not read yet: it moves behind where the device is, and is not given twice.
+    write(item(1, { id: wide(240), base: 1, rev: 2, body: bytes(9) }));
+    const second = changes(first.next);
+    expect(second.more).toBe(false);
+    expect(ids(second).slice(-2)).toEqual([wide(3), wide(240)]);
+    expect(new Set(ids(second)).size).toBe(second.records.length);
+    expect(new Set([...ids(first), ...ids(second)]).size).toBe(250);
+  });
+
+  test('has deletions in it, and leaves out bodies when asked to', () => {
+    write(item(1));
+    write(item(1, { base: 1, rev: 2, deleted: true, body: bytes(8) }));
+    expect(changes().records).toMatchObject([{ deleted: true, body: bytes(8) }]);
+    expect(changes(0, false).records).toEqual([
+      { collection: bytes(1), id: bytes(1), rev: 2, seq: 2, deleted: true },
+    ]);
+  });
+
+  test('sees neither another space nor another domain', () => {
+    write(item(1));
+    expect(changes(0, true, { ...scope, space: 's2' }).records).toEqual([]);
+    expect(changes(0, true, { ...scope, domain: 'example.other' }).records).toEqual([]);
   });
 });

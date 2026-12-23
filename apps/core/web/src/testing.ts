@@ -3,7 +3,12 @@
 // For tests only: the core's /auth endpoints as the pages see them, with the real OPAQUE library behind them, so that
 // a wrong password is wrong for the reason it would be.
 import { client, ready, server } from '@serenity-kit/opaque';
-import type { ApprovalDetails, AuthState } from 'hestia-protocol';
+import {
+  type ApprovalDetails,
+  type AuthState,
+  type ConnectedApps,
+  keyStretching,
+} from 'hestia-protocol';
 
 await ready;
 
@@ -20,6 +25,7 @@ export class FakeServer {
   /** The query the approval page has asked with, and the decisions it has sent. */
   asked = '';
   readonly decisions: Record<string, unknown>[] = [];
+  apps: ConnectedApps['apps'] = [];
   brand = 'Synthetic Brand';
   readonly setupToken = 'synthetic-token';
   /** The paths of what was sent, in order; reading the state is not in it. */
@@ -31,6 +37,10 @@ export class FakeServer {
   readonly fetch = async (path: string, init?: RequestInit): Promise<Response> => {
     if (!this.reachable) throw new TypeError('Failed to fetch');
     if (path === '/auth/state') return Response.json(this.#state());
+    if (path === '/auth/apps') {
+      if (!this.signedIn) return refuse(401, 'not_signed_in', 'Sign in first.');
+      return Response.json({ apps: this.apps });
+    }
     if (path.startsWith('/oauth/')) return this.#approval(path, String(init?.body));
     this.sent.push(path);
     return this.#answer(path, JSON.parse(String(init?.body ?? '{}')));
@@ -45,6 +55,7 @@ export class FakeServer {
     const started = await post('/auth/setup/start', { setupToken, username, registrationRequest });
     const { registrationResponse } = (await started.json()) as { registrationResponse: string };
     const { registrationRecord } = client.finishRegistration({
+      keyStretching,
       password,
       clientRegistrationState,
       registrationResponse,
@@ -120,6 +131,12 @@ export class FakeServer {
       case '/auth/login/finish':
         server.finishLogin({ serverLoginState: this.#loginState, finishLoginRequest });
         this.signedIn = this.keepsCookies;
+        return new Response(null, { status: 204 });
+      case '/auth/apps/end':
+        if (!this.signedIn) return refuse(401, 'not_signed_in', 'Sign in first.');
+        this.apps = this.apps.filter(
+          ({ origin, domain }) => origin !== body.origin || domain !== body.domain,
+        );
         return new Response(null, { status: 204 });
       case '/auth/logout':
         this.signedIn = false;

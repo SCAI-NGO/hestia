@@ -89,7 +89,7 @@ export async function setUp(page: Page, stack: Stack, password = marked('synthet
 export async function askToConnect(page: Page, stack: Stack, app = stack.app) {
   await page.goto(app);
   await page.getByLabel('Your server').fill(stack.url);
-  await page.getByRole('button', { name: 'Connect' }).click();
+  await page.getByRole('button', { name: 'Connect', exact: true }).click();
   await expectPage(page, 'Let this app in?');
   await expect(page.getByText(app, { exact: true }).first()).toBeVisible();
 }
@@ -101,9 +101,51 @@ export const warning = (page: Page) =>
 export async function connect(page: Page, stack: Stack, app = stack.app) {
   await askToConnect(page, stack, app);
   await expect(warning(page)).toHaveCount(0);
+  await allow(page, stack);
+  await createVault(page);
+}
+
+export async function allow(page: Page, stack: Stack) {
   await page.getByRole('button', { name: 'Allow' }).click();
   await expect(page.getByText(`Connected to ${stack.url}`)).toBeVisible();
-  await expect(status(page)).toHaveText('This browser has no note on the server yet.');
+}
+
+export const passphrase = 'synthetic correct horse';
+
+/** On the person's first device. */
+export async function createVault(page: Page) {
+  await page.getByLabel('Passphrase', { exact: true }).fill(passphrase);
+  await page.getByLabel('Passphrase again').fill(passphrase);
+  await page.getByRole('button', { name: 'Create' }).click();
+  await expect(status(page)).toHaveText(noNote);
+}
+export const noNote = 'There is no note on the server yet.';
+
+/** After every page load. */
+export async function unlock(page: Page) {
+  await page.getByLabel('Passphrase', { exact: true }).fill(passphrase);
+  await page.getByRole('button', { name: 'Unlock' }).click();
+}
+
+/** Presses a button under “Your devices and keys”, which want the passphrase each time. */
+export async function manage(page: Page, button: string) {
+  const field = page.getByLabel('Your passphrase');
+  const closed = page.getByText('Your devices and keys');
+  await expect(closed).toBeVisible();
+  if (!(await field.isVisible())) await closed.click();
+  await field.fill(passphrase);
+  await page.getByRole('button', { name: button }).click();
+}
+
+/** Brings the key to a browser that is connected already. */
+export async function join(page: Page, code: string) {
+  const field = page.getByLabel('Code or recovery key');
+  const other = page.getByRole('button', { name: 'I have a note on another device' });
+  await expect(field.or(other)).toBeVisible();
+  if (await other.isVisible()) await other.click();
+  await field.fill(code);
+  await page.getByLabel('Passphrase for this browser').fill(passphrase);
+  await page.getByRole('button', { name: 'Join' }).click();
 }
 
 export const status = (page: Page) => page.getByRole('status');
@@ -117,10 +159,9 @@ export async function save(page: Page, text: string) {
 export const load = (page: Page) => page.getByRole('button', { name: 'Load' }).click();
 
 /** That the page shows `text`, and has it from the server. */
-export async function expectLoaded(page: Page, revision: number, text: string) {
-  await expect(status(page)).toHaveText(`Loaded revision ${revision}.`);
+export async function expectLoaded(page: Page, text: string) {
+  await expect(status(page)).toHaveText('Loaded from your server.');
   await expect(note(page)).toHaveValue(text);
 }
 
-export const expectSaved = (page: Page, revision: number) =>
-  expect(status(page)).toHaveText(`Saved, encrypted, as revision ${revision}.`);
+export const expectSaved = (page: Page) => expect(status(page)).toHaveText('Saved, encrypted.');

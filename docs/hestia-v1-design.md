@@ -2,7 +2,7 @@
 
 **Date:** 22 December 2026
 **Author:** Lyra, for Chris Tidesson
-**Status:** Approved by Chris on the five Gate 1 questions, 22 December 2026 (section 17)
+**Status:** Approved by Chris on the five Gate 1 questions, 22 December 2026 (section 17). Amended on 23 December 2026 with Chris's approval: sections 4.3, 5, 5.1 and 5.2 (ADRs 0021 to 0023)
 **Based on:** `hestia-stage-a-analysis.md` (references such as R4 and W3 point there) and `hestia-project-spec.md`
 
 Items marked **(call)** are Lyra's proposals and may be overruled with a recorded reason. Hestia is the name of the software. Hosted products built on it carry their own brand (section 12.1).
@@ -82,8 +82,8 @@ Record type, title, timestamps and relationships stay inside the ciphertext.
 
 The server treats record bodies, blobs and deletion markers as opaque bytes. It checks size, checksum and revision, never meaning. It cannot tell whether an app encrypts properly.
 
-- Appendix A specifies a **reference format** for encryption. Apps are advised to use it.
-- The documentation must not promise that "Hestia encrypts your data". The app does.
+- Appendix A specifies a **reference format** for encryption. `hestia-client` uses it for everything (ADR 0026); other clients are advised to.
+- The documentation must not promise that "Hestia encrypts your data". The client does.
 
 **Remaining limits, to be documented for users.** The server sees record counts, sizes, timing and how often each record changes. It can withhold data. A device that has seen newer data detects a rollback. A brand-new device cannot.
 
@@ -93,6 +93,8 @@ The server treats record bodies, blobs and deletion markers as opaque bytes. It 
 - Upload goes to a temporary file. It is checked, flushed, moved into place, then committed to the index.
 - Uploads can resume. Unfinished ones expire after 24 hours.
 - A blob is uploaded before the record that refers to it, and deleted after that record stops referring to it.
+- The index keeps the **day** a blob was completed, and the list shows it. An app can then tell a blob nobody refers to any more from one whose record is still on its way (ADR 0022).
+- A download can ask for a part of a blob (HTTP `Range`), so that one encrypted chunk of a large file can be read on its own (ADR 0022).
 
 ## 5. API
 
@@ -102,29 +104,31 @@ Base path `/api/v1`. All endpoints except login and discovery need a token.
 |---|---|
 | `GET /.well-known/hestia` | Version, limits, mode, features |
 | `POST /records/batch` | Atomic batch of writes and deletions |
-| `GET /records/changes?since=` | Ordered change feed |
+| `GET /records/changes?since=&bodies=` | Ordered change feed, with or without the bodies |
 | `POST /records/get` | Fetch selected records |
 | `GET /events` | Live signal: "sequence is now N" |
 | `POST /blobs`, `PATCH /blobs/{id}`, `POST /blobs/{id}/commit` | Resumable upload |
-| `GET /blobs/{id}`, `DELETE /blobs/{id}`, `GET /blobs` | Download, delete, list |
+| `GET /blobs/{id}`, `DELETE /blobs/{id}`, `GET /blobs` | Download whole or in part, delete, list with size and day |
+| `GET /envelopes`, `GET`, `PUT`, `DELETE /envelopes/{label}` | Key envelopes: list, fetch, replace if unchanged, delete |
 | `GET /usage` | Usage and limits |
 | `GET /export` | All stored bytes and key envelopes of a domain |
 
 ### 5.1 Writes
 
 - Each item carries `base`, the revision it builds on, and its new `rev`. The server accepts it only if `base` is the current revision and `rev` is higher. For a record the server does not have, `base` is 0.
-- The client chooses `rev` as one more than the highest revision it has **ever seen** for that record. Gaps are therefore allowed. They occur after a restore: the server may be back at revision 3 while a device has already seen 5, so the next write is 6. Without this rule, other devices would mistake a legitimate recovery for a rollback.
+- The client chooses `rev` as one more than the highest revision it has **ever seen or sent** for that record. What it sent counts even if the answer was lost, or two different bodies could share one revision. Gaps are therefore allowed. They occur after a restore: the server may be back at revision 3 while a device has already seen 5, so the next write is 6. Without this rule, other devices would mistake a legitimate recovery for a rollback.
 - `mode: all` (default): the entire batch succeeds or fails. `mode: each`: items are judged separately, for bulk uploads **(call)**.
 - A conflict returns the current record.
-- Every batch carries an idempotency key, remembered for 24 hours.
+- A write whose answer was lost is sent again unchanged. If the first attempt had arrived, the answer is a conflict whose current record has the very revision and body that were sent, which the app takes for success. The server remembers no requests (ADR 0023).
 - Limits: 100 items, 4 MiB per batch, 2 MiB per record.
 
 ### 5.2 Change feed
 
 - Returns records with `seq` greater than the cursor, in order, one entry per record in its latest state.
+- With `bodies=false` it leaves the bodies out and gives only collection, ID, revision, sequence and deletion. The app then fetches what it lacks with `POST /records/get` (ADR 0021).
 - **The cursor advances only from this feed, never from a write response.**
 - The live signal carries no content. A missed signal is harmless, because clients also check on start, on focus and at intervals.
-- Every response carries the instance **epoch**. After a restore the epoch changes. Clients then pull everything, merge, and re-upload what the server lost.
+- Every response carries the instance **epoch**. After a restore the epoch changes. Clients then compare everything, without the bodies at first, fetch what differs, merge, and re-upload what the server lost.
 - Restoring a backup must create a new epoch. The restore command does this itself.
 - An epoch change does not switch off rollback detection. Records older than what a device has already seen are never applied; the device re-uploads its newer version instead.
 
@@ -136,7 +140,7 @@ Base path `/api/v1`. All endpoints except login and discovery need a token.
 
 ## 6. Client SDK
 
-`hestia-client` is the **only supported way** for an app to use Hestia. It covers sign-in, discovery, storage, proxy and home link. It contains no merge rules and no knowledge of record types.
+`hestia-client` is the **only supported way** for an app to use Hestia. It covers sign-in, discovery, storage, proxy and home link. It encrypts everything it stores and guards the key (ADR 0026). It contains no merge rules and no knowledge of record types.
 
 **Discovery.** After signing in, an app asks what is available and gets one list:
 
@@ -158,7 +162,7 @@ Base path `/api/v1`. All endpoints except login and discovery need a token.
 
 First version in TypeScript, for browsers and Bun or Node. The protocol is documented so that other languages can follow.
 
-Offline queue, storage encryption, conflict handling and device setup live in a **separate sync core** that works with any backend. It is not part of Hestia.
+Encryption, the lock on the key and adding devices are in `hestia-vault`, a package of its own that works with any backend (ADR 0026, 23 December 2026; before, they were left to apps). Offline queue and conflict handling live in a **separate sync core**, which is not part of Hestia.
 
 ## 7. Accounts and keys
 
@@ -174,6 +178,7 @@ Offline queue, storage encryption, conflict handling and device setup live in a 
 - Hestia stores small, labelled, opaque packages for each app domain. An app uses them for wrapped keys.
 - Hestia never creates, derives or sees an app's key. **Nothing is derived from the login password or OPAQUE.** Signing in gives access to ciphertext only.
 - Packages can carry an expiry time. This supports one-time device setup.
+- Replacing one names the revision it replaces, so that of two devices doing it at once the second is told. At most 100 per app domain, 64 KiB each.
 - Each app domain has its own key, so one compromised app cannot unlock another.
 
 ### 7.3 Organisation recovery
@@ -191,7 +196,7 @@ Offline queue, storage encryption, conflict handling and device setup live in a 
 - Registration creates a **pending** app without rights. It expires after 15 minutes without approval. Registration is rate-limited.
 - The consent page shows the exact origin, app domain, scopes and proxy targets. It states that the app name is self-declared.
 - A second origin for an existing domain needs separate approval with a warning.
-- Access tokens: 10 minutes, limited to one audience, organisation, user, space, domain and set of scopes. Refresh tokens rotate, and reuse ends the session **(call)**.
+- Access tokens: 10 minutes, for one audience and one grant, which says organisation, user, space, domain and scopes; signed with a secret only the server has (ADR 0025). Refresh tokens rotate, and reuse ends the session **(call)**, except for repeating a renewal whose answer was lost, within a minute (ADR 0024).
 - CORS headers are sent only to approved origins.
 - Scopes: `records`, `blobs`, `proxy`, `link`.
 
@@ -423,7 +428,7 @@ Apps can start once step 2 works, against the in-memory test double even earlier
 
 ## Appendix A: Reference encryption format
 
-For apps that store data in Hestia. The server does not check or require it.
+For apps that store data in Hestia. The server does not check or require it. The exact bytes, and the format of wrapped keys, are in [`packages/vault/README.md`](../packages/vault/README.md) (ADR 0026, 0027).
 
 - Each app creates a random vault ID and a random 256-bit vault key.
 - Keys for each collection, record IDs, blobs and deletion markers are derived with HKDF-SHA-256.
@@ -431,9 +436,9 @@ For apps that store data in Hestia. The server does not check or require it.
 - Records use AES-256-GCM through WebCrypto, with a random nonce.
 - Bound data: format version, vault ID, collection, record ID, revision. It is not bound to the server, so data can move without re-encryption.
 - All records are padded to size steps.
-- Deletion markers carry an HMAC over vault ID, collection, record ID and revision.
+- Deletion markers are encrypted like records, with a mark in the bound data. That authenticates them as an HMAC would, without a second construction.
 - Blobs are encrypted in 4 MiB chunks. Blob ID, chunk position and a final-chunk mark are bound.
-- Records above 1 MiB are stored as blobs.
+- Records above 1 MiB are stored as blobs, by the app.
 - Test vectors are published with the SDK.
 
 ## 18. Kick-off prompt for Claude Code (after approval)

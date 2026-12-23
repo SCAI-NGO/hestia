@@ -1,7 +1,7 @@
 # 0004. Keep the server neutral; the encryption format belongs to the app
 
 - **Date:** 2026-12-22
-- **Status:** Accepted
+- **Status:** Accepted; in part superseded by [0026](0026-the-sdk-guards-the-key.md)
 - **Decided by:** Chris, with Lyra (Gate 1)
 - **Spec:** [design](../hestia-v1-design.md), section 4.2 and appendix A
 

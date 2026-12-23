@@ -3,12 +3,14 @@ import type { ApprovalDetails, Scope } from 'hestia-protocol';
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { asFailure, Failure, readRequest, sendDecision } from './api.ts';
-import { Button, FormError, labelClass, Page } from './components.tsx';
+import { Address, Button, FormError, labelClass, Page } from './components.tsx';
 
 /** What a right means. One that is missing here cannot be given: nobody should allow what they were not told. */
 const scopeTexts: Partial<Record<Scope, string>> = {
   records:
     "Store and read its data here. This server can't read the content if the app encrypts it.",
+  blobs:
+    "Store and read files here. The same goes for them: this server can't read what is encrypted.",
 };
 
 type View =
@@ -161,19 +163,5 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
       <dt className={`${labelClass} text-muted`}>{label}</dt>
       <dd>{children}</dd>
     </div>
-  );
-}
-
-/**
- * An address or a domain, always whole: people decide by it. It breaks only where a line of its own is too short, and
- * no two letters are joined into one shape.
- */
-function Address({ large = false, children }: { large?: boolean; children: string }) {
-  return (
-    <span
-      className={`inline-block max-w-full font-mono break-all text-text [font-variant-ligatures:none] ${large ? 'text-lg' : ''}`}
-    >
-      {children}
-    </span>
   );
 }

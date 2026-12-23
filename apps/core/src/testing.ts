@@ -5,13 +5,15 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { client } from '@serenity-kit/opaque';
-import { LoginStartResponse, SetupStartResponse } from 'hestia-protocol';
+import { keyStretching, LoginStartResponse, SetupStartResponse } from 'hestia-protocol';
 import * as v from 'valibot';
 import { createApp } from './app.ts';
 import { issueSetupToken } from './auth/setup-token.ts';
+import { BlobStore } from './blobs/store.ts';
 import { loadConfig } from './config.ts';
 import { openControl } from './db/control.ts';
 import { TenantPool } from './db/pool.ts';
+import { Signals } from './events/signals.ts';
 
 export const origin = 'https://hestia.example';
 export const password = 'synthetic correct horse battery staple';
@@ -36,15 +38,20 @@ export class TestServer {
     const config = loadConfig(this.#env);
     const control = openControl(config.dataDir);
     const tenants = new TenantPool(config.dataDir);
+    const signals = new Signals();
+    const blobs = new BlobStore(config.dataDir, tenants, () => this.time);
+    blobs.cleanUp();
     const setupToken = issueSetupToken(control);
     const app = createApp({
       config,
       control,
       tenants,
+      signals,
+      blobs,
       now: () => this.time,
       pagesDir: this.#pagesDir,
     });
-    return { config, control, tenants, setupToken, app };
+    return { config, control, tenants, signals, blobs, setupToken, app };
   }
 
   get config() {
@@ -55,6 +62,12 @@ export class TestServer {
   }
   get tenants() {
     return this.#running.tenants;
+  }
+  get signals() {
+    return this.#running.signals;
+  }
+  get blobs() {
+    return this.#running.blobs;
   }
   /** Everything the server answers, middleware included. */
   get routes() {
@@ -76,6 +89,7 @@ export class TestServer {
   }
 
   #close(): void {
+    this.signals.close();
     this.tenants.close();
     this.control.close();
   }
@@ -121,6 +135,7 @@ export class TestServer {
     });
     const { flowId, registrationResponse } = v.parse(SetupStartResponse, await started.json());
     const { registrationRecord } = client.finishRegistration({
+      keyStretching,
       password,
       clientRegistrationState,
       registrationResponse,
@@ -139,6 +154,7 @@ export class TestServer {
     const started = await this.post('/auth/login/start', { username, startLoginRequest });
     const { flowId, loginResponse } = v.parse(LoginStartResponse, await started.json());
     const finished = client.finishLogin({
+      keyStretching,
       clientLoginState,
       loginResponse,
       password: withPassword,

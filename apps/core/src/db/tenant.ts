@@ -52,11 +52,33 @@ const schema = `
   ) STRICT;
 `;
 
+// Revisions come from a counter, not from the envelope itself: one that is deleted and made again under the same label
+// would otherwise start at 1 again, and a device that knows the old one would replace the new one unawares.
+const envelopeRevisions = `
+  ALTER TABLE envelopes ADD COLUMN rev INTEGER NOT NULL DEFAULT 1;
+  ALTER TABLE sequences ADD COLUMN envelopes INTEGER NOT NULL DEFAULT 1;
+`;
+
+// An upload has a row as long as it is not complete. How far it is, its file knows.
+const uploads = `
+  ALTER TABLE blobs ADD COLUMN day INTEGER NOT NULL DEFAULT 0;
+  CREATE TABLE uploads (
+    space TEXT NOT NULL,
+    domain TEXT NOT NULL,
+    id BLOB NOT NULL,
+    size INTEGER NOT NULL,
+    started_at INTEGER NOT NULL,
+    PRIMARY KEY (space, domain, id)
+  ) STRICT;
+`;
+
 /** The database of one organisation, in a folder of its own. */
 export function openTenant(folder: string): Database {
   // The epoch is made in the step that makes the database, so that neither exists without the other.
   // An ID is base64url, so it needs no escaping.
   return openDatabase(folder, 'data.sqlite', [
     `${schema} INSERT INTO meta (epoch) VALUES ('${newId()}');`,
+    envelopeRevisions,
+    uploads,
   ]);
 }

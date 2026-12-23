@@ -1,22 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// For tests only: a server's records in memory, held to the rule that `base` must be the current revision, and what
-// the browser keeps. hestia-client is tested against the real server in its own package.
-import { type Hestia, HestiaError, type StoredRecord, type WriteItem } from 'hestia-client';
+// For tests only: a server's record in memory, held to the rule that `base` must be the current revision, a vault that
+// encrypts nothing, and what the browser keeps. hestia-client is tested against the real server in its own package.
+import { type Hestia, HestiaError, type OpenedRecord, type VaultState } from 'hestia-client';
 import type { Keeper, Kept } from './keeper.ts';
 
+const unused = () => {
+  throw new Error('This app does not use it.');
+};
+
+export const passphrase = 'synthetic correct horse';
+export const deviceCode = 'hestia-device:1:synthetic:https://hestia.example';
+
 export class FakeHestia implements Hestia {
-  /** The one record there is. Whoever asks for another ID gets nothing. */
-  stored: StoredRecord | null = null;
+  /** The one record there is. */
+  stored: OpenedRecord | null = null;
   connected = true;
   reachable = true;
   /** The next write arrives, but its answer does not. */
   loseAnswer = false;
-  /** The next write does not even arrive. */
-  loseWrite = false;
-  readonly written: WriteItem[] = [];
+  readonly written: { base: number; rev: number }[] = [];
   left = 0;
   completed: Awaited<ReturnType<Hestia['completeSignIn']>> | HestiaError = 'nothing-to-do';
+
+  vaultState: VaultState = 'locked';
+  passkey = false;
+  /** Another device has changed the key. */
+  keyChanged = false;
+  /** The backend has a vault already. */
+  vaultExists = false;
+  readonly done: string[] = [];
 
   readonly signIn = async () => {
     this.#answer();
@@ -30,49 +43,125 @@ export class FakeHestia implements Hestia {
   readonly signOut = async () => {
     this.connected = false;
   };
+  readonly onChange = unused;
+  readonly blobs = { upload: unused, download: unused, list: unused, delete: unused };
+
+  readonly vault: Hestia['vault'] = {
+    state: async () => this.vaultState,
+    create: async () => {
+      if (this.vaultExists) throw new HestiaError('vault_exists', 'There is a vault already.');
+      this.vaultState = 'unlocked';
+    },
+    unlock: async (proof) => {
+      this.#prove(proof);
+      this.vaultState = 'unlocked';
+    },
+    lock: () => {
+      if (this.vaultState === 'unlocked') this.vaultState = 'locked';
+    },
+    join: async (code) => this.#join(code === deviceCode),
+    restore: async (key) => this.#join(key === 'SYNTHETIC-KEY'),
+    passkeysWork: async () => true,
+    hasPasskey: async () => this.passkey,
+    addPasskey: async (proof) => {
+      this.#prove(proof);
+      this.passkey = true;
+    },
+    createRecoveryKey: async (proof) => {
+      this.#prove(proof);
+      this.done.push('recovery key');
+      return 'SYNTHETIC-KEY';
+    },
+    createDeviceCode: async (proof) => {
+      this.#prove(proof);
+      return { code: deviceCode, expiresAt: 0, used: async () => false, cancel: async () => {} };
+    },
+    removeOtherDevices: async (proof) => {
+      this.#prove(proof);
+      this.done.push('others removed');
+    },
+    changePassphrase: unused,
+    removePasskey: unused,
+    forget: unused,
+    seal: async (name, value) => {
+      this.#open();
+      return new Uint8Array(new TextEncoder().encode(JSON.stringify([name, value])).map(flip));
+    },
+    open: async (name, sealed) => {
+      this.#open();
+      const [kept, value] = JSON.parse(new TextDecoder().decode(sealed.map(flip)));
+      if (kept !== name) throw new HestiaError('unreadable', 'Not this.');
+      return value;
+    },
+  };
+
   readonly records: Hestia['records'] = {
-    get: async (refs) => {
+    changes: unused,
+    idOf: unused,
+    get: async () => {
+      this.#open();
       this.#answer(true);
-      return { epoch: 'synthetic', records: refs.map((ref) => this.#find(ref)) };
+      return { epoch: 'synthetic', records: [this.stored] };
     },
     write: async ([item]) => {
-      this.#answer(true);
-      if (!item) throw new Error('Nothing to write.');
-      this.written.push(item);
-      if (this.loseWrite) {
-        this.loseWrite = false;
-        throw new HestiaError('unreachable', 'The server cannot be reached.');
+      this.#open();
+      if (!item || 'deleted' in item) throw new Error('Nothing to write.');
+      if (JSON.stringify(item.value).length > 1_048_576) {
+        throw new HestiaError('too_large', 'A record can hold at most 1 MiB.');
       }
-      const current = this.#find(item);
-      if (item.base !== (current?.rev ?? 0)) {
+      this.#answer(true);
+      const { collection, key, base, seen = 0, value } = item;
+      const current = this.stored;
+      if (base !== (current?.rev ?? 0)) {
+        const own =
+          current?.state === 'ok' &&
+          current.rev > base &&
+          JSON.stringify(current.value) === JSON.stringify(value);
+        if (own) return ok(current);
         return { epoch: 'synthetic', results: [{ status: 'conflict', current }] };
       }
-      const { base: _, ...record } = item;
-      this.stored = { ...record, seq: this.written.length };
+      const rev = Math.max(base, seen) + 1;
+      this.written.push({ base, rev });
+      const seq = this.written.length;
+      this.stored = { id: 'synthetic', rev, seq, state: 'ok', collection, key, value };
       if (this.loseAnswer) {
         this.loseAnswer = false;
         throw new HestiaError('unreachable', 'The server cannot be reached.');
       }
-      return { epoch: 'synthetic', results: [{ status: 'ok', seq: this.stored.seq }] };
+      return ok(this.stored);
     },
   };
 
-  /** Leaves the record in place with a body nobody can open. */
-  spoil(): void {
-    if (!this.stored) throw new Error('Nothing is stored.');
-    this.stored = { ...this.stored, body: 'A'.repeat(1400) };
+  /** Leaves the record in place, but nobody can open it. */
+  spoil(rev = this.stored?.rev ?? 1): void {
+    this.stored = { id: 'synthetic', rev, seq: 1, state: 'unreadable', collection: 'notes' };
   }
 
-  #find({ collection, id }: { collection: string; id: string }): StoredRecord | null {
-    const { stored } = this;
-    return stored?.collection === collection && stored.id === id ? stored : null;
+  #prove(proof: { passphrase: string } | { passkey: true }) {
+    if ('passkey' in proof ? !this.passkey : proof.passphrase !== passphrase) {
+      throw new HestiaError('wrong_passphrase', 'This is not the passphrase.');
+    }
   }
-
+  #join(right: boolean) {
+    if (!right) throw new HestiaError('bad_code', 'This code is wrong.');
+    this.keyChanged = false;
+    this.vaultState = 'unlocked';
+  }
+  #open() {
+    if (this.vaultState !== 'unlocked') throw new HestiaError('locked', 'Unlock it first.');
+    if (this.keyChanged) throw new HestiaError('key_changed', 'Join again.');
+  }
   #answer(needsAccess = false) {
     if (!this.reachable) throw new HestiaError('unreachable', 'The server cannot be reached.');
     if (needsAccess && !this.connected) throw new HestiaError('signed_out', 'Not connected.');
   }
 }
+
+const flip = (byte: number) => byte ^ 0xff;
+const ok = ({ rev, seq }: OpenedRecord) => ({
+  epoch: 'synthetic',
+  results: [{ status: 'ok' as const, rev, seq }],
+});
 
 export class MemoryKeeper implements Keeper {
   readonly entries: Partial<Kept> = {};

@@ -68,13 +68,22 @@ export const requestBytes = 6 * 1024 * 1024;
 /** The most bytes of record bodies one answer holds; beyond it, `answer_too_large`: send fewer (docs/adr/0019). */
 export const answerBytes = 16 * 1024 * 1024;
 
+/** The most bytes of a blob one request may bring. How large a whole blob may be, each server says itself. */
+export const blobPartBytes = 5 * 1024 * 1024;
+
 /** `GET /.well-known/hestia` */
 export const Discovery = v.object({
   service: v.literal('hestia'),
   version: v.string(),
   mode: v.picklist(['easy', 'pro']),
   api: v.string(),
-  limits: v.object({ batchItems: v.number(), batchBytes: v.number(), recordBytes: v.number() }),
+  limits: v.object({
+    batchItems: v.number(),
+    batchBytes: v.number(),
+    recordBytes: v.number(),
+    blobBytes: v.number(),
+    blobPartBytes: v.number(),
+  }),
   features: v.array(v.string()),
 });
 export type Discovery = v.InferOutput<typeof Discovery>;
@@ -131,6 +140,26 @@ export type ApproveRequest = v.InferOutput<typeof ApproveRequest>;
 export const ApproveResponse = v.object({ redirect: v.string() });
 export type ApproveResponse = v.InferOutput<typeof ApproveResponse>;
 
+/** `POST /auth/apps/end`: which app to remove. */
+export const AppRef = v.object({ origin: v.string(), domain: v.string() });
+export type AppRef = v.InferOutput<typeof AppRef>;
+
+/** `GET /auth/apps`: the apps the person has let in. */
+export const ConnectedApps = v.object({
+  apps: v.array(
+    v.object({
+      ...AppRef.entries,
+      /** What the app calls itself. */
+      appName: v.string(),
+      /** When it first got its present access, in seconds since 1970. */
+      since: v.number(),
+      /** In how many browsers it is connected. */
+      connections: v.number(),
+    }),
+  ),
+});
+export type ConnectedApps = v.InferOutput<typeof ConnectedApps>;
+
 /** The answer of `POST /oauth/token`. */
 export const TokenResponse = v.object({
   access_token: v.string(),
@@ -173,8 +202,14 @@ export const WriteItem = v.strictObject({
 });
 export type WriteItem = v.InferOutput<typeof WriteItem>;
 
-/** `POST /api/v1/records/batch`: all of it is written, or nothing. */
-export const BatchRequest = v.strictObject({ items: requestList(WriteItem) });
+/**
+ * `POST /api/v1/records/batch`. `all`, the default, writes everything or nothing; `each` writes what is not in conflict,
+ * for bulk uploads.
+ */
+export const BatchRequest = v.strictObject({
+  items: requestList(WriteItem),
+  mode: v.optional(v.picklist(['all', 'each']), 'all'),
+});
 export type BatchRequest = v.InferOutput<typeof BatchRequest>;
 
 export const StoredRecord = v.object({
@@ -196,7 +231,7 @@ export const WriteResult = v.variant('status', [
 ]);
 export type WriteResult = v.InferOutput<typeof WriteResult>;
 
-/** One result per item, in their order: status 200 if all are `ok`, else 409 and none is. */
+/** One result per item, in their order. With `mode: all` the status is 200 if all are `ok`, else 409 and none is. */
 export const BatchResponse = v.object({ epoch: v.string(), results: v.array(WriteResult) });
 export type BatchResponse = v.InferOutput<typeof BatchResponse>;
 
@@ -212,3 +247,120 @@ export const GetResponse = v.object({
   records: v.array(v.nullable(StoredRecord)),
 });
 export type GetResponse = v.InferOutput<typeof GetResponse>;
+
+/** What the change feed says about a record without its content. */
+export const RecordHead = v.object({
+  collection: recordId,
+  id: recordId,
+  rev: revision,
+  seq: revision,
+  deleted: v.boolean(),
+});
+export type RecordHead = v.InferOutput<typeof RecordHead>;
+
+const changesOf = <const S extends v.GenericSchema>(record: S) =>
+  v.object({
+    epoch: v.string(),
+    records: v.array(record),
+    /** What to send as `since` next time. */
+    next: revisionOrNone,
+    /** Whether there is another page. */
+    more: v.boolean(),
+    /** Whoever comes with a lower `since`, 0 excepted, may have missed deletions and has to compare everything. */
+    oldest: revisionOrNone,
+  });
+
+/** `GET /api/v1/records/changes?since=…`: every record with a higher `seq`, once, in its latest state. */
+export const ChangesResponse = changesOf(StoredRecord);
+export type ChangesResponse = v.InferOutput<typeof ChangesResponse>;
+
+/** The same with `bodies=false`. */
+export const HeadsResponse = changesOf(RecordHead);
+export type HeadsResponse = v.InferOutput<typeof HeadsResponse>;
+
+/** The most records on one page of the change feed. */
+export const pageRecords = 200;
+export const pageHeads = 1000;
+/** The most bytes of record bodies on one page, unless a single record is larger. */
+export const pageBytes = 8 * 1024 * 1024;
+
+/** What an event of `GET /api/v1/events` says: where the feed stands now. The first one comes at once. */
+export const FeedState = v.object({ epoch: v.string(), seq: revisionOrNone });
+export type FeedState = v.InferOutput<typeof FeedState>;
+
+/** What an app may keep in key envelopes. `bodyBytes` is before base64url. */
+export const envelopeLimits = { count: 100, bodyBytes: 64 * 1024 } as const;
+
+/** The server can read it, so it should not say anything about the person. `.` and `..` mean something in an address. */
+export const EnvelopeLabel = v.pipe(v.string(), v.regex(/^(?!\.{1,2}$)[a-z0-9._-]{1,64}$/));
+/** In seconds since 1970. */
+const expiry = v.nullable(revision);
+
+/** `GET /api/v1/envelopes/{label}` */
+export const KeyEnvelope = v.object({
+  label: EnvelopeLabel,
+  /** Grows with every change. Not by one, and not from 1. */
+  rev: revision,
+  expiresAt: expiry,
+  body: binary,
+});
+export type KeyEnvelope = v.InferOutput<typeof KeyEnvelope>;
+
+/** `GET /api/v1/envelopes`, by label. */
+export const EnvelopesResponse = v.object({
+  envelopes: v.array(v.object({ label: EnvelopeLabel, rev: revision, expiresAt: expiry })),
+});
+export type EnvelopesResponse = v.InferOutput<typeof EnvelopesResponse>;
+
+/** `PUT /api/v1/envelopes/{label}`. `base` is the revision it replaces, 0 if there is none yet. */
+export const EnvelopeRequest = v.strictObject({
+  base: revisionOrNone,
+  body: binary,
+  /** In seconds from now, so that it does not depend on the device's clock. Not at all unless given; ten years at most. */
+  expiresIn: v.optional(v.pipe(revision, v.maxValue(315_360_000))),
+});
+export type EnvelopeRequest = v.InferInput<typeof EnvelopeRequest>;
+
+/** With status 409 it is a conflict and nothing was written. `current` is null if there is no such envelope. */
+export const EnvelopeResult = v.variant('status', [
+  v.object({ status: v.literal('ok'), rev: revision }),
+  v.object({ status: v.literal('conflict'), current: v.nullable(KeyEnvelope) }),
+]);
+export type EnvelopeResult = v.InferOutput<typeof EnvelopeResult>;
+
+/** Chosen by the app, 16 bytes. */
+export const BlobId = recordId;
+const blobSize = revision;
+/** SHA-256 of the whole blob, 32 bytes. */
+const checksum = v.pipe(v.string(), v.length(43), v.check(isBase64url));
+
+/** `POST /api/v1/blobs`: starts an upload, or asks how far it is. */
+export const BlobStartRequest = v.strictObject({ id: BlobId, size: blobSize });
+export type BlobStartRequest = v.InferOutput<typeof BlobStartRequest>;
+
+/** Of that and of `PATCH /api/v1/blobs/{id}`: how many bytes the server has, so where the next part begins. */
+export const BlobProgress = v.object({ received: revisionOrNone });
+export type BlobProgress = v.InferOutput<typeof BlobProgress>;
+
+/** `POST /api/v1/blobs/{id}/commit` */
+export const BlobCommitRequest = v.strictObject({ sha256: checksum });
+export type BlobCommitRequest = v.InferOutput<typeof BlobCommitRequest>;
+
+export const BlobInfo = v.object({
+  id: BlobId,
+  size: blobSize,
+  /** The UTC day it was completed, in days since 1970. */
+  day: revisionOrNone,
+});
+export type BlobInfo = v.InferOutput<typeof BlobInfo>;
+
+/** The most blobs on one page of the list. */
+export const pageBlobs = 1000;
+
+/** `GET /api/v1/blobs?after={id}`, in the order of their IDs' bytes. */
+export const BlobsResponse = v.object({
+  epoch: v.string(),
+  blobs: v.array(BlobInfo),
+  more: v.boolean(),
+});
+export type BlobsResponse = v.InferOutput<typeof BlobsResponse>;

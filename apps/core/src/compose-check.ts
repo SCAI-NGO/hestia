@@ -2,10 +2,13 @@
 
 // For tools/compose-check.sh only, which runs it inside the stack: a browser's side of Hestia, against the real server.
 import { createHash, randomBytes } from 'node:crypto';
-import { request } from 'node:http';
+import http from 'node:http';
+import https from 'node:https';
 import { client, ready } from '@serenity-kit/opaque';
 import {
   ApproveResponse,
+  blobPartBytes,
+  keyStretching,
   LoginStartResponse,
   RegistrationResponse,
   requestBytes,
@@ -37,6 +40,7 @@ async function setUp() {
   const started = await send('/auth/setup/start', { setupToken, username, registrationRequest });
   const { flowId, registrationResponse } = v.parse(SetupStartResponse, started);
   const { registrationRecord } = client.finishRegistration({
+    keyStretching,
     password,
     clientRegistrationState,
     registrationResponse,
@@ -49,7 +53,7 @@ async function signIn(): Promise<string> {
   const { startLoginRequest, clientLoginState } = client.startLogin({ password });
   const started = await send('/auth/login/start', { username, startLoginRequest });
   const { flowId, loginResponse } = v.parse(LoginStartResponse, started);
-  const finished = client.finishLogin({ clientLoginState, loginResponse, password });
+  const finished = client.finishLogin({ keyStretching, clientLoginState, loginResponse, password });
   if (!finished) throw new Error('the server does not know the password any more');
   const { finishLoginRequest } = finished;
   const answer = await post('/auth/login/finish', JSON.stringify({ flowId, finishLoginRequest }));
@@ -60,7 +64,7 @@ async function signIn(): Promise<string> {
 const appOrigin = 'http://localhost:5173';
 
 /** Lets an app in, as its SDK and the person do it together. Returns its access token. */
-async function connectApp(): Promise<string> {
+async function connectApp(scope = 'records'): Promise<string> {
   const Cookie = await signIn();
   const redirect_uri = `${appOrigin}/`;
   const registration = {
@@ -68,7 +72,7 @@ async function connectApp(): Promise<string> {
     app_domain: 'example.synthetic',
     redirect_uris: [redirect_uri],
     token_endpoint_auth_method: 'none',
-    scope: 'records',
+    scope,
   };
   const registered = await post('/oauth/register', JSON.stringify(registration), {
     Origin: appOrigin,
@@ -79,7 +83,7 @@ async function connectApp(): Promise<string> {
     response_type: 'code',
     client_id,
     redirect_uri,
-    scope: 'records',
+    scope,
     state: 'synthetic',
     code_challenge: createHash('sha256').update(code_verifier).digest('base64url'),
     code_challenge_method: 'S256',
@@ -100,6 +104,7 @@ async function connectApp(): Promise<string> {
 /** What an app sends to the records, with a pause of `pauseMs` in its middle. Fails if a browser would hide the answer. */
 function upload(token: string, body: Buffer, pauseMs = 0) {
   return new Promise<{ status: number | undefined; text: string }>((resolve, reject) => {
+    const { request } = origin.startsWith('https:') ? https : http;
     const sending = request(`${origin}/api/v1/records/get`, {
       method: 'POST',
       headers: {
@@ -139,12 +144,49 @@ async function sendTooMuch() {
   }
 }
 
+/** The largest piece of a file that an app sends in one request. */
+async function sendPart() {
+  const Authorization = `Bearer ${await connectApp('records blobs')}`;
+  const headers = { Authorization, Origin: appOrigin };
+  const blob = { id: randomBytes(16).toString('base64url'), size: blobPartBytes };
+  const begun = await post('/api/v1/blobs', JSON.stringify(blob), headers);
+  if (!begun.ok) throw new Error(`beginning a file answered ${begun.status}`);
+  const sent = await fetch(`${origin}/api/v1/blobs/${blob.id}`, {
+    method: 'PATCH',
+    headers: { ...headers, 'Content-Type': 'application/octet-stream', 'Upload-Offset': '0' },
+    body: randomBytes(blobPartBytes),
+  });
+  if (!sent.ok) throw new Error(`a part of ${blobPartBytes} bytes: ${sent.status}`);
+}
+
 /** Longer than the ten seconds after which Bun ends a silent connection unless told otherwise (main.ts). */
 async function pauseWhileSending() {
   const id = Buffer.alloc(16).toString('base64url');
   const body = Buffer.from(JSON.stringify({ records: [{ collection: id, id }] }));
   const { status, text } = await upload(await connectApp(), body, 14_000);
   if (status !== 200) throw new Error(`${status} ${text}`);
+}
+
+/** Whatever stands before core must pass each event on at once, compressing or not. */
+async function hearOfChange() {
+  const Authorization = `Bearer ${await connectApp()}`;
+  const headers = { Authorization, Origin: appOrigin, 'Accept-Encoding': 'zstd, gzip' };
+  const line = await fetch(`${origin}/api/v1/events`, { headers });
+  const reader = line.body?.pipeThrough(new TextDecoderStream()).getReader();
+  const next = async () => {
+    const late = new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error('the live signal did not come within 2 seconds')), 2000),
+    );
+    return String((await Promise.race([reader?.read(), late]))?.value);
+  };
+  if (!(await next()).startsWith('data:')) throw new Error('the live signal does not begin');
+  const id = randomBytes(16).toString('base64url');
+  const record = { collection: id, id, base: 0, rev: 1, deleted: false, envelope: 1, body: 'AAAA' };
+  const body = JSON.stringify({ items: [record] });
+  const written = await post('/api/v1/records/batch', body, { Authorization, Origin: appOrigin });
+  if (!written.ok) throw new Error(`writing answered ${written.status}`);
+  if (!(await next()).startsWith('data:')) throw new Error('the live signal says something else');
+  process.exit(0); // The line would stay open.
 }
 
 /** Someone who invents an address for every attempt is still counted as one. */
@@ -164,7 +206,9 @@ const actions: Record<string, () => Promise<unknown>> = {
   setUp,
   signIn,
   sendTooMuch,
+  sendPart,
   pauseWhileSending,
+  hearOfChange,
   forgeAddresses,
 };
 const run = actions[action ?? ''];

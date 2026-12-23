@@ -6,6 +6,7 @@ import {
   beforeEach,
   describe,
   expect,
+  jest,
   mock,
   setSystemTime,
   spyOn,
@@ -13,18 +14,13 @@ import {
 } from 'bun:test';
 import { endGrant } from 'hestia-core/src/oauth/tokens.ts';
 import { cookieFrom, origin as server, TestServer } from 'hestia-core/src/testing.ts';
-import { ApproveResponse } from 'hestia-protocol';
+import { ApproveResponse, limits, requestBytes, type WriteItem } from 'hestia-protocol';
 import * as v from 'valibot';
-import {
-  createHestia,
-  type Hestia,
-  HestiaError,
-  type HestiaOptions,
-  limits,
-  requestBytes,
-  type TokenStore,
-  type WriteItem,
-} from './index.ts';
+import { connectionOf } from './client.ts';
+import { HestiaError, type HestiaOptions, type TokenStore } from './index.ts';
+
+// Signing in and what goes over the wire, so without the vault. How an app sees it is in tests/.
+type Hestia = ReturnType<typeof connectionOf>;
 
 const appUrl = 'https://notes.example/app';
 const minutes = 60_000;
@@ -133,8 +129,8 @@ const browserFetch = (async (url: string, init: RequestInit) => {
 }) as typeof fetch;
 
 /** One tab of the app. */
-const open = (options: Partial<HestiaOptions> = {}): Hestia =>
-  createHestia({
+const open = (options: Partial<Omit<HestiaOptions, 'collections' | 'passkeys'>> = {}): Hestia =>
+  connectionOf({
     server,
     app: { name: 'Notes', domain: 'example.notes' },
     scopes: ['records'],
@@ -242,6 +238,48 @@ test('a conflict is an answer, not an exception', async () => {
     { status: 'conflict', current: { id: id(1), rev: 1 } },
     { status: 'not_written' },
   ]);
+});
+
+test('with mode each a bulk upload goes on past a conflict', async () => {
+  const hestia = await connect();
+  await hestia.records.write([item(1)]);
+  const { results } = await hestia.records.write([item(1), item(2)], { mode: 'each' });
+  expect(results.map(({ status }) => status)).toEqual(['conflict', 'ok']);
+});
+
+describe('the change feed', () => {
+  test('gives what has changed, with or without the bodies', async () => {
+    const hestia = await connect();
+    const { epoch } = await hestia.records.write([item(1), item(2)]);
+    const { base: _, ...sent } = item(2);
+    expect(await hestia.records.changes({ since: 1 })).toEqual({
+      epoch,
+      records: [{ ...sent, seq: 2 }],
+      next: 2,
+      more: false,
+      oldest: 0,
+    });
+    const { records } = await hestia.records.changes({ since: 1, bodies: false });
+    expect(records).toEqual([{ ...ref(2), rev: 1, seq: 2, deleted: false }]);
+  });
+
+  test('an answer that could make a device skip something or never end is refused', async () => {
+    const hestia = await connect();
+    const page = { epoch: 'e', records: [], next: 5, more: false, oldest: 0 };
+    const record = (seq: number) => ({ ...item(1), seq });
+    for (const wrong of [
+      { ...page, next: 6 },
+      { ...page, next: 4 },
+      { ...page, more: true },
+      { ...page, records: [record(5)] },
+      { ...page, records: [record(8), record(7)], next: 7 },
+      { ...page, records: [record(6), record(7)], next: 8 },
+    ]) {
+      intercept = ({ path }) => (path.endsWith('/changes') ? Response.json(wrong) : undefined);
+      const error = await failure(hestia.records.changes({ since: 5 }));
+      expect(error.code).toBe('refused');
+    }
+  });
 });
 
 describe('coming back from Hestia', () => {
@@ -479,7 +517,7 @@ describe('renewing the access', () => {
   });
 
   test('without Web Locks the requests of one page still renew once', async () => {
-    const hestia = createHestia({
+    const hestia = connectionOf({
       server,
       app: { name: 'Notes', domain: 'example.notes' },
       scopes: ['records'],
@@ -506,18 +544,33 @@ describe('renewing the access', () => {
     await hestia.records.write([item(1)]);
   });
 
-  test('a refresh whose answer is lost ends signed out, not in a loop', async () => {
+  /** It reaches the server, but its answer does not come back. */
+  const loseRenewal: typeof intercept = async ({ path, body }) => {
+    if (path !== '/oauth/token') return undefined;
+    const headers = { 'Content-Type': 'application/x-www-form-urlencoded' };
+    await core.postRaw(path, body, headers);
+    throw new TypeError('Failed to fetch');
+  };
+
+  test('a refresh whose answer is lost is repeated at the next request', async () => {
     const hestia = await connect();
     pass(11 * minutes);
-    intercept = async ({ path, body }) => {
-      if (path !== '/oauth/token') return undefined;
-      const headers = { 'Content-Type': 'application/x-www-form-urlencoded' };
-      await core.postRaw(path, body, headers);
-      throw new TypeError('Failed to fetch');
-    };
+    intercept = loseRenewal;
     expect((await failure(hestia.records.get([ref(1)]))).code).toBe('unreachable');
     expect(await hestia.signedIn()).toBe(true);
     intercept = () => undefined;
+    pass(1 * minutes);
+    expect((await hestia.records.get([ref(1)])).records).toEqual([null]);
+    expect(refreshes()).toBe(2);
+  });
+
+  test('a minute later it ends signed out, not in a loop', async () => {
+    const hestia = await connect();
+    pass(11 * minutes);
+    intercept = loseRenewal;
+    expect((await failure(hestia.records.get([ref(1)]))).code).toBe('unreachable');
+    intercept = () => undefined;
+    pass(1.1 * minutes);
     expect((await failure(hestia.records.get([ref(1)]))).code).toBe('signed_out');
     expect(await hestia.signedIn()).toBe(false);
     expect(refreshes()).toBe(2);
@@ -567,12 +620,45 @@ describe('renewing the access', () => {
   });
 });
 
-test('signOut forgets the tokens', async () => {
+test('signOut forgets the tokens, and ends the access on the server', async () => {
   const hestia = await connect();
+  const [, copied] = [...store.entries].find(([key]) => key.startsWith('tokens:')) ?? [];
   await hestia.signOut();
+  expect(count('/oauth/revoke')).toBe(1);
   expect(await hestia.signedIn()).toBe(false);
   expect(JSON.stringify([...store.entries])).not.toContain('refreshToken');
   expect((await failure(hestia.records.write([item(1)]))).code).toBe('signed_out');
+  // A copy made earlier is of no use any more.
+  const thief = new MemoryStore();
+  await thief.set(`tokens:${server}/example.notes`, copied);
+  const stolen = open({ store: thief });
+  expect((await failure(stolen.records.get([ref(1)]))).code).toBe('signed_out');
+  await hestia.signOut();
+  expect(count('/oauth/revoke')).toBe(1);
+});
+
+test('signOut works without the server, and does not wait for it for long', async () => {
+  const hestia = await connect();
+  intercept = () => {
+    throw new TypeError('Failed to fetch');
+  };
+  await hestia.signOut();
+  expect(await hestia.signedIn()).toBe(false);
+
+  intercept = () => undefined;
+  const again = await connect();
+  jest.useFakeTimers();
+  intercept = () => new Promise(() => {});
+  let done = false;
+  const signingOut = again.signOut().then(() => {
+    done = true;
+  });
+  for (let i = 0; i < 100; i++) await Promise.resolve();
+  expect(await again.signedIn()).toBe(false);
+  expect(done).toBe(false);
+  jest.advanceTimersByTime(5000);
+  await signingOut;
+  jest.useRealTimers();
 });
 
 describe('when the server does not answer as it should', () => {

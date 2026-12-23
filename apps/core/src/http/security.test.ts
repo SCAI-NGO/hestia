@@ -42,3 +42,11 @@ test('reading and the rest of OAuth do not need the origin', async () => {
   expect((await server.get('/auth/state', { Origin })).status).toBe(200);
   expect((await server.post('/oauth/token', {}, { Origin })).status).toBe(400);
 });
+
+test('on https browsers are told to stay there, on http not', async () => {
+  const name = 'Strict-Transport-Security';
+  expect((await server.get('/healthz')).headers.get(name)).toBe('max-age=15552000');
+  const home = new TestServer({ HESTIA_PUBLIC_URL: 'http://localhost:8080' });
+  expect((await home.get('/healthz')).headers.has(name)).toBe(false);
+  home.stop();
+});

@@ -4,19 +4,19 @@
 // - A revoked token is a revoked grant here: http/bearer.test.ts.
 // - Of several items, one could succeed and another conflict. Here a batch is written whole or not at all.
 // - Its collections with files are ordinary ones here: the server knows no collections.
-// - Step 2: the live signal and limits on the number of requests.
+// - `since` above the newest was an error. Here it is an empty page: after a restore the epoch tells the device.
+// - Later: limits on the number of requests.
 import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import {
   answerBytes,
   BatchResponse,
   ErrorBody,
   GetResponse,
+  HeadsResponse,
   type WriteItem,
 } from 'hestia-protocol';
-import { SignJWT } from 'jose';
 import * as v from 'valibot';
-import { signingKey } from '../oauth/keys.ts';
-import { appOrigin, decode, signedIn, TestApp } from '../oauth/testing.ts';
+import { appOrigin, signedIn, TestApp } from '../oauth/testing.ts';
 import { TestServer } from '../testing.ts';
 
 const MiB = 1024 * 1024;
@@ -59,6 +59,8 @@ const get = async (n: number, withToken = token) => {
   expect(response.status).toBe(200);
   return v.parse(GetResponse, await response.json()).records[0];
 };
+const orgId = () =>
+  server.control.query<{ id: string }, []>('SELECT id FROM organisations').get()?.id ?? '';
 const resultsOf = async (response: Response) =>
   v.parse(BatchResponse, await response.json()).results;
 
@@ -73,8 +75,7 @@ test('a record goes there and back', async () => {
   expect(written.headers.get('Access-Control-Allow-Origin')).toBe(appOrigin);
   const answer = v.parse(BatchResponse, await written.json());
   expect(answer.results).toEqual([{ status: 'ok', seq: 1 }]);
-  const { org } = decode(token);
-  const stored = server.tenants.use(`${org}`, (db) =>
+  const stored = server.tenants.use(orgId(), (db) =>
     db.query<{ epoch: string }, []>('SELECT epoch FROM meta').get(),
   );
   expect(answer.epoch).toBe(stored?.epoch ?? '');
@@ -121,7 +122,7 @@ test('of two writes at the same moment one wins', async () => {
 
 test('the day a deletion came is counted in UTC', async () => {
   const day = () =>
-    server.tenants.use(`${decode(token).org}`, (db) =>
+    server.tenants.use(orgId(), (db) =>
       db.query<{ received_day: number }, []>('SELECT received_day FROM records').get(),
     )?.received_day;
   // A token of that evening, since the one from noon has ended by then.
@@ -152,16 +153,6 @@ describe('whose data it is comes from the token', () => {
     expect((await get(1))?.body).toBe(bytes(1, 100));
   });
 
-  test.each(['org', 'space'])('another %s sees nothing', async (claim) => {
-    await batch([item(1)]);
-    const other = await new SignJWT({ ...decode(token), [claim]: 'other' })
-      .setProtectedHeader({ alg: 'ES256' })
-      .sign(signingKey(server.control).privateKey);
-    expect(await get(1, other)).toBeNull();
-    const written = await batch([item(1)], other);
-    expect(await resultsOf(written)).toEqual([{ status: 'ok', seq: 1 }]);
-  });
-
   test.each(['space', 'domain', 'org', 'orgId', 'seq', '__proto__', 'constructor'])(
     'the field %s is refused at every level',
     async (field) => {
@@ -179,6 +170,56 @@ describe('whose data it is comes from the token', () => {
       expect(await get(1)).toBeNull();
     },
   );
+});
+
+describe('the change feed', () => {
+  const changes = (query: string, withToken = token) =>
+    server.get(`/api/v1/records/changes${query}`, {
+      Authorization: `Bearer ${withToken}`,
+      Origin: appOrigin,
+    });
+
+  test('gives what has changed, with the epoch, with or without the bodies', async () => {
+    const { epoch } = v.parse(BatchResponse, await (await batch([item(1), item(2)])).json());
+    const { base: _, ...sent } = item(2);
+    const response = await changes('?since=1');
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      epoch,
+      records: [{ ...sent, seq: 2 }],
+      next: 2,
+      more: false,
+      oldest: 0,
+    });
+    const heads = v.parse(HeadsResponse, await (await changes('?since=1&bodies=false')).json());
+    expect(heads.records).toEqual([{ ...ref(2), rev: 1, seq: 2, deleted: false }]);
+  });
+
+  test('refuses anything else in the address', async () => {
+    for (const query of [
+      '',
+      '?since=',
+      '?since=-1',
+      '?since=1.5',
+      '?since=9007199254740993',
+      '?since=0&since=1',
+      '?since=0&bodies=no',
+      '?since=0&space=other',
+    ]) {
+      await refused(await changes(query), 400, 'bad_request');
+    }
+  });
+});
+
+test('mode each answers 200, whatever happens to the single items', async () => {
+  await batch([item(1)]);
+  const response = await post('batch', { items: [item(1), item(2)], mode: 'each' });
+  expect(response.status).toBe(200);
+  expect(await resultsOf(response)).toMatchObject([
+    { status: 'conflict' },
+    { status: 'ok', seq: 2 },
+  ]);
+  await refused(await post('batch', { items: [item(3)], mode: 'some' }), 400, 'bad_request');
 });
 
 describe('what is refused', () => {
@@ -281,7 +322,7 @@ test('content never reaches the log', async () => {
   expect(logs.every((log) => log.mock.calls.length === 0)).toBe(true);
 
   // An unexpected failure is logged, but not what was being written.
-  server.tenants.use(`${decode(token).org}`, (db) => db.run('DROP TABLE records'));
+  server.tenants.use(orgId(), (db) => db.run('DROP TABLE records'));
   expect((await batch([marked])).status).toBe(500);
   const logged = logs.flatMap((log) => log.mock.calls.map((call) => Bun.inspect(call)));
   expect(logged).toHaveLength(1);

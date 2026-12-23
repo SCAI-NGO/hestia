@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { Apps } from './Apps.tsx';
 import { signOut } from './api.ts';
 import { Button, FormError, Page } from './components.tsx';
 import { useForm } from './useForm.ts';
@@ -14,6 +15,7 @@ export function Home({ username, onDone }: { username: string; onDone: () => Pro
       <p>
         Your username is <strong className="font-medium break-words text-text">{username}</strong>.
       </p>
+      <Apps onSignedOut={onDone} />
       <form {...form} className="flex flex-col gap-4">
         {failure && <FormError>{failure.message}</FormError>}
         <Button type="submit" look="secondary" disabled={busy}>

@@ -2,17 +2,19 @@
 import type { Scope } from 'hestia-protocol';
 import type { MiddlewareHandler } from 'hono';
 import type { AppDeps } from '../app.ts';
-import { signingKey } from '../oauth/keys.ts';
+import { tokenKey } from '../oauth/keys.ts';
 import { findGrant, verifyAccessToken } from '../oauth/tokens.ts';
 import { ApiError } from './errors.ts';
 
-/** Whose data a request may touch: from its token, never from the request itself. */
+/** Whose data a request may touch: from the grant its token names, never from the request itself. */
 export interface Access {
   readonly orgId: string;
   readonly userId: string;
   readonly spaceId: string;
   readonly domain: string;
   readonly grantId: string;
+  /** When the token ends, in seconds. */
+  readonly expiresAt: number;
 }
 
 export interface AccessEnv {
@@ -25,7 +27,7 @@ export function bearer({
   control,
   now = Date.now,
 }: Pick<AppDeps, 'config' | 'control' | 'now'>): (scope: Scope) => MiddlewareHandler<AccessEnv> {
-  const key = signingKey(control);
+  const key = tokenKey(control);
 
   return (scope) => async (c, next) => {
     // RFC 6750, section 3: whoever sent no token is told what is needed, but no error.
@@ -42,19 +44,22 @@ export function bearer({
       });
     }
     const claims = await verifyAccessToken(key, config.publicUrl.origin, token, now());
-    // Looked up each time, so that ending a grant or suspending a person works at once.
-    if (!claims || !findGrant(control, claims.grant)) {
+    // Looked up each time, so that ending a grant or suspending a person works at once. And everything it allows comes
+    // from there: even a forged token could not name another person's data.
+    const grant = claims && findGrant(control, claims.grant);
+    if (!grant) {
       throw refuse(401, 'invalid_token', 'The access token is not valid or no longer valid.');
     }
-    if (!claims.scope.split(' ').includes(scope)) {
+    if (!grant.scopes.split(' ').includes(scope)) {
       throw refuse(403, 'insufficient_scope', 'The access token does not allow this.');
     }
     c.set('access', {
-      orgId: claims.org,
-      userId: claims.sub,
-      spaceId: claims.space,
-      domain: claims.domain,
-      grantId: claims.grant,
+      orgId: grant.orgId,
+      userId: grant.userId,
+      spaceId: grant.spaceId,
+      domain: grant.domain,
+      grantId: grant.id,
+      expiresAt: claims.exp,
     });
     await next();
   };

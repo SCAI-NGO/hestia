@@ -120,3 +120,17 @@ export function FormError({ children }: { children: ReactNode }) {
     </p>
   );
 }
+
+/**
+ * An address or a domain, always whole: people decide by it. It breaks only where a line of its own is too short, and
+ * no two letters are joined into one shape.
+ */
+export function Address({ large = false, children }: { large?: boolean; children: string }) {
+  return (
+    <span
+      className={`inline-block max-w-full font-mono break-all text-text [font-variant-ligatures:none] ${large ? 'text-lg' : ''}`}
+    >
+      {children}
+    </span>
+  );
+}

@@ -78,6 +78,7 @@ test('has the tables of the plan, all strict', () => {
     'meta',
     'records',
     'sequences',
+    'uploads',
     'usage',
   ]);
   expect(tables.every((t) => t.strict === 1)).toBe(true);

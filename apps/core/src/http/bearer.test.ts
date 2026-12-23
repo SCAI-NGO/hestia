@@ -4,12 +4,12 @@
 // on issuer, expiry, garbage and algorithm from apps/sync-service/tests/verify-token.test.ts (commit 0fab153). Its
 // deny list by token and by time does not exist here: the grant itself is looked up at each request.
 import { afterEach, beforeEach, expect, test } from 'bun:test';
-import { createPublicKey } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { ErrorBody } from 'hestia-protocol';
 import { Hono } from 'hono';
 import { generateKeyPair, SignJWT } from 'jose';
 import * as v from 'valibot';
-import { signingKey } from '../oauth/keys.ts';
+import { tokenKey } from '../oauth/keys.ts';
 import { decode, signedIn, TestApp } from '../oauth/testing.ts';
 import { TestServer } from '../testing.ts';
 import { type AccessEnv, bearer } from './bearer.ts';
@@ -41,8 +41,8 @@ const use = async (authorization?: string, path = '/records') =>
 /** A token like ours but for `changes`, signed with our own key unless `sign` says otherwise. */
 async function forge(
   changes: Record<string, unknown>,
-  alg = 'ES256',
-  key: Parameters<SignJWT['sign']>[0] = signingKey(server.control).privateKey,
+  alg = 'HS256',
+  key: Parameters<SignJWT['sign']>[0] = tokenKey(server.control),
 ) {
   return new SignJWT({ ...decode(token), ...changes }).setProtectedHeader({ alg }).sign(key);
 }
@@ -58,13 +58,17 @@ async function refused(response: Response) {
 test('a good token says who asks, and for which data', async () => {
   const response = await use(`Bearer ${token}`);
   expect(response.status).toBe(200);
-  const { sub, org, space, domain, grant } = decode(token);
+  const { grant, exp } = decode(token);
+  const { control } = server;
+  const id = (table: string) =>
+    control.query<{ id: string }, []>(`SELECT id FROM ${table}`).get()?.id;
   expect(await response.json()).toEqual({
-    orgId: org,
-    userId: sub,
-    spaceId: space,
-    domain,
-    grantId: grant,
+    orgId: id('organisations'),
+    userId: id('users'),
+    spaceId: id('spaces'),
+    domain: 'example.notes',
+    grantId: String(grant),
+    expiresAt: Number(exp),
   });
   expect((await use(`bearer ${token}`)).status).toBe(200);
 });
@@ -100,42 +104,18 @@ test('a token ends after 600 seconds, and one without an end never counts', asyn
 
 test('garbage and changed tokens are refused', async () => {
   const [header, , signature] = token.split('.');
-  const claims = Buffer.from(JSON.stringify({ ...decode(token), domain: 'example.other' }));
+  const claims = Buffer.from(JSON.stringify({ ...decode(token), grant: 'another' }));
   await refused(await use('Bearer not.a.jwt'));
   await refused(await use(`Bearer ${header}.${claims.toString('base64url')}.${signature}`));
 });
 
 test('only our own key and algorithm count', async () => {
-  const other = await generateKeyPair('ES256', { extractable: true });
-  await refused(await use(`Bearer ${await forge({}, 'ES256', other.privateKey)}`));
+  await refused(await use(`Bearer ${await forge({}, 'HS256', randomBytes(32))}`));
+  await refused(await use(`Bearer ${await forge({}, 'HS512', tokenKey(server.control))}`));
   const rsa = await generateKeyPair('RS256');
   await refused(await use(`Bearer ${await forge({}, 'RS256', rsa.privateKey)}`));
   const none = Buffer.from('{"alg":"none"}').toString('base64url');
   await refused(await use(`Bearer ${none}.${token.split('.')[1]}.`));
-});
-
-test('our public key is no shared secret', async () => {
-  const published = await (await server.get('/oauth/jwks')).text();
-  const jwk = (
-    JSON.parse(published) as { keys: [{ kty: string; crv: string; x: string; y: string }] }
-  ).keys[0];
-  const point = Buffer.concat([jwk.x, jwk.y].map((part) => Buffer.from(part, 'base64url')));
-  const secrets = {
-    'the key set': Buffer.from(published),
-    'the JWK': Buffer.from(JSON.stringify(jwk)),
-    'x and y as text': Buffer.from(jwk.x + jwk.y),
-    'x and y': point,
-    'the uncompressed point': Buffer.concat([Buffer.of(4), point]),
-    x: Buffer.from(jwk.x, 'base64url'),
-    PEM: Buffer.from(
-      createPublicKey({ key: jwk, format: 'jwk' }).export({ format: 'pem', type: 'spki' }),
-    ),
-  };
-  const kid = decode(token, 0).kid;
-  for (const secret of Object.values(secrets)) {
-    const forged = new SignJWT(decode(token)).setProtectedHeader({ alg: 'HS256', kid: `${kid}` });
-    await refused(await use(`Bearer ${await forged.sign(secret)}`));
-  }
 });
 
 test('a token without the scope is refused', async () => {
@@ -145,8 +125,14 @@ test('a token without the scope is refused', async () => {
     /^Bearer scope="blobs", error="insufficient_scope", error_description="[^"]+"$/,
   );
   expect(v.parse(ErrorBody, await response.json()).error.code).toBe('insufficient_scope');
+  // Nor does it help to claim one, or somebody else's data: the grant alone counts.
+  const claims = { scope: 'records blobs', org: 'other', space: 'other', domain: 'other' };
+  const forged = `Bearer ${await forge(claims)}`;
+  expect((await use(forged, '/blobs')).status).toBe(403);
+  expect(await (await use(forged)).json()).toEqual(await (await use(`Bearer ${token}`)).json());
   // A scope counts as a whole word.
-  expect((await use(`Bearer ${await forge({ scope: 'records-old' })}`)).status).toBe(403);
+  server.control.run("UPDATE grants SET scopes = 'records-old'");
+  expect((await use(`Bearer ${token}`)).status).toBe(403);
 });
 
 test('an ended grant is refused at once', async () => {

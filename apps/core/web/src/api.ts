@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import {
+  type AppRef,
   ApprovalDetails,
   type ApproveRequest,
   ApproveResponse,
   AuthorizationRequest,
   AuthState,
+  ConnectedApps,
   ErrorBody,
 } from 'hestia-protocol';
 import * as v from 'valibot';
@@ -70,4 +72,13 @@ export async function sendDecision(
 
 export async function signOut(): Promise<void> {
   await post('/auth/logout');
+}
+
+/** The apps the person has let in. */
+export async function readApps(): Promise<ConnectedApps['apps']> {
+  return v.parse(ConnectedApps, await (await request('/auth/apps')).json()).apps;
+}
+
+export async function removeApp({ origin, domain }: AppRef): Promise<void> {
+  await post('/auth/apps/end', { origin, domain });
 }

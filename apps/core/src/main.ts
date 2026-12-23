@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { createApp } from './app.ts';
 import { issueSetupToken } from './auth/setup-token.ts';
+import { BlobStore } from './blobs/store.ts';
 import { loadConfig } from './config.ts';
 import { openControl } from './db/control.ts';
 import { TenantPool } from './db/pool.ts';
+import { Signals } from './events/signals.ts';
 
 // The databases hold login and signing keys, and SQLite makes its files as readable as this allows.
 process.umask(0o077);
@@ -11,17 +13,26 @@ process.umask(0o077);
 const config = loadConfig(process.env);
 const control = openControl(config.dataDir);
 const tenants = new TenantPool(config.dataDir);
-const app = createApp({ config, control, tenants });
+const signals = new Signals();
+const blobs = new BlobStore(config.dataDir, tenants);
+// Before anybody can start an upload: what a crash or an abandoned upload has left.
+blobs.cleanUp();
+const app = createApp({ config, control, tenants, signals, blobs });
 
 const server = Bun.serve({
   port: config.port,
-  // In seconds: as long as the SDK waits for its records (timeoutMs in packages/client/src/records.ts). After Bun's own
+  // In seconds: as long as the SDK waits for its records (timeoutMs in packages/client/src/api.ts). After Bun's own
   // ten, an upload that pauses on a bad line would end in a 502 from Caddy, which the browser hides from the app. Caddy
   // itself ends one that stands still for a minute.
   idleTimeout: 120,
   fetch: (request, listener) =>
     app.fetch(request, { address: listener.requestIP(request)?.address }),
 });
+
+// Well within the 60 seconds after which the SDK takes a silent line for dead (packages/client/src/events.ts).
+setInterval(() => signals.tick(), 25_000);
+
+setInterval(() => blobs.endOldUploads(), 60 * 60_000);
 
 console.log(`hestia-core listening on port ${server.port}`);
 const setupToken = issueSetupToken(control);
@@ -32,6 +43,8 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     // Whoever is being served gets a moment. A request that hangs would hold this up for as long as idleTimeout, and
     // Docker kills after ten seconds, before the databases are closed.
     const patience = setTimeout(() => server.stop(true), 3000);
+    // They would never end by themselves.
+    signals.close();
     await server.stop();
     clearTimeout(patience);
     tenants.close();

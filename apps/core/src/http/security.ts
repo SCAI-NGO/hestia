@@ -10,9 +10,22 @@ const headers = {
 };
 
 /** Puts the security headers on every answer, errors included. */
-export const securityHeaders: MiddlewareHandler = async (c, next) => {
+export function securityHeaders(publicUrl: URL): MiddlewareHandler {
+  // For half a year. Without includeSubDomains: other services may live there, and this is not ours to decide.
+  const all =
+    publicUrl.protocol === 'https:'
+      ? { ...headers, 'Strict-Transport-Security': 'max-age=15552000' }
+      : headers;
+  return async (c, next) => {
+    await next();
+    for (const [name, value] of Object.entries(all)) c.header(name, value);
+  };
+}
+
+/** Keeps what a person has stored out of the browser's cache, which outlives a sign-out. */
+export const notStored: MiddlewareHandler = async (c, next) => {
   await next();
-  for (const [name, value] of Object.entries(headers)) c.header(name, value);
+  c.header('Cache-Control', 'no-store');
 };
 
 /**

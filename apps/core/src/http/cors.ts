@@ -7,8 +7,8 @@ import { isApprovedOrigin } from '../oauth/clients.ts';
 // Credentials are never allowed: apps send tokens, and the cookie is for our own pages.
 const headers = {
   allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
-  allowHeaders: ['Authorization', 'Content-Type'],
-  exposeHeaders: ['WWW-Authenticate', 'Retry-After'],
+  allowHeaders: ['Authorization', 'Content-Type', 'Range', 'Upload-Offset'],
+  exposeHeaders: ['WWW-Authenticate', 'Retry-After', 'Content-Range', 'ETag'],
   maxAge: 600,
 };
 

@@ -42,6 +42,7 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm build
       - run: pnpm test
+      - run: tools/package-check.sh
 
   e2e:
     name: The whole way in three browsers

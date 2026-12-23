@@ -2,8 +2,8 @@
 
 // Ported from Chatsundere, packages/crypto/tests/sync-envelope/padding.test.ts at commit 0fab153, where it is
 // LGPL-3.0-or-later OR Apache-2.0. Without the unpadded mode: here the padding is always on.
-import { describe, expect, it } from 'vitest';
-import { padPlaintext, unpadPlaintext } from './padding.ts';
+import { describe, expect, it } from 'bun:test';
+import { padPlaintext, unpadPlaintext } from '../src/padding.ts';
 
 const bytes = (n: number) => new Uint8Array(n).fill(1);
 

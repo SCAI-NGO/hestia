@@ -2,6 +2,7 @@
 import type { Database } from 'bun:sqlite';
 import { join } from 'node:path';
 import { Hono } from 'hono';
+import { Flows } from './auth/opaque.ts';
 import { authRoutes } from './auth/routes.ts';
 import { blobRoutes } from './blobs/routes.ts';
 import type { BlobStore } from './blobs/store.ts';
@@ -21,6 +22,8 @@ import type { Metrics } from './http/metrics.ts';
 import { pages } from './http/pages.ts';
 import { notStored, sameOrigin, securityHeaders } from './http/security.ts';
 import { discoveryRoutes, oauthRoutes } from './oauth/routes.ts';
+import { People } from './people/people.ts';
+import { confirmRoutes, joinRoutes, peopleRoutes } from './people/routes.ts';
 import { recordRoutes } from './records/routes.ts';
 import { proxyRoutes, targetRoutes } from './targets/routes.ts';
 import { Targets } from './targets/targets.ts';
@@ -86,6 +89,14 @@ export function createApp({
 
   app.get('/healthz', (c) => c.json({ status: 'ok', version: config.version }));
   app.route('/auth', authRoutes({ config, control, tenants, now }, limiter));
+  const people = new People({ config, control, tenants, now });
+  // Without a group as well: the command line makes sign-in links for a forgotten password.
+  app.route('/auth/join', joinRoutes({ config, control, now }, people, limiter));
+  if (config.group) {
+    const confirmed = new Flows<string>(now);
+    app.route('/auth/confirm', confirmRoutes({ config, control, now }, confirmed));
+    app.route('/auth/people', peopleRoutes({ config, control, now }, people, confirmed));
+  }
   app.route('/.well-known', discoveryRoutes(config));
   app.route('/oauth', oauthRoutes({ config, control, now }, limiter));
   app.route('/api/v1/records', recordRoutes({ tenants, signals, now }, requireBearer('records')));

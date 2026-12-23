@@ -110,7 +110,31 @@ const proxyTargets = `
   ) STRICT, WITHOUT ROWID;
 `;
 
+// `user_id` where the link is for an account there is. `created_by` is null from the command line. What the log is about
+// comes as an ID, so that no name outlives its account.
+const people = `
+  ALTER TABLE users ADD COLUMN removed_at INTEGER;
+  ALTER TABLE audit_log ADD COLUMN subject_user_id TEXT;
+  CREATE TABLE invitations (
+    id TEXT PRIMARY KEY,
+    org_id TEXT NOT NULL REFERENCES organisations,
+    secret_hash BLOB NOT NULL UNIQUE,
+    username TEXT,
+    role TEXT NOT NULL CHECK (role IN ('member', 'admin')),
+    user_id TEXT REFERENCES users,
+    created_by TEXT REFERENCES users,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL
+  ) STRICT;
+`;
+
 /** The database of the installation: who exists, which apps may do what. */
 export function openControl(dataDir: string): Database {
-  return openDatabase(dataDir, 'control.sqlite', [schema, repeatedRenewals, homes, proxyTargets]);
+  return openDatabase(dataDir, 'control.sqlite', [
+    schema,
+    repeatedRenewals,
+    homes,
+    proxyTargets,
+    people,
+  ]);
 }

@@ -100,7 +100,7 @@ test('a removed home, and one of a suspended person, is refused', async () => {
 test('nobody sees or removes the homes of another person', async () => {
   const { id } = await enrolled();
   server.control.run(
-    "INSERT INTO users SELECT 'other', org_id, 'other', opaque_record, 'member', 'active', 0 FROM users",
+    "INSERT INTO users (id, org_id, username, opaque_record, role, status, created_at) SELECT 'other', org_id, 'other', opaque_record, 'member', 'active', 0 FROM users",
   );
   server.control.run(
     "INSERT INTO spaces SELECT 'other', org_id, 'other' FROM users WHERE id = 'other'",

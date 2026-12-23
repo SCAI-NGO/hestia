@@ -22,6 +22,8 @@ export interface Grant {
   readonly domain: string;
   /** Separated by spaces, as in the token. */
   readonly scopes: string;
+  /** The person was removed: 1 if so. */
+  readonly readOnly: number;
 }
 
 export interface IssuedGrant {
@@ -33,14 +35,14 @@ export interface IssuedGrant {
 export const newSecret = () => randomBytes(32).toString('base64url');
 export const hash = (secret: string) => createHash('sha256').update(secret).digest();
 
-/** The grant with this ID, unless it has ended or its person is not active. */
+/** The grant with this ID, unless it has ended or its person is suspended. */
 export function findGrant(control: Database, id: string): Grant | null {
   return control
     .query<Grant, [string]>(
       `SELECT grants.id, client_id AS clientId, user_id AS userId, org_id AS orgId,
-         space_id AS spaceId, domain, scopes
+         space_id AS spaceId, domain, scopes, users.status = 'removed' AS readOnly
        FROM grants JOIN users ON users.id = grants.user_id
-       WHERE grants.id = ? AND revoked_at IS NULL AND users.status = 'active'`,
+       WHERE grants.id = ? AND revoked_at IS NULL AND users.status IN ('active', 'removed')`,
     )
     .get(id);
 }

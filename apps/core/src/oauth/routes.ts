@@ -43,6 +43,7 @@ export function discoveryRoutes({
   maxBlobBytes,
   homeLink,
   proxy,
+  group,
 }: Config): Hono<AppEnv> {
   const issuer = publicUrl.origin;
   const app = new Hono<AppEnv>();
@@ -50,7 +51,7 @@ export function discoveryRoutes({
     const discovery: Discovery = {
       service: 'hestia',
       version,
-      mode: 'easy',
+      mode: group ? 'pro' : 'easy',
       api: '/api/v1',
       limits: { ...limits, blobBytes: maxBlobBytes, blobPartBytes },
       features: ['records', 'blobs', ...(proxy ? ['proxy'] : []), ...(homeLink ? ['link'] : [])],
@@ -85,7 +86,8 @@ export function oauthRoutes(
   const issuer = config.publicUrl.origin;
   const key = tokenKey(control);
 
-  const signedIn = (c: Context) => requireSession(control, config, c.req.raw, now);
+  const signedIn = (c: Context) =>
+    requireSession(control, config, c.req.raw, now, { removed: true });
 
   // Its errors are for the person, on our own page. Never a redirect: the address might be an attacker's.
   const checkRequest = (request: AuthorizationRequest) => {
@@ -168,8 +170,10 @@ export function oauthRoutes(
   });
 
   app.post('/approve', async (c) => {
-    const session = signedIn(c);
+    signedIn(c);
     const request = await readBody(c, ApproveRequest);
+    // Again, since a body can take its time, and the sign-in may have been ended meanwhile.
+    const session = signedIn(c);
     const { client, scopes } = checkRequest(request);
     const redirect = new URL(client.redirectUri);
     if (request.approve) {

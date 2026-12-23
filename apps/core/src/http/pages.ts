@@ -17,7 +17,8 @@ export function pages(folder: string): Hono<AppEnv> {
     }
     return c.html(await file.text());
   };
-  for (const path of ['/', '/setup', '/sign-in', '/oauth/authorize']) app.get(path, page);
+  for (const path of ['/', '/setup', '/sign-in', '/join', '/people', '/oauth/authorize'])
+    app.get(path, page);
 
   app.get('/assets/:name', async (c) => {
     const name = c.req.param('name');

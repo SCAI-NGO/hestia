@@ -73,7 +73,7 @@ test('the lost device cannot let itself in again: Hestia asks everywhere for the
 test('nobody else is signed out of Hestia', async () => {
   const kept = await connect();
   server.control.run(`
-    INSERT INTO users SELECT 'other', org_id, 'other', opaque_record, 'member', 'active', 0 FROM users;
+    INSERT INTO users (id, org_id, username, opaque_record, role, status, created_at) SELECT 'other', org_id, 'other', opaque_record, 'member', 'active', 0 FROM users;
     INSERT INTO spaces SELECT 'other', org_id, 'other' FROM users WHERE id = 'other';
   `);
   const session = createSession(server.control, 'other', () => server.time);

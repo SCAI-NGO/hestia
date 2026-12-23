@@ -4,7 +4,7 @@
 // @serenity-kit/opaque writes them; what is inside them is for that library to judge.
 import * as v from 'valibot';
 
-const opaqueMessage = v.pipe(v.string(), v.maxLength(1024), v.regex(/^[\w-]+$/));
+export const opaqueMessage = v.pipe(v.string(), v.maxLength(1024), v.regex(/^[\w-]+$/));
 const flowId = v.pipe(v.string(), v.maxLength(64));
 
 /** Every error, whatever the endpoint. `code` is for programs, `message` for people. */
@@ -18,6 +18,12 @@ export const AuthState = v.object({
   needsSetup: v.boolean(),
   signedIn: v.boolean(),
   username: v.optional(v.string()),
+  /** The person is an admin of a server for several people. */
+  managesPeople: v.optional(v.boolean()),
+  /** The person was removed and can only read, until the account is deleted, in seconds since 1970. */
+  deletedFrom: v.optional(v.number()),
+  /** Where the operator wants people to go from here. */
+  appUrl: v.optional(v.string()),
   brand: v.object({ name: v.string() }),
 });
 export type AuthState = v.InferOutput<typeof AuthState>;

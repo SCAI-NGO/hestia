@@ -8,6 +8,7 @@ import { TenantPool } from './db/pool.ts';
 import { tidy } from './db/tidy.ts';
 import { Signals } from './events/signals.ts';
 import { Metrics } from './http/metrics.ts';
+import { deleteRemoved } from './people/removal.ts';
 
 // The databases hold login and signing keys, and SQLite makes its files as readable as this allows.
 process.umask(0o077);
@@ -20,6 +21,7 @@ const metrics = config.metricsAt ? new Metrics({ config, tenants, signals }) : u
 const blobs = new BlobStore(config.dataDir, tenants);
 // Before anybody can start an upload: what a crash or an abandoned upload has left.
 blobs.cleanUp();
+deleteRemoved({ control, tenants, blobs }, Date.now);
 tidy(control, tenants, Date.now);
 const app = createApp({ config, control, tenants, signals, blobs, metrics });
 
@@ -38,6 +40,7 @@ setInterval(() => signals.tick(), 25_000);
 
 setInterval(() => {
   blobs.endOldUploads();
+  deleteRemoved({ control, tenants, blobs }, Date.now);
   tidy(control, tenants, Date.now);
 }, 60 * 60_000);
 

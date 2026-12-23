@@ -32,6 +32,12 @@ async function change(page: Page, action: string, password: string) {
   await page.getByRole('button', { name: 'Confirm' }).click();
 }
 
+/** Waits until the browser has forgotten the access: leaving the page before would keep it. */
+async function disconnect(page: Page) {
+  await page.getByRole('button', { name: 'Disconnect' }).click();
+  await expect(status(page)).toContainText('Disconnected.');
+}
+
 async function fillPassword(page: Page, password: string) {
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByLabel('Password again').fill(password);
@@ -143,7 +149,7 @@ test('someone else in the same browser does not get the first one’s key', asyn
   await expectSaved(page);
 
   // The admin goes, robin comes.
-  await page.getByRole('button', { name: 'Disconnect' }).click();
+  await disconnect(page);
   await page.context().clearCookies();
   await page.goto(link);
   await page.getByLabel('Username').fill('robin');
@@ -171,7 +177,7 @@ test('someone else in the same browser does not get the first one’s key', asyn
   }
 
   // The admin comes back, and all is as it was.
-  await page.getByRole('button', { name: 'Disconnect' }).click();
+  await disconnect(page);
   await page.context().clearCookies();
   await page.goto(stack.app);
   await page.getByLabel('Your server').fill(stack.url);

@@ -243,7 +243,6 @@ describe('discovery', () => {
       registration_endpoint: `${origin}/oauth/register`,
       revocation_endpoint: `${origin}/oauth/revoke`,
       revocation_endpoint_auth_methods_supported: ['none'],
-      jwks_uri: `${origin}/oauth/jwks`,
       scopes_supported: ['records'],
       response_types_supported: ['code'],
       response_modes_supported: ['query'],

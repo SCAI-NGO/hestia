@@ -136,7 +136,7 @@ This means that any script running on your origin can read the refresh token, an
 A refresh token works once; a second use looks like theft and ends the access. Two things follow:
 
 - **Several tabs** take turns through [Web Locks](https://developer.mozilla.org/docs/Web/API/Web_Locks_API). Without them (every current browser has them, on `https://` and `localhost`) the package still works, but only the requests of one page take turns. Two tabs that renew at the same moment can then sign the person out.
-- **If the answer to a renewal gets lost,** the next one ends in `signed_out`, and the person connects again. This happens when the connection breaks, when the answer takes longer than 30 seconds, and also when the tab is closed or reloaded during a renewal.
+- **If the answer to a renewal gets lost,** because the connection breaks or the tab is closed, the next request repeats it. That works for a minute; after that it ends in `signed_out`, and the person connects again.
 
 ## Tests
 

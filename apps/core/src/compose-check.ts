@@ -6,6 +6,7 @@ import { request } from 'node:http';
 import { client, ready } from '@serenity-kit/opaque';
 import {
   ApproveResponse,
+  keyStretching,
   LoginStartResponse,
   RegistrationResponse,
   requestBytes,
@@ -37,6 +38,7 @@ async function setUp() {
   const started = await send('/auth/setup/start', { setupToken, username, registrationRequest });
   const { flowId, registrationResponse } = v.parse(SetupStartResponse, started);
   const { registrationRecord } = client.finishRegistration({
+    keyStretching,
     password,
     clientRegistrationState,
     registrationResponse,
@@ -49,7 +51,7 @@ async function signIn(): Promise<string> {
   const { startLoginRequest, clientLoginState } = client.startLogin({ password });
   const started = await send('/auth/login/start', { username, startLoginRequest });
   const { flowId, loginResponse } = v.parse(LoginStartResponse, started);
-  const finished = client.finishLogin({ clientLoginState, loginResponse, password });
+  const finished = client.finishLogin({ keyStretching, clientLoginState, loginResponse, password });
   if (!finished) throw new Error('the server does not know the password any more');
   const { finishLoginRequest } = finished;
   const answer = await post('/auth/login/finish', JSON.stringify({ flowId, finishLoginRequest }));

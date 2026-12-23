@@ -549,18 +549,33 @@ describe('renewing the access', () => {
     await hestia.records.write([item(1)]);
   });
 
-  test('a refresh whose answer is lost ends signed out, not in a loop', async () => {
+  /** It reaches the server, but its answer does not come back. */
+  const loseRenewal: typeof intercept = async ({ path, body }) => {
+    if (path !== '/oauth/token') return undefined;
+    const headers = { 'Content-Type': 'application/x-www-form-urlencoded' };
+    await core.postRaw(path, body, headers);
+    throw new TypeError('Failed to fetch');
+  };
+
+  test('a refresh whose answer is lost is repeated at the next request', async () => {
     const hestia = await connect();
     pass(11 * minutes);
-    intercept = async ({ path, body }) => {
-      if (path !== '/oauth/token') return undefined;
-      const headers = { 'Content-Type': 'application/x-www-form-urlencoded' };
-      await core.postRaw(path, body, headers);
-      throw new TypeError('Failed to fetch');
-    };
+    intercept = loseRenewal;
     expect((await failure(hestia.records.get([ref(1)]))).code).toBe('unreachable');
     expect(await hestia.signedIn()).toBe(true);
     intercept = () => undefined;
+    pass(1 * minutes);
+    expect((await hestia.records.get([ref(1)])).records).toEqual([null]);
+    expect(refreshes()).toBe(2);
+  });
+
+  test('a minute later it ends signed out, not in a loop', async () => {
+    const hestia = await connect();
+    pass(11 * minutes);
+    intercept = loseRenewal;
+    expect((await failure(hestia.records.get([ref(1)]))).code).toBe('unreachable');
+    intercept = () => undefined;
+    pass(1.1 * minutes);
     expect((await failure(hestia.records.get([ref(1)]))).code).toBe('signed_out');
     expect(await hestia.signedIn()).toBe(false);
     expect(refreshes()).toBe(2);

@@ -4,14 +4,28 @@
 	admin off
 	persist_config off
 
+	key_type p384
+
 	# Caddy keeps no access log unless told to, but reports failed requests with their address and query string.
 	log default {
 		exclude http.log http.handlers
 	}
 }
 
+# Which one a site takes is said by HESTIA_SITE, as Caddy refuses TLS settings on an http address.
+(local) {
+}
+(public) {
+	# Every browser that can run Hestia's pages speaks 1.3, and only there is the key exchange safe against recordings
+	# that a quantum computer opens later (X25519MLKEM768, Caddy's first choice).
+	tls {
+		protocols tls1.3
+	}
+}
+
 # An https address gets its certificate by itself.
 {$HESTIA_PUBLIC_URL} {
+	import {$HESTIA_SITE:local}
 	encode zstd gzip
 
 	# Clearly above what core takes (requestBytes in packages/protocol/src/wire.ts), so that core is the one to refuse:

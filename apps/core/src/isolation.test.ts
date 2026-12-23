@@ -4,9 +4,8 @@
 // server itself, so a new one fails here until someone has said how to try it.
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { Hono } from 'hono';
-import { SignJWT } from 'jose';
-import { signingKey } from './oauth/keys.ts';
-import { appOrigin, decode, signedIn, TestApp } from './oauth/testing.ts';
+import { createSession, sessionCookie } from './auth/sessions.ts';
+import { appOrigin, signedIn, TestApp } from './oauth/testing.ts';
 import { TestServer } from './testing.ts';
 
 const bytes = (fill: number, length = 16) => Buffer.alloc(length, fill).toString('base64url');
@@ -115,15 +114,22 @@ async function firstEvent(response: Response): Promise<string> {
   return '';
 }
 
-/** The owner's token with one claim changed. Easy Mode has a single organisation, so there is no honest way to one. */
-const forge = (claim: 'org' | 'space') =>
-  new SignJWT({ ...decode(token), [claim]: 'other' })
-    .setProtectedHeader({ alg: 'ES256' })
-    .sign(signingKey(server.control).privateKey);
+/** Another person, whom Easy Mode has no honest way to make, with a grant for the same app. */
+async function otherPerson(org: string): Promise<string> {
+  server.control.run(`
+    INSERT OR IGNORE INTO organisations VALUES ('other', 'other', 'active', 0);
+    INSERT INTO users SELECT 'other', ${org}, 'other', opaque_record, 'member', 'active', 0
+      FROM users;
+    INSERT INTO spaces SELECT 'other', org_id, 'other' FROM users WHERE id = 'other';
+  `);
+  const session = createSession(server.control, 'other', () => server.time);
+  const theirs = `${sessionCookie(server.config)}=${session}`;
+  return (await (await TestApp.register(server)).connect(theirs)).access_token;
+}
 
 const strangers: Record<string, () => Promise<string>> = {
-  'another organisation': () => forge('org'),
-  'another space': () => forge('space'),
+  'another organisation': () => otherPerson("'other'"),
+  'another space of the same organisation': () => otherPerson('org_id'),
   'another domain of the same person': async () => {
     const app = await TestApp.register(server, 'https://other.example', 'example.other');
     return (await app.connect(cookie)).access_token;

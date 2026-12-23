@@ -29,3 +29,5 @@ To add one: copy [`template.md`](template.md) to `NNNN-short-title.md` with the 
 | [0021](0021-change-feed-without-bodies.md) | Offer the change feed without bodies | Accepted |
 | [0022](0022-blobs-show-their-day-and-give-parts.md) | Show the day of a blob, and give parts of it | Accepted |
 | [0023](0023-no-memory-of-requests.md) | Remember no requests: a repeated write shows itself | Accepted |
+| [0024](0024-a-lost-renewal-may-be-repeated.md) | Let a lost renewal be repeated for a minute | Accepted |
+| [0025](0025-access-tokens-with-a-shared-secret.md) | Sign access tokens with a secret of the server, and let the grant say what they allow | Accepted |

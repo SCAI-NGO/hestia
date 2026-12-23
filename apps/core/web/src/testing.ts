@@ -3,7 +3,12 @@
 // For tests only: the core's /auth endpoints as the pages see them, with the real OPAQUE library behind them, so that
 // a wrong password is wrong for the reason it would be.
 import { client, ready, server } from '@serenity-kit/opaque';
-import type { ApprovalDetails, AuthState, ConnectedApps } from 'hestia-protocol';
+import {
+  type ApprovalDetails,
+  type AuthState,
+  type ConnectedApps,
+  keyStretching,
+} from 'hestia-protocol';
 
 await ready;
 
@@ -50,6 +55,7 @@ export class FakeServer {
     const started = await post('/auth/setup/start', { setupToken, username, registrationRequest });
     const { registrationResponse } = (await started.json()) as { registrationResponse: string };
     const { registrationRecord } = client.finishRegistration({
+      keyStretching,
       password,
       clientRegistrationState,
       registrationResponse,

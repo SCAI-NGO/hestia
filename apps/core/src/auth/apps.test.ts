@@ -85,7 +85,7 @@ test('nobody sees or ends the apps of another person', async () => {
     INSERT INTO spaces SELECT 'other', org_id, 'other' FROM users WHERE id = 'other';
   `);
   const session = createSession(server.control, 'other', () => server.time);
-  const other = `${sessionCookie}=${session}`;
+  const other = `${sessionCookie(server.config)}=${session}`;
   expect(await list(other)).toEqual([]);
   expect((await end(notes, { Cookie: other })).status).toBe(204);
   expect((await use(access_token)).status).toBe(200);

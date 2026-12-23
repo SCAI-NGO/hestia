@@ -9,6 +9,11 @@ RUN pnpm --filter "hestia-web..." install --frozen-lockfile && pnpm --filter hes
 # Of the pages, only what was built belongs into the image.
 RUN pnpm --filter hestia-core deploy --prod --legacy /out \
 	&& rm -rf /out/web && mkdir /out/web && cp -r apps/core/web/dist /out/web/
+# valibot names the TypeScript compiler as an optional peer, so pnpm brings it along: 100 MB nothing here runs.
+RUN rm -rf /out/node_modules/.pnpm/typescript@* /out/node_modules/.pnpm/@typescript+* && find /out/node_modules -type l ! -exec test -e {} \; -delete
+# What the pages are made of is no longer visible in them. Its manifests go along, for the image's list of components.
+RUN pnpm --filter hestia-web deploy --prod --legacy /pages \
+	&& cd /pages && find node_modules -name package.json ! -path '*/node_modules/*typescript*/*' -exec cp --parents {} /out/web/ \;
 
 # The same Bun as mise.toml, pinned there with the reason.
 FROM oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b

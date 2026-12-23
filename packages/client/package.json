@@ -2,7 +2,7 @@
   "name": "hestia-client",
   "version": "0.0.0",
   "private": true,
-  "description": "How a web app signs in to Hestia and stores its records there.",
+  "description": "How a web app uses a Hestia server: signing in, and records and files that are encrypted on the device.",
   "license": "Apache-2.0",
   "type": "module",
   "exports": {
@@ -16,7 +16,8 @@
   ],
   "scripts": {
     "typecheck": "tsc",
-    "test": "bun test"
+    "test": "bun test",
+    "pack-file": "bun pack.ts"
   },
   "dependencies": {
     "hash-wasm": "4.13.0",

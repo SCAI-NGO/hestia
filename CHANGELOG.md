@@ -4,7 +4,7 @@ What changed for the people who use, run and build on Hestia, per release.
 
 ## 0.1.0 (unreleased)
 
-Nothing released yet. The first version is the walking skeleton: one server, one user, one app, one encrypted record there and back.
+Nothing released yet. The first version is for one person on their own server: apps keep encrypted records and files there, in step on all devices.
 
 ### New
 
@@ -25,8 +25,10 @@ Nothing released yet. The first version is the walking skeleton: one server, one
 - **Lost a device?** An app can end every other access to its data at once, so that only the device in your hand is left.
 - **Apps can store files,** up to 1 GiB each, or what `HESTIA_MAX_BLOB_BYTES` says. They travel in parts of up to 5 MiB, and an upload that broke off goes on where it stopped, for a day. Apps can fetch parts of a file, and see the size and the day of everything they have stored.
 - **Ready for a public address:** browsers are told to use https only, no neighbouring service can plant a session cookie, and the bundled Caddy speaks nothing older than TLS 1.3, whose key exchange is safe against quantum computers in current browsers. Access tokens are signed with a secret instead of an elliptic curve.
+- **Runs behind a Traefik you already have,** from one file and a ready-made image. The README says what to set in Traefik itself.
+- **Published images are signed,** and so is the list of everything in them.
 - **Slow lines are fine:** an upload may pause for up to a minute, and an app that sends too much is told so.
-- **A client library for web apps,** `hestia-client`: it connects an app, renews its access without anyone noticing, also with several tabs open, and writes and reads records. What is too much for any server it refuses before sending it, as `too_large`, and it checks that an answer fits the question. If the server cannot be reached on the way back from allowing an app, a reload tries again. It encrypts everything before it leaves the device, with no way around it; files too.
+- **A client library for web apps,** `hestia-client`: it connects an app, renews its access without anyone noticing, also with several tabs open, and writes and reads records. What is too much for any server it refuses before sending it, as `too_large`, and it checks that an answer fits the question. If the server cannot be reached on the way back from allowing an app, a reload tries again. It encrypts everything before it leaves the device, with no way around it; files too. Apps in other repositories can install it from one file.
 - **Your key stays with you.** It is made on your first device and lies locked there, behind a passphrase and, if you want, a passkey. Another device gets it by a code to scan, and a recovery key on paper is the way back when all are lost. The server never has it, and nobody can reset it.
 - **One step for a lost device:** it signs out all the others and changes the key, so that they can read nothing new.
 - **Everything about the protection is written down:** [against whom it helps](docs/threat-model.md), [what the server sees](docs/plaintext-declaration.md), and [how to write a client of your own](docs/client-security.md), with a checklist and test vectors. It has not been audited yet: for made-up data only.

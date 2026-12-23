@@ -37,6 +37,12 @@ export interface HestiaOptions {
    * a policy of its own. Default: on the page.
    */
   stretch?: Stretch;
+  /**
+   * Gives the worker that encrypts what goes to the person's home and opens what comes, for a page whose Content
+   * Security Policy forbids WebAssembly. It calls `serveNoise` from `hestia-client/noise-worker`. Asked for each
+   * connection, so give the same one again; starting and ending it is up to the app. Default: on the page.
+   */
+  linkWorker?: () => Worker | Promise<Worker>;
 }
 
 export interface Hestia {
@@ -78,7 +84,9 @@ export interface Hestia {
 }
 
 /** What talks to the server, without the vault. Not for apps: whatever goes through here is not encrypted yet. */
-export function connectionOf(options: Omit<HestiaOptions, 'collections' | 'passkeys' | 'stretch'>) {
+export function connectionOf(
+  options: Omit<HestiaOptions, 'collections' | 'passkeys' | 'stretch' | 'linkWorker'>,
+) {
   const fetchWith = options.fetch ?? ((url: string, init: RequestInit) => fetch(url, init));
   const send = sender(fetchWith);
   const server = originOf(options.server);
@@ -116,7 +124,7 @@ export function connectionOf(options: Omit<HestiaOptions, 'collections' | 'passk
 
 /** Connects an app to one server. Throws a HestiaError if the address cannot be one. */
 export function createHestia(options: HestiaOptions): Hestia {
-  const { app, scopes, collections, passkeys, stretch } = options;
+  const { app, scopes, collections, passkeys, stretch, linkWorker } = options;
   if (collections.some((name) => name.startsWith('hestia.'))) {
     throw new HestiaError('refused', 'Names of collections cannot begin with "hestia.".');
   }
@@ -140,6 +148,7 @@ export function createHestia(options: HestiaOptions): Hestia {
     api,
     oauth,
     records: recordsOf(records, [linkCollection], format, nextStep),
+    worker: linkWorker,
   });
   return {
     signIn: connection.signIn,

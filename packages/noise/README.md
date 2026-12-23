@@ -12,4 +12,4 @@ cargo install wasm-bindgen-cli --version 0.2.130 --locked
 ./build.sh && bun test
 ```
 
-A page with a Content Security Policy must allow `'wasm-unsafe-eval'` in `script-src`. That permits WebAssembly, not JavaScript's `eval`.
+A page with a Content Security Policy must allow `'wasm-unsafe-eval'` in `script-src`. That permits WebAssembly, not JavaScript's `eval`. In a worker, the worker's own policy counts; `hestia-noise/load` is the same in one piece, for bundlers that cannot split a worker.

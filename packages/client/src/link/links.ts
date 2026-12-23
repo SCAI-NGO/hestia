@@ -15,7 +15,7 @@ import { type Api, read } from '../api.ts';
 import { HestiaError } from '../http.ts';
 import type { OAuth } from '../oauth.ts';
 import { linkCollection, type Records } from '../records.ts';
-import { LinkConnection, notLinked, offline } from './connection.ts';
+import { LinkConnection, type LinkWorker, notLinked, offline } from './connection.ts';
 import { failureOf, fetchOf } from './fetch.ts';
 import { webSocketOf } from './socket.ts';
 
@@ -71,10 +71,11 @@ export interface LinkParts {
   readonly oauth: OAuth;
   /** With the SDK's own collection. */
   readonly records: Records;
+  readonly worker: LinkWorker | undefined;
 }
 
 /** `end` closes all connections. They come back with the next request, if the vault is open then. */
-export function linkOf({ api, oauth, records }: LinkParts) {
+export function linkOf({ api, oauth, records, worker }: LinkParts) {
   const connections = new Map<string, Promise<LinkConnection>>();
   let ended = 0;
 
@@ -104,6 +105,7 @@ export function linkOf({ api, oauth, records }: LinkParts) {
       url,
       home,
       secret,
+      worker,
       access: () => oauth.access(),
       renew: (stale) => oauth.renew(stale),
       onEnd,

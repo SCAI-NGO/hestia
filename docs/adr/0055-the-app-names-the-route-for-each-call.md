@@ -1,4 +1,4 @@
-# 0042. Let the app name the route for each call to the internet
+# 0055. Let the app name the route for each call to the internet
 
 - **Date:** 2026-12-24
 - **Status:** Accepted. Supersedes the stored choice in [0036](0036-offer-the-proxy-at-home-as-well.md); the rest of that record stands.

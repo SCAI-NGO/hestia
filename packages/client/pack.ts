@@ -29,7 +29,7 @@ for (const part of parts) {
 }
 
 const built = await Bun.build({
-  entrypoints: [join(import.meta.dir, 'src/index.ts')],
+  entrypoints: ['src/index.ts', 'src/noise-worker.ts'].map((file) => join(import.meta.dir, file)),
   outdir: out,
   target: 'browser',
   format: 'esm',
@@ -50,6 +50,7 @@ for (const part of parts) {
     if (!name.endsWith('.d.ts')) continue;
     const file = Bun.file(join(folder, name));
     const text = (await file.text())
+      .replace(/(['"])hestia-noise\/load\1/g, `'${up(name)}noise/src/load.js'`)
       .replace(/(['"])hestia-(vault|protocol|noise)\1/g, `'${up(name)}$2/src/index.js'`)
       .replace(/(['"])(\.\.?\/[^'"]+)\.ts\1/g, "'$2.js'");
     await file.write(text);
@@ -72,7 +73,13 @@ await Bun.write(
       description: client.description,
       license: client.license,
       type: 'module',
-      exports: { '.': { types: './types/client/src/index.d.ts', default: './index.js' } },
+      exports: {
+        '.': { types: './types/client/src/index.d.ts', default: './index.js' },
+        './noise-worker': {
+          types: './types/client/src/noise-worker.d.ts',
+          default: './noise-worker.js',
+        },
+      },
       sideEffects: false,
       dependencies,
     },

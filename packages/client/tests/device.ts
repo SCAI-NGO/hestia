@@ -17,6 +17,12 @@ export const passphrase = 'synthetic correct horse';
 // Dozens of passphrases are typed in these tests. What the real ones cost is hestia-vault's business.
 Object.assign(stretching, { memory: 256, passes: 2 });
 
+let linkWorker: (() => Worker) | undefined;
+/** For all devices from now on: where the encryption of the home link runs. */
+export function throughWorker(worker: typeof linkWorker): void {
+  linkWorker = worker;
+}
+
 export class MemoryStore implements TokenStore {
   readonly entries = new Map<string, unknown>();
   async get(key: string) {
@@ -73,7 +79,11 @@ export class Device {
         return response;
       }) as typeof fetch,
     };
-    this.hestia = createHestia({ ...options, collections: ['notes', 'drafts'] });
+    this.hestia = createHestia({
+      ...options,
+      collections: ['notes', 'drafts'],
+      ...(linkWorker && { linkWorker }),
+    });
     this.raw = connectionOf(options);
   }
 

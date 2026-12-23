@@ -478,7 +478,7 @@ describe('the connection', () => {
     const channel = { seal: (plain: Uint8Array) => plain, open: () => channel, free() {} };
     const connection = new LinkConnection(
       socket as unknown as WebSocket,
-      { finish: () => channel } as never,
+      channel as never,
       { expiresAt: Date.now() + 1e6 } as never,
       { onEnd() {} } as never,
     );

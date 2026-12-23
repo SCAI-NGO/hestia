@@ -77,8 +77,8 @@ async function codeFor(pages: Page, app: string, services: string[]): Promise<st
 }
 
 /** Opens the app, lets it in at Hestia and gives it a vault. */
-async function openApp(page: Page, stack: Stack, home: Home) {
-  await page.goto(`${home.app}/?server=${encodeURIComponent(stack.url)}`);
+async function openApp(page: Page, stack: Stack, home: Home, path = '/') {
+  await page.goto(`${home.app}${path}?server=${encodeURIComponent(stack.url)}`);
   await page.evaluate(() => void window.app.hestia.signIn());
   await expectPage(page, 'Let this app in?');
   await expect(page.getByText('See the names of your home links')).toBeVisible();
@@ -123,6 +123,39 @@ test('the libraries of OpenAI and Ollama, and an app’s own requests, work thro
   await check(page, 'openai', 'Models');
   await check(page, 'plain', 'Ollama');
   await expect(pages.getByText(/^In use now, \d/)).toBeVisible();
+});
+
+test('all of it works on a page without WebAssembly, where a worker does the encryption', async ({
+  page,
+  browser,
+  stack,
+  home,
+  problems,
+}) => {
+  const pages = await connectHome(page, browser, stack, home);
+  await addService(pages, 'Ollama', 'Ollama', home.ollama);
+  await addService(pages, 'OpenAI-compatible, such as vLLM', 'Models', home.ollama);
+  await openApp(page, stack, home, '/strict');
+  expect(await link(page, await codeFor(pages, 'Lamps', ['Ollama', 'Models']))).toBe('Attic');
+  await check(page, 'ollama', 'Ollama');
+  await check(page, 'openai', 'Models');
+  await check(page, 'plain', 'Ollama');
+  expect(problems).toEqual([]);
+
+  // The policy holds: the page itself can do neither.
+  const refused = await page.evaluate(async () => {
+    const tried = await Promise.allSettled([
+      WebAssembly.compile(Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0)),
+      (async () => new Worker('/worker.js', { type: 'module' }))(),
+    ]);
+    // Browsers report both in their own time. Then the last word, so that the test knows when it has heard all.
+    setTimeout(() => console.error('that was meant'), 300);
+    const [wasm, worker] = tried.map(({ status }) => status === 'rejected');
+    return { wasm, worker: worker || !window.trustedTypes };
+  });
+  expect(refused).toEqual({ wasm: true, worker: true });
+  await expect.poll(() => problems.at(-1)).toContain('that was meant');
+  problems.length = 0;
 });
 
 test('the libraries of MCP work through the link', async ({ page, browser, stack, home }) => {

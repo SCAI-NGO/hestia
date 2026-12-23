@@ -130,7 +130,7 @@ Hestia's own proxy page uses the same notes: any public address (red), and that 
 
 ## 8. CORS proxy
 
-> Changed by [ADR 0042](../../adr/0042-the-app-names-the-route-for-each-call.md): the app names the route for each call, and the SDK stores no choice.
+> Changed by [ADR 0055](../../adr/0055-the-app-names-the-route-for-each-call.md): the app names the route for each call, and the SDK stores no choice.
 
 Two routes, one set of rules (`apps/net`):
 

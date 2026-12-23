@@ -1,7 +1,7 @@
 # 0041. Let an app do the passphrase's Argon2id elsewhere
 
 - **Date:** 2026-12-23
-- **Status:** Accepted
+- **Status:** Accepted; its last consequence is changed by [0056](0056-the-home-link-may-encrypt-in-a-worker.md)
 - **Decided by:** Claude, for the maintainer to confirm
 - **Spec:** adds to [0026](0026-the-sdk-guards-the-key.md)
 

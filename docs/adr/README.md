@@ -41,10 +41,11 @@ To add one: copy [`template.md`](template.md) to `NNNN-short-title.md` with the 
 | [0033](0033-ending-access-also-signs-out-of-hestia.md) | End every sign-in to Hestia when access is ended | Accepted |
 | [0034](0034-unused-accesses-end-after-half-a-year.md) | End an access nobody has used for half a year | Accepted |
 | [0035](0035-a-proxy-with-a-program-of-its-own.md) | Relay blocked calls in a program of its own, to approved addresses only | Accepted |
-| [0036](0036-offer-the-proxy-at-home-as-well.md) | Offer the proxy at home as well | Accepted; in part superseded by [0042](0042-the-app-names-the-route-for-each-call.md) |
+| [0036](0036-offer-the-proxy-at-home-as-well.md) | Offer the proxy at home as well | Accepted; in part superseded by [0055](0055-the-app-names-the-route-for-each-call.md) |
 | [0037](0037-no-ipv6-from-home-where-the-network-is-unknown.md) | Make no calls over IPv6 at home where the home's own network is unknown | Accepted |
 | [0038](0038-two-secrets-for-a-session-at-home.md) | Ask for two secrets in a session at home | Accepted |
 | [0039](0039-people-share-a-server.md) | Let several people share a server, invited by an admin | Accepted |
 | [0040](0040-tell-an-app-whose-space-it-is.md) | Tell an app whose space it reaches, by a name of its own | Accepted |
-| [0041](0041-an-app-may-stretch-the-passphrase-itself.md) | Let an app do the passphrase's Argon2id elsewhere | Accepted |
-| [0042](0042-the-app-names-the-route-for-each-call.md) | Let the app name the route for each call to the internet | Accepted |
+| [0041](0041-an-app-may-stretch-the-passphrase-itself.md) | Let an app do the passphrase's Argon2id elsewhere | Accepted; in part changed by [0056](0056-the-home-link-may-encrypt-in-a-worker.md) |
+| [0055](0055-the-app-names-the-route-for-each-call.md) | Let the app name the route for each call to the internet | Accepted |
+| [0056](0056-the-home-link-may-encrypt-in-a-worker.md) | Let the home link encrypt in a worker of the app | Accepted |

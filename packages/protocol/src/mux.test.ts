@@ -134,3 +134,99 @@ test('a sender that ignores the credit is cut off', () => {
   for (let n = 0; n < 6; n++) sides[1].receive(pack(Frame.DATA, 1, new Uint8Array(60_000)));
   expect(sides[1].ended).toBe(true);
 });
+
+// As with an encryption that runs in a worker: the answers come later, in the order of the calls.
+function later(): SealedChannel & { freed: number } {
+  const wait = (bytes: Uint8Array) => settle().then(() => bytes);
+  return {
+    freed: 0,
+    seal: wait,
+    open: async (sealed) => {
+      if (sealed.length === 0) throw new Error('forged');
+      return wait(sealed);
+    },
+    free() {
+      this.freed++;
+    },
+  };
+}
+
+test('an encryption that answers later keeps content whole and in order', async () => {
+  const sides: [Mux, Mux] = [
+    new Mux({ channel: later(), onEnd() {}, send: (m) => sides[1].receive(m) }),
+    new Mux({ channel: later(), onEnd() {}, send: (m) => sides[0].receive(m) }),
+  ];
+  const reader = new Keeper();
+  sides[0].add(1, new Keeper());
+  sides[1].add(1, reader);
+  const content = crypto.getRandomValues(new Uint8Array(60_000));
+  await sides[0].data(Frame.DATA, 1, content);
+  sides[0].post(Frame.END, 1);
+  while (reader.frames.at(-1)?.[0] !== Frame.END) await settle();
+  const came = Buffer.concat(reader.frames.map(([, payload]) => payload));
+  expect(came.equals(content)).toBe(true);
+});
+
+test('what had come before the line broke is still read, and then it is lost', async () => {
+  const channel = later();
+  let ended = 0;
+  const mux = new Mux({ channel, onEnd: () => void ended++, send() {} });
+  const reader = new Keeper();
+  mux.add(1, reader);
+  mux.receive(pack(Frame.DATA, 1, Uint8Array.of(1)));
+  mux.receive(pack(Frame.END, 1, new Uint8Array()));
+  mux.closed();
+  expect([reader.frames.length, reader.isLost, ended]).toEqual([0, false, 0]);
+  while (ended === 0) await settle();
+  expect(reader.frames.map(([type]) => type)).toEqual([Frame.DATA, Frame.END]);
+  expect([reader.isLost, ended, channel.freed]).toEqual([true, 1, 1]);
+  new Mux({ channel: open, onEnd: () => void ended++, send() {} }).closed();
+  expect(ended).toBe(2);
+});
+
+test('a forged message ends it later too, and nothing is read or sent after the end', async () => {
+  const channel = later();
+  const sent: Uint8Array[] = [];
+  const mux = new Mux({ channel, onEnd() {}, send: (m) => void sent.push(m) });
+  const reader = new Keeper();
+  mux.add(1, reader);
+  mux.receive(new Uint8Array());
+  await settle();
+  expect([mux.ended, reader.isLost, channel.freed]).toEqual([true, true, 1]);
+
+  const other = new Mux({ channel: later(), onEnd() {}, send: (m) => void sent.push(m) });
+  const second = new Keeper();
+  other.add(1, second);
+  other.receive(pack(Frame.DATA, 1, Uint8Array.of(1)));
+  other.post(Frame.END, 1);
+  other.end();
+  await settle();
+  await settle();
+  expect([second.frames, sent]).toEqual([[], []]);
+});
+
+test('whoever joins after the end hears that it is over, but not before it has joined', async () => {
+  const mux = new Mux({ channel: open, onEnd() {}, send() {} });
+  mux.end();
+  const late = new Keeper();
+  mux.add(1, late);
+  expect([late.isLost, mux.size]).toEqual([false, 0]);
+  await Promise.resolve();
+  expect(late.isLost).toBe(true);
+});
+
+test('a relay cannot pile up messages while the encryption is busy', async () => {
+  const busy = () => ({ ...later(), open: () => new Promise<Uint8Array>(() => {}) });
+  const long = new Mux({ channel: busy(), onEnd() {}, send() {} });
+  long.receive(new Uint8Array(65_536));
+  expect(long.ended).toBe(true);
+
+  const many = new Mux({ channel: busy(), onEnd() {}, send() {} });
+  // As much as an honest side may send without being asked for more.
+  for (let i = 0; i < linkLimits.connectionCredit / 65_535; i++) {
+    many.receive(new Uint8Array(65_535));
+  }
+  expect(many.ended).toBe(false);
+  for (let i = 0; i < 100; i++) many.receive(new Uint8Array(65_535));
+  expect(many.ended).toBe(true);
+});

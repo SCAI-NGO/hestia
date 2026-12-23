@@ -71,6 +71,7 @@ The exact bytes are in the [format of `hestia-vault`](../packages/vault/README.m
 - [ ] The link's key is stored encrypted and never shown again. Without the unlocked app there is no connection.
 - [ ] The connection is never replaced by another way without the person's say, least of all by one the server can read.
 - [ ] After a lost device you suggest a new link.
+- [ ] If the encryption runs in a worker, it is one you serve yourself, with no right to the network. It sees the link's key and everything that is said.
 
 **Calls to the internet**
 

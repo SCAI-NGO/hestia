@@ -1,7 +1,7 @@
 # Home link and CORS proxy: specification
 
 **Date:** 23 December 2026
-**Status:** Draft. Chris decided the points marked **(Chris)** on 23 December 2026. **(assumed)** waits for an answer. Everything else is Claude's call and may be overruled.
+**Status:** Approved by Chris on 23 December 2026, who decided the points marked **(Chris)**. Everything else is Claude's call and may be overruled.
 **Builds on:** [the design](../../hestia-v1-design.md), sections 6, 8, 9 and 9.1; ADRs 0008, 0012, 0013, 0025; the spikes on [fetch](../../spikes/2026-12-22-fetch-bridge.md) and [Noise](../../spikes/2026-12-22-noise-psk.md).
 
 ## 1. What it is for
@@ -16,9 +16,9 @@ A person runs a small program, the sidecar, at home. Their apps then reach Ollam
 |---|---|
 | HTTP with every method, SSE, NDJSON, WebSocket, MCP over streamable HTTP | gRPC, web interfaces, VPN **(Chris)** |
 | CORS proxy in Hestia, and at home as the safe option **(Chris)** | Sharing a home link with other people |
-| Docker and Linux, amd64 and arm64 **(assumed)** | Windows and macOS programs, for now |
+| Docker, rootless Podman and Linux, amd64 and arm64 **(Chris: Linux and Docker first)** | Windows and macOS programs, for now |
 
-Shipped as the pre-release after 0.1.0-pre.1, with an audit of its own **(assumed)**.
+Shipped as the pre-release after 0.1.0-pre.1, with an audit of its own **(Chris)**.
 
 ## 2. Approaches considered
 
@@ -89,14 +89,14 @@ apps/sidecar        hestia-sidecar  AGPL         the program at home, with its i
 
 - The path must stay below the address entered. Redirects are given back, not followed.
 - `Host` is the service's own. `Origin`, `Referer`, `Cookie`, `Set-Cookie` and hop-by-hop headers are dropped. Ollama, for one, refuses unknown origins.
-- Addresses in the home network are allowed here, since the owner entered them. Link-local ones, where clouds keep their credentials, are not.
+- Addresses in the home network are allowed here, since the owner entered them. Only the addresses where clouds keep their credentials are refused, such as `169.254.169.254`. Not all link-local ones: under rootless Podman the computer itself is `169.254.1.2`.
 
 **Interface.** One password, at least 12 characters, with a limit on attempts.
 
 | Port | For | |
 |---|---|---|
-| 7443, HTTPS | The home network | The certificate is made at the first start; the browser warns the first time. A certificate of one's own can be given |
-| 7480, HTTP | This computer | Answers only to `localhost`, and Compose publishes it only there. No warning |
+| 7443, HTTPS | The home network | The certificate is made at the first start; the browser warns the first time. It can carry further names and addresses, such as those of a tailnet. A certificate of one's own can be given |
+| 7480, HTTP | This computer | Answers only to the name `localhost` or `127.0.0.1`, whatever the port, so that an SSH tunnel works too. Compose publishes it only there. No warning |
 
 Which network the interface appears in is decided by the published port, as usual with Docker; the README shows "this computer only", "one address" and "everywhere".
 

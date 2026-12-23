@@ -160,8 +160,8 @@ export class Relay {
     const known = await this.#core.home(credential);
     if (!known) return socket.close(RelayClose.refused);
     if (socket.readyState !== WebSocket.OPEN) return;
-    // The line before it is dead, or somebody has copied the credential: then both keep throwing each other out, which
-    // the owner notices.
+    // The line before it is dead, or somebody has copied the credential: the first one
+    // stops then and says so, which the owner notices.
     this.#homes.get(known.id)?.socket.close(RelayClose.replaced);
     const home: Home = { id: known.id, credential, socket, apps: new Map(), next: 1 };
     this.#letIn(data);

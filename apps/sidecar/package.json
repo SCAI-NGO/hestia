@@ -1,0 +1,21 @@
+{
+  "name": "hestia-sidecar",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The program at home: lets a person's apps reach services there through Hestia, which cannot read any of it.",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "start": "bun src/main.ts",
+    "typecheck": "tsc",
+    "test": "bun test ./src/"
+  },
+  "dependencies": {
+    "hestia-noise": "workspace:*",
+    "hestia-protocol": "workspace:*",
+    "valibot": "1.6.0"
+  },
+  "devDependencies": {
+    "hestia-link": "workspace:*"
+  }
+}

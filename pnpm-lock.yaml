@@ -103,6 +103,22 @@ importers:
         specifier: 1.6.0
         version: 1.6.0(typescript@7.1.2)
 
+  apps/sidecar:
+    dependencies:
+      hestia-noise:
+        specifier: workspace:*
+        version: link:../../packages/noise
+      hestia-protocol:
+        specifier: workspace:*
+        version: link:../../packages/protocol
+      valibot:
+        specifier: 1.6.0
+        version: 1.6.0(typescript@7.1.2)
+    devDependencies:
+      hestia-link:
+        specifier: workspace:*
+        version: link:../link
+
   e2e:
     devDependencies:
       '@playwright/test':

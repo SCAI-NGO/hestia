@@ -2,7 +2,7 @@
 
 A small self-hosted server that keeps encrypted data for any web app, handles login, relays API calls that browsers block, and lets people reach services on their own computers at home. It cannot read what it stores.
 
-> **Status: before the first release.** There is a repository skeleton with a health check, and nothing else to use yet. **No real data:** the security audit comes first.
+> **Status: before the first release.** One person can claim a new server and sign in, through the API only: there are no pages yet, and no app can connect. **No real data:** the security audit comes first.
 
 Hestia is a project of Second Circuit AI. It is not related to the Hestia Control Panel.
 
@@ -19,8 +19,8 @@ The approved design is [docs/hestia-v1-design.md](docs/hestia-v1-design.md), the
 
 | Folder | What | Licence |
 |---|---|---|
-| `apps/core` | The server: so far only `GET /healthz` | AGPL-3.0-only |
-| `packages/protocol` | The list of service classes, later the wire format | Apache-2.0 |
+| `apps/core` | The server: so far the account (`/auth/…`) and `GET /healthz` | AGPL-3.0-only |
+| `packages/protocol` | The list of service classes and the wire format, as far as it exists | Apache-2.0 |
 | `tools` | Checks for the build | AGPL-3.0-only |
 | `spikes` | Throwaway experiments, not product code; results in [docs/spikes/](docs/spikes/) | Apache-2.0 |
 | `docs` | Design, decisions, spike results, plans | |
@@ -34,14 +34,27 @@ You need [Bun](https://bun.sh) 1.4.5 exactly, Node 26 and pnpm 10.32.1; [mise](h
 ```sh
 pnpm install
 pnpm check                       # lint, licences, types and tests: what CI runs
-pnpm --filter hestia-core start  # http://localhost:8080/healthz
+HESTIA_PUBLIC_URL=http://localhost:8080 HESTIA_DATA_DIR="$PWD/data" pnpm --filter hestia-core start
 ```
+
+The server prints a **setup token** when it starts, until someone has created the account with it. Each start makes a new one.
 
 The image:
 
 ```sh
 docker build -f apps/core/Dockerfile -t hestia-core .
+docker run -p 127.0.0.1:8080:8080 -v hestia-data:/data -e HESTIA_PUBLIC_URL=http://localhost:8080 hestia-core
 ```
+
+## Configuration
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `HESTIA_PUBLIC_URL` | The address people open: scheme, host and port. `https`, or `http` for `localhost` and `127.0.0.1` only. Requests that change something are accepted only from pages at this address. | none, **required** |
+| `HESTIA_DATA_DIR` | Where the databases live. They hold the server's login keys: losing them makes every password useless. | `/data` |
+| `HESTIA_PORT` | The port to listen on | `8080` |
+| `HESTIA_BRAND_NAME` | The name people see | `Hestia` |
+| `HESTIA_BEHIND_PROXY` | `true` behind a reverse proxy: attempts are then counted by the last address in `X-Forwarded-For`. Without a proxy leave it off, or anyone can choose their address. | `false` |
 
 ## Versions
 

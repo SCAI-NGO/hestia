@@ -8,6 +8,9 @@ interface Entry {
   users: number;
 }
 
+/** What a synchronous callback may return: anything but a promise. */
+type Settled<T> = T extends PromiseLike<unknown> ? never : T;
+
 /** Opens organisations' databases on demand and keeps at most `limit` of the idle ones. */
 export class TenantPool {
   // In order of last use, the longest unused first.
@@ -28,7 +31,7 @@ export class TenantPool {
    * Runs `run` on the organisation's database. `run` must be synchronous, since the database may be
    * closed once it has returned; it may call `use` again.
    */
-  use<T>(orgId: string, run: (db: Database) => T): T {
+  use<T>(orgId: string, run: (db: Database) => Settled<T>): T {
     // The ID becomes a folder name.
     if (!/^[\w-]{1,64}$/.test(orgId)) throw new Error('not an organisation ID');
     const entry = this.#open.get(orgId) ?? {
@@ -39,7 +42,9 @@ export class TenantPool {
     this.#open.set(orgId, entry);
     entry.users++;
     try {
-      return run(entry.db);
+      const result = run(entry.db);
+      if (result instanceof Promise) throw new Error('the callback must be synchronous');
+      return result;
     } finally {
       entry.users--;
       this.#trim();

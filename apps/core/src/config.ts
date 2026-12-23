@@ -42,7 +42,8 @@ function publicUrl(value: string | undefined): URL {
     throw new Error('HESTIA_PUBLIC_URL must use https (http only for localhost and 127.0.0.1)');
   }
   if (url.pathname !== '/') throw new Error('HESTIA_PUBLIC_URL must not have a path');
-  if (url.search || url.hash || url.username || url.password) {
+  // Compared as a whole, since a bare "?" or "#" leaves `search` and `hash` empty.
+  if (url.href !== `${url.origin}/`) {
     throw new Error('HESTIA_PUBLIC_URL must be scheme, host and port only');
   }
   return url;

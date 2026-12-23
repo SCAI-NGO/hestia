@@ -66,6 +66,16 @@ test('a failing use releases the database', () => {
   expect(last.query('SELECT 1 AS n').get()).toEqual({ n: 1 });
 });
 
+test('refuses a callback that goes on after it returned', () => {
+  // @ts-expect-error the type refuses it too
+  expect(() => pool.use('o1', async () => 1)).toThrow('synchronous');
+  // @ts-expect-error also where only one way out is a promise
+  expect(() => pool.use('o1', (db) => (db ? Promise.resolve(1) : 1))).toThrow('synchronous');
+  pool.use('o2', () => {});
+  pool.use('o3', () => {});
+  expect(pool.openCount).toBe(2);
+});
+
 test('closing closes everything', () => {
   const db = pool.use('o1', (open) => open);
   pool.close();

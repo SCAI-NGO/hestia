@@ -11,6 +11,9 @@
     "test": "bun test"
   },
   "dependencies": {
-    "hono": "^5.0.5"
+    "@serenity-kit/opaque": "1.1.0",
+    "hestia-protocol": "workspace:*",
+    "hono": "^5.0.5",
+    "valibot": "1.6.0"
   }
 }

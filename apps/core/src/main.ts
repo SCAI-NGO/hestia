@@ -1,17 +1,30 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { createApp } from './app.ts';
+import { issueSetupToken } from './auth/setup-token.ts';
+import { loadConfig } from './config.ts';
+import { openControl } from './db/control.ts';
+import { TenantPool } from './db/pool.ts';
+
+const config = loadConfig(process.env);
+const control = openControl(config.dataDir);
+const tenants = new TenantPool(config.dataDir);
+const app = createApp({ config, control, tenants });
 
 const server = Bun.serve({
-  port: Number(process.env.HESTIA_PORT ?? 8080),
-  // The image build stamps the version (apps/core/Dockerfile).
-  fetch: createApp({ version: process.env.HESTIA_VERSION ?? '0.0.0-dev' }).fetch,
+  port: config.port,
+  fetch: (request, listener) =>
+    app.fetch(request, { address: listener.requestIP(request)?.address }),
 });
 
 console.log(`hestia-core listening on port ${server.port}`);
+const setupToken = issueSetupToken(control);
+if (setupToken) console.log(`Setup token: ${setupToken}`);
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, async () => {
     await server.stop();
+    tenants.close();
+    control.close();
     process.exit(0);
   });
 }

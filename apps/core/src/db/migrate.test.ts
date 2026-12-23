@@ -1,11 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { Database } from 'bun:sqlite';
-import { beforeEach, expect, test } from 'bun:test';
-import { migrate, newId } from './migrate.ts';
+import { afterEach, beforeEach, expect, test } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { migrate, newId, openDatabase } from './migrate.ts';
 
 let db: Database;
+let dir: string;
 beforeEach(() => {
   db = new Database(':memory:');
+  dir = mkdtempSync(join(tmpdir(), 'hestia-migrate-'));
+});
+afterEach(() => {
+  db.close();
+  rmSync(dir, { recursive: true, force: true });
 });
 
 test('runs each step once, in order', () => {
@@ -36,6 +45,24 @@ test('a failing statement later in a step changes nothing', () => {
 test('refuses a database from a newer version', () => {
   db.run('PRAGMA user_version = 99');
   expect(() => migrate(db, [])).toThrow('newer');
+});
+
+// Otherwise two processes could both read the old version and both run the steps.
+test('reads the version only while holding the write lock', () => {
+  const file = join(dir, 'a.sqlite');
+  const [one, two] = [new Database(file), new Database(file)];
+  one.run('BEGIN IMMEDIATE');
+  expect(() => migrate(two, [])).toThrow('locked');
+  one.run('ROLLBACK');
+  migrate(two, []);
+  one.close();
+  two.close();
+});
+
+test('a database waits for another process instead of failing at once', () => {
+  const opened = openDatabase(dir, 'a.sqlite', []);
+  expect(opened.query('PRAGMA busy_timeout').get()).toEqual({ timeout: 5000 });
+  opened.close();
 });
 
 test('an ID is 128 random bits in base64url', () => {

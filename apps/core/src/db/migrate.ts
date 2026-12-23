@@ -16,16 +16,17 @@ export function newId(): string {
  * step is never edited: a change is a new step.
  */
 export function migrate(db: Database, steps: readonly string[]): void {
-  const row = db.query<{ user_version: number }, []>('PRAGMA user_version').get();
-  const version = row?.user_version ?? 0;
-  if (version > steps.length) {
-    throw new Error('the database was written by a newer version');
-  }
-  if (version === steps.length) return;
+  // Immediate: another process must not run the same steps between our reading and our writing.
   db.transaction(() => {
+    const row = db.query<{ user_version: number }, []>('PRAGMA user_version').get();
+    const version = row?.user_version ?? 0;
+    if (version > steps.length) {
+      throw new Error('the database was written by a newer version');
+    }
+    if (version === steps.length) return;
     for (const step of steps.slice(version)) db.run(step);
     db.run(`PRAGMA user_version = ${steps.length}`);
-  })();
+  }).immediate();
 }
 
 /** Opens `file` in `folder`, creating both if need be, with durable commits. */
@@ -33,6 +34,8 @@ export function openDatabase(folder: string, file: string, steps: readonly strin
   mkdirSync(folder, { recursive: true, mode: 0o700 });
   const db = new Database(join(folder, file));
   try {
+    // First, since switching to WAL already needs a lock.
+    db.run('PRAGMA busy_timeout = 5000');
     db.run('PRAGMA journal_mode = WAL');
     db.run('PRAGMA foreign_keys = ON');
     db.run('PRAGMA synchronous = FULL');

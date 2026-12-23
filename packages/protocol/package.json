@@ -2,7 +2,7 @@
   "name": "hestia-protocol",
   "version": "0.0.0",
   "private": true,
-  "description": "What Hestia and its clients agree on: the service classes, later the wire format.",
+  "description": "What Hestia and its clients agree on: the service classes and the wire format.",
   "license": "Apache-2.0",
   "type": "module",
   "exports": {
@@ -18,5 +18,8 @@
   "scripts": {
     "typecheck": "tsc",
     "test": "bun test"
+  },
+  "dependencies": {
+    "valibot": "1.6.0"
   }
 }

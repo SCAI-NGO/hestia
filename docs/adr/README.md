@@ -33,6 +33,12 @@ To add one: copy [`template.md`](template.md) to `NNNN-short-title.md` with the 
 | [0025](0025-access-tokens-with-a-shared-secret.md) | Sign access tokens with a secret of the server, and let the grant say what they allow | Accepted |
 | [0026](0026-the-sdk-guards-the-key.md) | Let the SDK encrypt and guard the key | Accepted |
 | [0027](0027-one-vault-with-numbered-keys.md) | Number the keys of a vault, and change them when devices are signed out | Accepted |
+| [0028](0028-snow-as-webassembly.md) | Encrypt the home link with snow, compiled to WebAssembly | Accepted |
+| [0029](0029-the-relay-asks-with-the-callers-token.md) | Let the relay ask core with the caller's own token | Accepted |
 | [0030](0030-metrics-on-a-port-of-their-own.md) | Answer with metrics on a port of their own, and test through the front door | Accepted |
+| [0031](0031-the-pages-at-home-over-https.md) | Reach the sidecar's interface over HTTPS in the home network | Accepted |
+| [0032](0032-the-sdk-keeps-the-link-keys.md) | Let the SDK keep the keys of the home link | Accepted |
 | [0033](0033-ending-access-also-signs-out-of-hestia.md) | End every sign-in to Hestia when access is ended | Accepted |
 | [0034](0034-unused-accesses-end-after-half-a-year.md) | End an access nobody has used for half a year | Accepted |
+| [0035](0035-a-proxy-with-a-program-of-its-own.md) | Relay blocked calls in a program of its own, to approved addresses only | Accepted |
+| [0036](0036-offer-the-proxy-at-home-as-well.md) | Offer the proxy at home as well | Accepted |

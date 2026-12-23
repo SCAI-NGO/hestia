@@ -84,7 +84,33 @@ const repeatedRenewals = `
   DELETE FROM settings WHERE key = 'signing_key';
 `;
 
+// `enrol_*` until the program at home has fetched its credential, `credential_hash` from then on.
+const homes = `
+  CREATE TABLE homes (
+    id TEXT PRIMARY KEY,
+    owner_user_id TEXT NOT NULL REFERENCES users,
+    name TEXT NOT NULL,
+    enrol_hash BLOB UNIQUE,
+    enrol_expires_at INTEGER,
+    credential_hash BLOB UNIQUE,
+    created_at INTEGER NOT NULL
+  ) STRICT;
+  CREATE INDEX homes_owner ON homes (owner_user_id);
+`;
+
+// One row for each address, as an app has asked for it. `*` stands for every public one.
+const proxyTargets = `
+  CREATE TABLE proxy_targets (
+    user_id TEXT NOT NULL REFERENCES users,
+    domain TEXT NOT NULL,
+    origin TEXT NOT NULL,
+    asked_at INTEGER NOT NULL,
+    approved_at INTEGER,
+    PRIMARY KEY (user_id, domain, origin)
+  ) STRICT, WITHOUT ROWID;
+`;
+
 /** The database of the installation: who exists, which apps may do what. */
 export function openControl(dataDir: string): Database {
-  return openDatabase(dataDir, 'control.sqlite', [schema, repeatedRenewals]);
+  return openDatabase(dataDir, 'control.sqlite', [schema, repeatedRenewals, homes, proxyTargets]);
 }

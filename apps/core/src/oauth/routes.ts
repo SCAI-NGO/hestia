@@ -37,7 +37,13 @@ import {
 const registrationsPerMinute = 10;
 
 /** What an app reads to find its way, under `/.well-known`. */
-export function discoveryRoutes({ version, publicUrl, maxBlobBytes }: Config): Hono<AppEnv> {
+export function discoveryRoutes({
+  version,
+  publicUrl,
+  maxBlobBytes,
+  homeLink,
+  proxy,
+}: Config): Hono<AppEnv> {
   const issuer = publicUrl.origin;
   const app = new Hono<AppEnv>();
   app.get('/hestia', (c) => {
@@ -47,7 +53,7 @@ export function discoveryRoutes({ version, publicUrl, maxBlobBytes }: Config): H
       mode: 'easy',
       api: '/api/v1',
       limits: { ...limits, blobBytes: maxBlobBytes, blobPartBytes },
-      features: ['records', 'blobs'],
+      features: ['records', 'blobs', ...(proxy ? ['proxy'] : []), ...(homeLink ? ['link'] : [])],
     };
     return c.json(discovery);
   });

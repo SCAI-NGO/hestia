@@ -63,3 +63,19 @@ jobs:
         env:
           # Firefox refuses to start as root in a home folder that belongs to someone else, as GitHub's does.
           HOME: /root
+
+  noise:
+    name: Encryption module, built again
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: npm install -g pnpm@10.32.1 bun@1.4.5
+      - run: pnpm install --frozen-lockfile
+      # rustup is on GitHub's machines and fetches the version that rust-toolchain.toml names.
+      - run: cargo install wasm-bindgen-cli --version 0.2.130 --locked
+      - run: packages/noise/build.sh
+      # What ships must be what this source makes, byte by byte.
+      - run: git diff --exit-code packages/noise/src
+      # With the published test vectors, which need a build of their own.
+      - run: bun test packages/noise

@@ -7,7 +7,9 @@ import {
   type ApprovalDetails,
   type AuthState,
   type ConnectedApps,
+  type Homes,
   keyStretching,
+  type Targets,
 } from 'hestia-protocol';
 
 await ready;
@@ -26,6 +28,10 @@ export class FakeServer {
   asked = '';
   readonly decisions: Record<string, unknown>[] = [];
   apps: ConnectedApps['apps'] = [];
+  /** Null for a server without home links. */
+  homes: Homes['homes'] | null = [];
+  /** Null for a server without the proxy. */
+  targets: Targets | null = { apps: [], hasHome: false };
   brand = 'Synthetic Brand';
   readonly setupToken = 'synthetic-token';
   /** The paths of what was sent, in order; reading the state is not in it. */
@@ -41,6 +47,8 @@ export class FakeServer {
       if (!this.signedIn) return refuse(401, 'not_signed_in', 'Sign in first.');
       return Response.json({ apps: this.apps });
     }
+    if (path.startsWith('/auth/homes')) return this.#homes(path, init);
+    if (path.startsWith('/auth/targets')) return this.#targets(path, init);
     if (path.startsWith('/oauth/')) return this.#approval(path, String(init?.body));
     this.sent.push(path);
     return this.#answer(path, JSON.parse(String(init?.body ?? '{}')));
@@ -84,6 +92,37 @@ export class FakeServer {
     }
     const answer = decision.approve ? 'code=synthetic' : 'error=access_denied';
     return Response.json({ redirect: `${this.request.origin}/?${answer}` });
+  }
+
+  #homes(path: string, init?: RequestInit): Response {
+    if (!this.homes) return refuse(404, 'not_found', 'There is nothing here.');
+    if (!this.signedIn) return refuse(401, 'not_signed_in', 'Sign in first.');
+    if (init?.method !== 'POST') return Response.json({ homes: this.homes });
+    const { id, name } = JSON.parse(String(init.body));
+    if (path.endsWith('/end')) {
+      this.homes = this.homes.filter((home) => home.id !== id);
+      return new Response(null, { status: 204 });
+    }
+    this.homes = [...this.homes, { id: name, name, online: false, enrolled: false }];
+    return Response.json({ id: name, code: 'hestia-home:1.synthetic' });
+  }
+
+  #targets(path: string, init?: RequestInit): Response {
+    if (!this.targets) return refuse(404, 'not_found', 'There is nothing here.');
+    if (!this.signedIn) return refuse(401, 'not_signed_in', 'Sign in first.');
+    if (init?.method !== 'POST') return Response.json(this.targets);
+    const { domain, origin } = JSON.parse(String(init.body));
+    const approves = path.endsWith('/approve');
+    this.targets = {
+      ...this.targets,
+      apps: this.targets.apps.map((app) => {
+        if (app.domain !== domain) return app;
+        if (origin === '*') return { ...app, any: approves };
+        const others = app.targets.filter((target) => target.origin !== origin);
+        return { ...app, targets: approves ? [...others, { origin, approved: true }] : others };
+      }),
+    };
+    return new Response(null, { status: 204 });
   }
 
   #state(): AuthState {

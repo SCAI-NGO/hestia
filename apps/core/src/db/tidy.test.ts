@@ -85,6 +85,20 @@ test('what was deleted, replaced or has run out leaves the disk, not only the li
   expect(onDisk(kept)).toBe(true);
 });
 
+test('a home whose code nobody has used is forgotten', async () => {
+  await server.post(
+    '/auth/homes',
+    { name: 'attic' },
+    { Cookie: cookieFrom(await server.signIn()) },
+  );
+  const homes = () => server.control.query('SELECT name FROM homes').all();
+  tidy(server.control, server.tenants, () => server.time);
+  expect(homes()).toEqual([{ name: 'attic' }]);
+  server.time += 601_000;
+  tidy(server.control, server.tenants, () => server.time);
+  expect(homes()).toEqual([]);
+});
+
 test('an access nobody has used for half a year ends, one in use goes on', async () => {
   const day = 24 * 60 * 60_000;
   const run = () => tidy(server.control, server.tenants, () => server.time);

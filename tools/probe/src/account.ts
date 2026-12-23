@@ -116,6 +116,12 @@ export class Account {
     });
   }
 
+  /** Any other of the pages' calls. `body` makes it a POST. */
+  ask(path: string, body?: unknown): Promise<Response> {
+    const headers = this.#headers;
+    return this.#connection.ask(path, body ? { method: 'POST', headers, body } : { headers });
+  }
+
   async signOut(): Promise<void> {
     await this.#connection.ask('/auth/logout', { method: 'POST', headers: this.#headers });
   }

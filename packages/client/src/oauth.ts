@@ -55,6 +55,7 @@ export interface OAuthOptions {
 /** What the server says about itself. */
 interface Server {
   readonly api: string;
+  readonly features: readonly string[];
   readonly metadata: oauth.AuthorizationServer;
 }
 
@@ -109,7 +110,7 @@ export class OAuth {
     }
     const { revocation_endpoint } = metadata;
     if (revocation_endpoint !== undefined) ownAddress(server, revocation_endpoint);
-    return { api, metadata };
+    return { api, features: discovery.output.features, metadata };
   }
 
   async signIn(): Promise<void> {

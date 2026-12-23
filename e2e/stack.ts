@@ -9,6 +9,8 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { extname, join, normalize } from 'node:path';
 
+import { type Front, serveFront } from './front.ts';
+
 const root = join(import.meta.dirname, '..');
 const notes = join(root, 'examples/notes/dist');
 const playground = join(root, 'examples/playground/dist');
@@ -24,31 +26,40 @@ export class Stack {
   /** The other example app. */
   readonly playground: string;
   readonly #dir = mkdtempSync(join(tmpdir(), 'hestia-e2e-'));
+  /** The server's own port: that of `url`, unless something stands in front. */
   readonly #port: number;
-  readonly #apps: readonly Server[];
+  readonly #servers: Server[];
   #core: ChildProcess | undefined;
+  #relay: ChildProcess | undefined;
+  #proxy: ChildProcess | undefined;
+  #front: Front | undefined;
   #output = '';
 
-  private constructor(port: number, apps: readonly [Server, Server, Server]) {
-    this.#port = port;
+  private constructor(port: number, corePort: number, apps: readonly [Server, Server, Server]) {
+    this.#port = corePort;
     this.url = `http://localhost:${port}`;
-    this.#apps = apps;
+    this.#servers = [...apps];
     this.app = addressOf(apps[0]);
     this.secondApp = addressOf(apps[1]);
     this.playground = addressOf(apps[2]);
   }
 
-  /** `slot` is a number no other test has at the same time. `secondDomain` is where the second app keeps its data. */
-  static async start(slot: number, secondDomain = appDomain): Promise<Stack> {
+  /**
+   * `slot` is a number no other test has at the same time. `secondDomain` is where the second app keeps its data. With
+   * `relay` the home link's relay and the proxy run too, behind one address with the server, as Caddy arranges it.
+   */
+  static async start(slot: number, secondDomain = appDomain, relay = false): Promise<Stack> {
     // Below the ports a system hands out by itself, or another process could take it before the server does.
     const port = await freePort(20_000 + slot * 100);
-    const stack = new Stack(port, [
+    const corePort = relay ? await freePort(port + 1) : port;
+    const stack = new Stack(port, corePort, [
       await serveApp(notes),
       await serveApp(notes, secondDomain),
       await serveApp(playground),
     ]);
     try {
       await stack.#startCore();
+      if (relay) await stack.#startRelay(port);
     } catch (error) {
       await stack.stop();
       throw error;
@@ -57,28 +68,37 @@ export class Stack {
   }
 
   async #startCore(): Promise<void> {
-    const core = spawn('bun', ['src/main.ts'], {
-      cwd: join(root, 'apps/core'),
-      env: {
-        PATH: process.env.PATH,
-        HESTIA_PUBLIC_URL: this.url,
-        HESTIA_PORT: String(this.#port),
-        HESTIA_DATA_DIR: this.#dir,
-      },
-      stdio: ['ignore', 'pipe', 'pipe'],
+    this.#core = await run('apps/core', this.#read, {
+      HESTIA_PUBLIC_URL: this.url,
+      HESTIA_PORT: String(this.#port),
+      HESTIA_DATA_DIR: this.#dir,
     });
-    this.#core = core;
-    const before = this.#output.length;
-    await new Promise<void>((resolve, reject) => {
-      const read = (chunk: Buffer) => {
-        this.#output += chunk;
-        if (this.#output.slice(before).includes('listening on port')) resolve();
-      };
-      core.stdout.on('data', read);
-      core.stderr.on('data', read);
-      core.on('error', reject);
-      core.on('exit', () => reject(new Error(`The server did not start: ${this.#output}`)));
+  }
+
+  async #startRelay(port: number): Promise<void> {
+    const relayPort = await freePort(this.#port + 1);
+    this.#relay = await run('apps/link', this.#read, {
+      HESTIA_CORE_URL: `http://127.0.0.1:${this.#port}`,
+      HESTIA_PORT: String(relayPort),
     });
+    const proxyPort = await freePort(relayPort + 1);
+    this.#proxy = await run(
+      'apps/proxy',
+      this.#read,
+      { HESTIA_CORE_URL: `http://127.0.0.1:${this.#port}`, HESTIA_PORT: String(proxyPort) },
+      true,
+    );
+    this.#front = serveFront(this.#port, relayPort, proxyPort);
+    this.#servers.push(await listen(this.#front.server, port));
+  }
+
+  readonly #read = (chunk: string) => {
+    this.#output += chunk;
+  };
+
+  /** All that the relay has sent, to apps and homes. Only with `relay`. */
+  get relayed(): Buffer {
+    return Buffer.concat(this.#front?.relayed ?? []);
   }
 
   /** Waits for it, since the server prints it only after it has begun to listen. */
@@ -92,7 +112,7 @@ export class Stack {
 
   /** Ends the server as an update does, and starts it again on the same data. */
   async restart(): Promise<void> {
-    await this.#end('SIGTERM');
+    await end(this.#core, 'SIGTERM');
     await this.#startCore();
   }
 
@@ -119,21 +139,56 @@ export class Stack {
   }
 
   async stop(): Promise<void> {
-    await this.#end('SIGKILL');
-    for (const app of this.#apps) {
-      app.close();
-      app.closeAllConnections();
+    const programs = [this.#core, this.#relay, this.#proxy];
+    await Promise.all(programs.map((program) => end(program, 'SIGKILL')));
+    for (const server of this.#servers) {
+      server.close();
+      server.closeAllConnections();
     }
+    this.#front?.end();
     rmSync(this.#dir, { recursive: true, force: true });
   }
+}
 
-  async #end(signal: 'SIGTERM' | 'SIGKILL'): Promise<void> {
-    const core = this.#core;
-    if (!core || core.exitCode !== null || core.signalCode !== null) return;
-    const ended = new Promise((resolve) => core.once('close', resolve));
-    core.kill(signal);
-    await ended;
-  }
+/**
+ * Starts one of Hestia's programs, and resolves once it says that it is ready. Its output goes to `read`. With
+ * `internet` it finds the one in internet.ts.
+ */
+export async function run(
+  folder: string,
+  read: (chunk: string) => void,
+  env: Record<string, string> = {},
+  internet = false,
+): Promise<ChildProcess> {
+  const preload = internet ? ['--preload', join(import.meta.dirname, 'internet.ts')] : [];
+  const program = spawn('bun', [...preload, 'src/main.ts'], {
+    cwd: join(root, folder),
+    env: { PATH: process.env.PATH, ...env },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let output = '';
+  await new Promise<void>((resolve, reject) => {
+    const take = (chunk: Buffer) => {
+      output += chunk;
+      read(String(chunk));
+      if (/listening on port|is running/.test(output)) resolve();
+    };
+    program.stdout.on('data', take);
+    program.stderr.on('data', take);
+    program.on('error', reject);
+    program.on('exit', () => reject(new Error(`${folder} did not start: ${output}`)));
+  });
+  return program;
+}
+
+export async function end(
+  program: ChildProcess | undefined,
+  signal: 'SIGTERM' | 'SIGKILL',
+): Promise<void> {
+  if (!program || program.exitCode !== null || program.signalCode !== null) return;
+  const ended = new Promise((resolve) => program.once('close', resolve));
+  program.kill(signal);
+  await ended;
 }
 
 /** Whether `content` holds `text` as UTF-8 or UTF-16, each also as base64, base64url or hexadecimal. */
@@ -154,16 +209,17 @@ export function holds(content: Buffer, text: string): boolean {
   return [...bytes, ...encoded].some((form) => content.includes(form));
 }
 
-const addressOf = (server: Server) => `http://localhost:${(server.address() as AddressInfo).port}`;
+export const addressOf = (server: Server) =>
+  `http://localhost:${(server.address() as AddressInfo).port}`;
 
-function listen(server: Server, port: number): Promise<Server> {
+export function listen(server: Server, port: number): Promise<Server> {
   return new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(port, '127.0.0.1', () => resolve(server));
   });
 }
 
-async function freePort(from: number): Promise<number> {
+export async function freePort(from: number): Promise<number> {
   for (let port = from; port < from + 100; port++) {
     try {
       const probe = await listen(createServer(), port);

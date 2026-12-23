@@ -13,6 +13,7 @@ import { Refresh } from './components.tsx';
 import { linkToDevice, mostDevices } from './device.ts';
 import { ActivityLog } from './panels/ActivityLog.tsx';
 import { Connection } from './panels/Connection.tsx';
+import { Elsewhere } from './panels/Elsewhere.tsx';
 import { Files } from './panels/Files.tsx';
 import { Notes } from './panels/Notes.tsx';
 import { SyncStatus } from './panels/SyncStatus.tsx';
@@ -108,6 +109,7 @@ function Data({
     <>
       <Notes hestia={hestia} sync={sync} state={state} storage={storage} />
       <Files hestia={hestia} sync={sync} state={state} />
+      <Elsewhere hestia={hestia} />
       <SyncStatus sync={sync} state={state} />
     </>
   );

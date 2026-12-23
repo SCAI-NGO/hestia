@@ -9,7 +9,7 @@ import { type Call, type Connection, parse } from './connection.ts';
 
 /** Nobody can ever have an address under .invalid (RFC 2606), so no page can call Hestia in this tool's name. */
 export const origin = 'https://hestia-probe.invalid';
-/** All there is something behind. */
+/** What the checks need. Those for the proxy and the home link ask for these two themselves. */
 export const scopes: readonly Scope[] = ['records', 'blobs'];
 const redirectUri = `${origin}/`;
 
@@ -42,8 +42,9 @@ export class App {
     account: Account,
     domain: string,
     keep: (kept: Kept) => void = () => {},
+    rights = scopes,
   ): Promise<App> {
-    const scope = scopes.join(' ');
+    const scope = rights.join(' ');
     const { client_id } = await connection.read(RegistrationResponse, '/oauth/register', {
       method: 'POST',
       headers: { Origin: origin },

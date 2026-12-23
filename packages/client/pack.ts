@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Makes one file that an app in another repository can install: `pnpm --filter hestia-client pack-file`. JavaScript and
-// types, with hestia-protocol and hestia-vault inside, since none of the three is on npm. VERSION names a release.
+// types, with the packages of this repository it uses inside, since none of them is on npm. VERSION names a release.
 import { cp, mkdir, readdir, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import { $ } from 'bun';
 import client from './package.json';
 
 const root = join(import.meta.dir, '../..');
 const out = join(import.meta.dir, 'dist');
-const parts = ['client', 'vault', 'protocol'];
+const parts = ['client', 'vault', 'protocol', 'noise'];
 const version =
   process.env.VERSION || `${(await Bun.file(join(root, 'version.txt')).text()).trim()}-source`;
 
@@ -20,7 +20,7 @@ await mkdir(out);
 const own = (name: string) => name.startsWith('hestia-');
 const dependencies: Record<string, string> = {};
 for (const part of parts) {
-  const { dependencies: needs } = await Bun.file(
+  const { dependencies: needs = {} } = await Bun.file(
     join(root, 'packages', part, 'package.json'),
   ).json();
   for (const [name, wanted] of Object.entries<string>(needs)) {
@@ -33,6 +33,8 @@ const built = await Bun.build({
   outdir: out,
   target: 'browser',
   format: 'esm',
+  // So that the encryption of home links is loaded only by whoever uses one.
+  splitting: true,
   external: Object.keys(dependencies),
   banner: '// SPDX-License-Identifier: Apache-2.0',
 });
@@ -40,12 +42,15 @@ if (!built.success) throw new AggregateError(built.logs, 'The build failed.');
 
 // The types stay in files of their own, and find each other by path instead of by name.
 await $`pnpm exec tsc -p tsconfig.types.json --outDir ${join(out, 'types')}`.cwd(import.meta.dir);
+/** From a file in a package's `src` to where all packages lie. */
+const up = (name: string) => '../'.repeat(name.split(sep).length + 1);
 for (const part of parts) {
   const folder = join(out, 'types', part, 'src');
-  for (const name of await readdir(folder)) {
+  for (const name of await readdir(folder, { recursive: true })) {
+    if (!name.endsWith('.d.ts')) continue;
     const file = Bun.file(join(folder, name));
     const text = (await file.text())
-      .replace(/(['"])hestia-(vault|protocol)\1/g, "'../../$2/src/index.js'")
+      .replace(/(['"])hestia-(vault|protocol|noise)\1/g, `'${up(name)}$2/src/index.js'`)
       .replace(/(['"])(\.\.?\/[^'"]+)\.ts\1/g, "'$2.js'");
     await file.write(text);
   }

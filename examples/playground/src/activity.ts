@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // What goes to Hestia and what comes back, for the panel "Activity". An app does not need this; it is here so that one
-// can see for oneself that only ciphertext leaves the browser. It sits where the SDK takes a `fetch` of one's own.
+// can see for oneself what the server can read: nothing, but for the calls its own proxy makes. It sits where the SDK
+// takes a `fetch` of one's own.
 
 export interface Content {
   readonly bytes: number;

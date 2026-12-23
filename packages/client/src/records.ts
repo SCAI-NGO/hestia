@@ -83,6 +83,9 @@ export interface Records {
   idOf(collection: string, key: string): Promise<string>;
 }
 
+/** Where the SDK keeps what it needs itself. An app cannot use a name like it, and does not see what is there. */
+export const linkCollection = 'hestia.links';
+
 /** The number of `hestia-ref-v1`, which the server sees with each record. */
 const envelope = 1;
 
@@ -129,13 +132,21 @@ export function recordsOf(
   async function changes({ since, bodies = true }: { since: number; bodies?: boolean }) {
     const vault = await format();
     const nameOf = await nameIn(vault);
+    const own = toBase64url(await vault.collectionId(linkCollection));
+    const forApp = <R extends { collection: string }>(all: R[]) =>
+      all.filter(({ collection }) => collection !== own);
     if (!bodies) {
       const page = await raw.changes({ since, bodies });
-      const named = page.records.map((head) => ({ ...head, collection: nameOf(head.collection) }));
+      const named = forApp(page.records).map((head) => ({
+        ...head,
+        collection: nameOf(head.collection),
+      }));
       return { ...page, records: named };
     }
     const page = await raw.changes({ since });
-    const opened = page.records.map((record) => open(vault, record, nameOf(record.collection)));
+    const opened = forApp(page.records).map((record) =>
+      open(vault, record, nameOf(record.collection)),
+    );
     return { ...page, records: await Promise.all(opened) };
   }
 

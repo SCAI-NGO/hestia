@@ -65,6 +65,18 @@ The exact bytes are in the [format of `hestia-vault`](../packages/vault/README.m
 - [ ] After changing the key the old recovery key is gone. Say so, and offer a new one at once. If making one fails half way, the old one may be gone as well: say that too.
 - [ ] Say honestly what cannot be undone: a removed device keeps what it has read.
 
+**Services at home**
+
+- [ ] The link's key is stored encrypted and never shown again. Without the unlocked app there is no connection.
+- [ ] The connection is never replaced by another way without the person's say, least of all by one the server can read.
+- [ ] After a lost device you suggest a new link.
+
+**Calls to the internet**
+
+- [ ] You call a provider directly where it lets you, and tell people when Hestia's proxy will read along.
+- [ ] Once the person's own computer makes the calls, they never go to Hestia's proxy without the person's say, not even while it is away. The choice is stored encrypted, and a device refuses an older one than it has seen.
+- [ ] A redirect to another origin takes no keys along, neither the provider's nor Hestia's.
+
 **The app around it**
 
 - [ ] A strict Content Security Policy, no scripts from other addresses, dependencies pinned.

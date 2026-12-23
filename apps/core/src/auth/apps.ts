@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type { Database } from 'bun:sqlite';
 import type { AppRef, ConnectedApps } from 'hestia-protocol';
+import { forgetTargetsWithoutApp } from '../targets/targets.ts';
 
 /**
  * The apps this person has let in. An app is an address and a domain here, as on the approval page: each browser
@@ -34,4 +35,5 @@ export function endApp(
          AND client_id IN (SELECT id FROM clients WHERE origin = ?)`,
     )
     .run(seconds, userId, domain, origin);
+  forgetTargetsWithoutApp(control, userId, domain);
 }

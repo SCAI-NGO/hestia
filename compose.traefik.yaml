@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 
-# Hestia behind a Traefik that runs already, from a ready-made image. It needs no other file of this repository, only
+# Hestia behind a Traefik that runs already, from ready-made images. It needs no other file of this repository, only
 # HESTIA_HOST and, if yours differ, the settings below; README.md explains them. Neither the project nor the container
 # has a fixed name, so a second Hestia can run beside this one: give it a HESTIA_ROUTER and a project name of its own.
 services:
@@ -11,12 +11,18 @@ services:
       HESTIA_PUBLIC_URL: https://${HESTIA_HOST:?set HESTIA_HOST to the domain, without https://}
       HESTIA_BRAND_NAME: ${HESTIA_BRAND_NAME:-}
       HESTIA_MAX_BLOB_BYTES: ${HESTIA_MAX_BLOB_BYTES:-}
+      HESTIA_HOME_LINK: ${HESTIA_HOME_LINK:-}
+      HESTIA_PROXY: ${HESTIA_PROXY:-}
       HESTIA_HTTPS_ONLY: "true"
       # No port of its own: whoever could reach it past Traefik could choose the address their attempts count for.
       HESTIA_BEHIND_PROXY: "true"
     volumes:
       - hestia-data:/data
-    networks: [proxy]
+    # The second is for the relay and the proxy alone. A name of its own, since other stacks behind the same Traefik may have a `core`.
+    networks:
+      proxy:
+      inside:
+        aliases: [hestia-inside]
     labels:
       - traefik.enable=true
       - traefik.docker.network=${HESTIA_TRAEFIK_NETWORK:-traefik}
@@ -28,6 +34,7 @@ services:
       - traefik.http.routers.${HESTIA_ROUTER:-hestia}.middlewares=${HESTIA_ROUTER:-hestia}-compress
       # Not the live signal: it would wait until there is enough to compress.
       - traefik.http.middlewares.${HESTIA_ROUTER:-hestia}-compress.compress.excludedcontenttypes=text/event-stream
+      - traefik.http.routers.${HESTIA_ROUTER:-hestia}.service=${HESTIA_ROUTER:-hestia}
       - traefik.http.services.${HESTIA_ROUTER:-hestia}.loadbalancer.server.port=8080
     restart: unless-stopped
     # Generous, so that a fault cannot take the whole machine along.
@@ -41,7 +48,56 @@ services:
     security_opt:
       - no-new-privileges:true
 
+  # Passes home link traffic on, which it cannot read. It keeps nothing and asks core about everyone who comes.
+  link:
+    image: ${HESTIA_LINK_IMAGE:-ghcr.io/scai-ngo/hestia-link:prerelease}
+    environment:
+      HESTIA_CORE_URL: http://hestia-inside:8080
+    networks: [proxy, inside]
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=${HESTIA_TRAEFIK_NETWORK:-traefik}
+      # Longer than core's rule, so Traefik asks it first.
+      - traefik.http.routers.${HESTIA_ROUTER:-hestia}-link.rule=Host(`${HESTIA_HOST}`) && (Path(`/api/v1/link/connect`) || Path(`/link/connect`))
+      - traefik.http.routers.${HESTIA_ROUTER:-hestia}-link.entrypoints=${HESTIA_TRAEFIK_ENTRYPOINT:-websecure}
+      - traefik.http.routers.${HESTIA_ROUTER:-hestia}-link.tls.certresolver=${HESTIA_TRAEFIK_CERTRESOLVER:-letsencrypt}
+      - traefik.http.routers.${HESTIA_ROUTER:-hestia}-link.observability.accesslogs=false
+      - traefik.http.routers.${HESTIA_ROUTER:-hestia}-link.service=${HESTIA_ROUTER:-hestia}-link
+      - traefik.http.services.${HESTIA_ROUTER:-hestia}-link.loadbalancer.server.port=8080
+    restart: unless-stopped
+    mem_limit: 512m
+    pids_limit: 200
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+  # Makes the calls that a browser refuses to make, to addresses the person has approved. It keeps nothing.
+  proxy:
+    image: ${HESTIA_PROXY_IMAGE:-ghcr.io/scai-ngo/hestia-proxy:prerelease}
+    environment:
+      HESTIA_CORE_URL: http://hestia-inside:8080
+    networks: [proxy, inside]
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=${HESTIA_TRAEFIK_NETWORK:-traefik}
+      # Longer than core's rule, so Traefik asks it first.
+      - traefik.http.routers.${HESTIA_ROUTER:-hestia}-proxy.rule=Host(`${HESTIA_HOST}`) && Path(`/api/v1/proxy`)
+      - traefik.http.routers.${HESTIA_ROUTER:-hestia}-proxy.entrypoints=${HESTIA_TRAEFIK_ENTRYPOINT:-websecure}
+      - traefik.http.routers.${HESTIA_ROUTER:-hestia}-proxy.tls.certresolver=${HESTIA_TRAEFIK_CERTRESOLVER:-letsencrypt}
+      - traefik.http.routers.${HESTIA_ROUTER:-hestia}-proxy.observability.accesslogs=false
+      - traefik.http.routers.${HESTIA_ROUTER:-hestia}-proxy.service=${HESTIA_ROUTER:-hestia}-proxy
+      - traefik.http.services.${HESTIA_ROUTER:-hestia}-proxy.loadbalancer.server.port=8080
+    restart: unless-stopped
+    mem_limit: 512m
+    pids_limit: 200
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
 networks:
+  inside:
   proxy:
     external: true
     name: ${HESTIA_TRAEFIK_NETWORK:-traefik}

@@ -4,7 +4,9 @@ RUN npm install -g pnpm@10.32.1
 WORKDIR /src
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./
 COPY apps/core apps/core
-COPY packages packages
+COPY apps/net apps/net
+COPY apps/ui apps/ui
+COPY packages/protocol packages/protocol
 RUN pnpm --filter "hestia-web..." install --frozen-lockfile && pnpm --filter hestia-web build
 # Of the pages, only what was built belongs into the image.
 RUN pnpm --filter hestia-core deploy --prod --legacy /out \

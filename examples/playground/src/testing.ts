@@ -3,8 +3,10 @@
 import type {
   DeviceCode,
   Hestia,
+  Home,
   OpenedRecord,
   Proof,
+  Service,
   VaultState,
   Write,
   Written,
@@ -166,6 +168,9 @@ export class FakeServer {
   }
 }
 
+const answering = (async (input: RequestInfo | URL) =>
+  new Response(`hello from ${new Request(input).url}`)) as typeof fetch;
+
 export class FakeDevice implements Hestia {
   readonly #server: FakeServer;
   #state: VaultState;
@@ -206,6 +211,52 @@ export class FakeDevice implements Hestia {
         return { ...page, records: heads };
       })) as Hestia['records']['changes'],
     idOf: async (collection, key) => `${collection}/${key}`,
+  };
+  /** Set by a test that has a home. */
+  homes: readonly Home[] = [];
+  /** Addresses that the person has allowed. */
+  readonly allowed = new Set<string>();
+  route = 'hestia';
+  /** How an address on the internet answers. */
+  answering: typeof fetch = answering;
+  readonly link: Hestia['link'] = {
+    add: async (code) => {
+      const [home] = this.homes;
+      if (!home || code !== 'hestia-link:synthetic') throw fail('bad_code');
+      this.homes = [{ ...home, linked: true }];
+      this.route = home.id;
+      return { ...home, linked: true };
+    },
+    homes: async () => this.#open(() => [...this.homes]),
+    remove: async (id) => {
+      this.homes = this.homes.map((home) => (home.id === id ? { ...home, linked: false } : home));
+    },
+  };
+  readonly services = async (): Promise<Service[]> =>
+    this.homes
+      .filter(({ linked }) => linked)
+      .map((home) => ({
+        id: 's',
+        name: 'Ollama',
+        classes: ['llm::ollama'],
+        home,
+        url: 'https://s.home.invalid',
+        fetch: answering,
+        WebSocket,
+      }));
+  readonly proxy: Hestia['proxy'] = {
+    routes: async () =>
+      [
+        ...this.homes
+          .filter(({ linked }) => linked)
+          .map(({ id, name, online }) => ({ id, name, online, readsTraffic: false })),
+        { id: 'hestia', name: 'Hestia', online: true, readsTraffic: true },
+      ].map((route) => ({ ...route, chosen: route.id === this.route })),
+    use: async (id) => {
+      this.route = id;
+    },
+    ask: async (origin) => (this.allowed.has(origin) ? 'approved' : 'waiting'),
+    fetch: ((...asked: Parameters<typeof fetch>) => this.answering(...asked)) as typeof fetch,
   };
   readonly blobs: Hestia['blobs'] = {
     upload: async (key, content, options) =>

@@ -6,5 +6,10 @@
     "emitDeclarationOnly": true,
     "rootDir": ".."
   },
-  "include": ["src/index.ts", "../vault/src/index.ts", "../protocol/src/index.ts"]
+  "include": [
+    "src/index.ts",
+    "../vault/src/index.ts",
+    "../protocol/src/index.ts",
+    "../noise/src/index.ts"
+  ]
 }

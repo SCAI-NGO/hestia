@@ -2,17 +2,17 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 
 # Starts compose.traefik.yaml behind a throwaway Traefik and checks what differs from Caddy (compose-check.sh does the
-# rest). It takes the image hestia-core as it is.
+# rest). It takes the images hestia-core, hestia-link and hestia-proxy as they are.
 #
 # Not checked: a real certificate. This Traefik makes one of its own.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 unset COMPOSE_FILE COMPOSE_PROFILES COMPOSE_PROJECT_NAME
-unset HESTIA_IMAGE HESTIA_BRAND_NAME HESTIA_TRAEFIK_ENTRYPOINT HESTIA_TRAEFIK_CERTRESOLVER
+unset HESTIA_HOME_LINK HESTIA_PROXY HESTIA_IMAGE HESTIA_BRAND_NAME HESTIA_TRAEFIK_ENTRYPOINT HESTIA_TRAEFIK_CERTRESOLVER
 
 project="hestia-traefik-check-$$"
 work=$(mktemp -d)
-export HESTIA_HOST=localhost HESTIA_IMAGE=hestia-core HESTIA_ROUTER=$project HESTIA_TRAEFIK_NETWORK=$project
+export HESTIA_HOST=localhost HESTIA_IMAGE=hestia-core HESTIA_LINK_IMAGE=hestia-link HESTIA_PROXY_IMAGE=hestia-proxy HESTIA_ROUTER=$project HESTIA_TRAEFIK_NETWORK=$project
 compose() { docker compose -p "$project" --env-file /dev/null -f compose.traefik.yaml "$@"; }
 
 step() { echo "- $*"; }
@@ -61,8 +61,8 @@ for _ in $(seq 40); do
 done
 grep -q ' 200 ' "$work/answer" || fail "no answer: $(cat "$work/answer")"
 
-step "core has no port on this machine"
-[ -z "$(docker port "$(compose ps -q core)")" ] || fail "core is published"
+step "core, link and proxy have no port on this machine"
+for name in core link proxy; do [ -z "$(docker port "$(compose ps -q "$name")")" ] || fail "$name is published"; done
 
 step "someone creates the account, and an app sends a file's largest part"
 compose logs --no-log-prefix core >"$work/log"
@@ -75,6 +75,12 @@ in_browser pauseWhileSending
 
 step "an app hears of a change within two seconds"
 in_browser hearOfChange
+
+step "an app and a computer at home reach each other through the relay"
+in_browser reachHome
+
+step "the proxy goes where the person allows it, takes large requests, and never into this machine's own network"
+in_browser callThroughProxy
 
 step "a forged X-Forwarded-For does not lift the limit on attempts"
 in_browser forgeAddresses

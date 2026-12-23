@@ -19,6 +19,8 @@ export class Told extends Error {}
 /** An error as the person should read it. `code` says what an app can do about it. */
 export function inWords(error: unknown): string {
   if (error instanceof HestiaError) return words[error.code] ?? error.message;
+  // How a `fetch` through the SDK fails: as the browser's own does, with the reason inside.
+  if (error instanceof TypeError && error.cause instanceof HestiaError) return error.cause.message;
   if (error instanceof Told) return error.message;
   // Not a fault: the person has stopped it.
   if (error instanceof DOMException && error.name === 'AbortError') return 'Stopped.';

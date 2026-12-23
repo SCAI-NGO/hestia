@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type { Database } from 'bun:sqlite';
 import { removeExpired } from '../envelopes/store.ts';
+import { forgetUnusedHomes } from '../homes/homes.ts';
 import { endIdleGrants } from '../oauth/tokens.ts';
+import { forgetUnansweredTargets } from '../targets/targets.ts';
 import type { TenantPool } from './pool.ts';
 
 /**
@@ -11,6 +13,8 @@ import type { TenantPool } from './pool.ts';
 export function tidy(control: Database, tenants: TenantPool, now: () => number): void {
   const seconds = Math.floor(now() / 1000);
   endIdleGrants(control, seconds);
+  forgetUnusedHomes(control, seconds);
+  forgetUnansweredTargets(control, seconds);
   const organisations = control.query<{ id: string }, []>('SELECT id FROM organisations').all();
   for (const { id } of organisations) {
     tenants.use(id, (db) => {

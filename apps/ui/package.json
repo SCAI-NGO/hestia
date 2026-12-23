@@ -1,0 +1,27 @@
+{
+  "name": "hestia-ui",
+  "version": "0.0.0",
+  "private": true,
+  "description": "What the pages of Hestia and of the program at home share: colours, fonts, shapes and forms.",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./request": "./src/request.ts",
+    "./index.css": "./src/index.css"
+  },
+  "scripts": {
+    "typecheck": "tsc"
+  },
+  "dependencies": {
+    "@fontsource/ibm-plex-mono": "5.3.2",
+    "@fontsource/ibm-plex-sans": "5.3.1",
+    "hestia-protocol": "workspace:*",
+    "react": "19.3.1",
+    "tailwindcss": "4.3.5",
+    "valibot": "1.6.0"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.4"
+  }
+}

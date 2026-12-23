@@ -1,6 +1,4 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-
-// The browser's half of OPAQUE: the password never leaves this file, not even hashed.
 import {
   keyStretching,
   type LoginFinishRequest,
@@ -10,8 +8,10 @@ import {
   type SetupStartRequest,
   SetupStartResponse,
 } from 'hestia-protocol';
+// The browser's half of OPAQUE: the password never leaves this file, not even hashed.
+// Not the whole of hestia-ui: tools/probe uses this file, too, and has no pages.
+import { Failure, post } from 'hestia-ui/request';
 import * as v from 'valibot';
-import { Failure, post } from './api.ts';
 
 /** Loads the library, half a megabyte of WebAssembly, apart from the page. The forms call it early, to have it ready. */
 export async function loadOpaque() {

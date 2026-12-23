@@ -4,7 +4,7 @@
 # Starts the whole stack as the README does, in a project of its own on free ports, and checks what people rely on.
 #
 #   tools/compose-check.sh              builds the images first
-#   tools/compose-check.sh --no-build   takes hestia-core, hestia-caddy and the two example images as they are
+#   tools/compose-check.sh --no-build   takes hestia-core, hestia-link, hestia-proxy, hestia-caddy and the two example images as they are
 #
 # The server must name VERSION, or what a build from source calls itself.
 set -euo pipefail
@@ -15,7 +15,7 @@ if [ "${1:-}" = --no-build ]; then build=--no-build; fi
 
 # Settings of whoever runs this must not change what is checked; .env is left out below.
 unset COMPOSE_FILE COMPOSE_PROFILES COMPOSE_PROJECT_NAME
-unset HESTIA_PUBLIC_URL HESTIA_LOCAL_PORT HESTIA_BRAND_NAME
+unset HESTIA_PUBLIC_URL HESTIA_LOCAL_PORT HESTIA_BRAND_NAME HESTIA_HOME_LINK HESTIA_PROXY
 
 free_port() {
   local port
@@ -139,6 +139,12 @@ core=$(compose ps -q core)
 [ "$(compose exec -T core id -u)" != 0 ] || fail "core runs as root"
 if compose exec -T core sh -c 'echo x > /app/x' 2>/dev/null; then fail "core can change its own code"; fi
 
+for name in link proxy; do
+  container=$(compose ps -q "$name")
+  [ -z "$(docker port "$container")" ] || fail "$name is published: $(docker port "$container")"
+  [ "$(compose exec -T "$name" id -u)" != 0 ] || fail "$name runs as root"
+done
+
 step "the data is readable for the server's user only"
 [ "$(compose exec -T core stat -c %a /data)" = 700 ] || fail "/data is open to others"
 open=$(compose exec -T core find /data -perm /077)
@@ -163,6 +169,12 @@ in_browser pauseWhileSending
 
 step "an app hears of a change within two seconds"
 in_browser hearOfChange
+
+step "an app and a computer at home reach each other through the relay"
+in_browser reachHome
+
+step "the proxy goes where the person allows it, takes large requests, and never into this machine's own network"
+in_browser callThroughProxy
 
 step "a forged X-Forwarded-For does not lift the limit on attempts"
 in_browser forgeAddresses
@@ -194,7 +206,7 @@ expect_status 413 "$work/too-large"
 expect_status 413 "$work/too-large" -H 'Transfer-Encoding: chunked'
 
 step "a changed Caddyfile takes effect with the README's update command"
-sed -i.bak 's/^\tencode zstd gzip$/&\n\theader X-Changed yes/' "$work/caddy/Caddyfile"
+sed -i.bak 's/^\tencode @hestia zstd gzip$/&\n\theader X-Changed yes/' "$work/caddy/Caddyfile"
 docker rm -f "$project-stand-in" >/dev/null
 # The new image takes the name of the first, which would stay behind without one.
 docker tag "$project-caddy" "$project-caddy:first"

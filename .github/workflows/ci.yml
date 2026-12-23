@@ -42,3 +42,23 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm build
       - run: pnpm test
+
+  e2e:
+    name: The whole way in three browsers
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Has the browsers and all they need, so nothing is installed. Its version must be that of @playwright/test in
+    # e2e/package.json. It brings Node as well.
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
+      # Chromium runs out of shared memory without it.
+      options: --ipc=host
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: npm install -g pnpm@10.32.1 bun@1.4.5
+      - run: pnpm install --frozen-lockfile
+      # Nothing is uploaded, also after a failure: it could hold passwords, tokens and notes.
+      - run: pnpm e2e
+        env:
+          # Firefox refuses to start as root in a home folder that belongs to someone else, as GitHub's does.
+          HOME: /root

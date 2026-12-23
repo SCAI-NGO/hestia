@@ -1,0 +1,16 @@
+{
+  "name": "hestia-e2e",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Browser tests that walk the whole way: set up, connect an app, save and load.",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc",
+    "e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/node": "26.6.12"
+  }
+}

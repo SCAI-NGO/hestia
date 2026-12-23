@@ -13,7 +13,8 @@
     "licences": "bun tools/licences/check.ts",
     "typecheck": "tsc -p tools && pnpm -r typecheck",
     "build": "pnpm -r build",
-    "test": "bun test tools && pnpm -r test"
+    "test": "bun test tools && pnpm -r test",
+    "e2e": "pnpm build && pnpm --filter hestia-e2e e2e"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",

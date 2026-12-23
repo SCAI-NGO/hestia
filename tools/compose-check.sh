@@ -195,5 +195,7 @@ published=$(HESTIA_PUBLIC_URL=https://hestia.example.org server | grep 'publishe
 if server >/dev/null 2>&1; then fail "a server starts without HESTIA_PUBLIC_URL"; fi
 # The settings as Compose passes them on, given to core itself.
 https_only=$(HESTIA_PUBLIC_URL=http://localhost server | sed -n 's/.*HESTIA_HTTPS_ONLY: "\(.*\)"/\1/p')
-if docker run --rm -e HESTIA_PUBLIC_URL=http://localhost -e HESTIA_HTTPS_ONLY="$https_only" hestia-core >"$work/log" 2>&1; then fail "a server starts without https"; fi
+# A server that does start would run for ever: the time limit is inside the container, so that this ends the server too.
+if docker run --rm -e HESTIA_PUBLIC_URL=http://localhost -e HESTIA_HTTPS_ONLY="$https_only" hestia-core \
+  timeout 20 bun src/main.ts >"$work/log" 2>&1; then fail "a server starts without https"; fi
 grep -q 'must start with https://' "$work/log" || fail "a server without https does not say what is wrong"

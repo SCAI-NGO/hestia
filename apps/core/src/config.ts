@@ -52,7 +52,9 @@ function publicUrl(value: string | undefined, httpsOnly: boolean): URL {
     throw new Error('HESTIA_PUBLIC_URL must use https (http only for localhost and 127.0.0.1)');
   }
   // Caddy takes the same text as its address, and reads a slash, a capital or a missing one differently from us.
-  if (value !== url.origin) {
+  // Port 80 spelled out is the exception, as Compose always writes the port. Only a local address gets here with http.
+  const withPort = url.protocol === 'http:' && !url.port ? `${url.origin}:80` : url.origin;
+  if (value !== url.origin && value !== withPort) {
     throw new Error(`HESTIA_PUBLIC_URL must be exactly ${url.origin}`);
   }
   return url;

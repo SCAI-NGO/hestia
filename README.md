@@ -101,6 +101,7 @@ After that you can delete the folder.
 | `packages/client` | The client library for web apps, `hestia-client`: signing in and records so far ([how to use it](packages/client/README.md)) | Apache-2.0 |
 | `examples/notes` | An example app on an origin of its own: one note, encrypted in the browser ([how it works](examples/notes/README.md)) | Apache-2.0 |
 | `compose.yaml`, `compose.server.yaml`, `caddy` | Starting it all: Hestia behind [Caddy](https://caddyserver.com), which does https | AGPL-3.0-only |
+| `e2e` | Browser tests of the whole way, from setting up to a saved note | AGPL-3.0-only |
 | `tools` | Checks for the build | AGPL-3.0-only |
 | `spikes` | Throwaway experiments, not product code; results in [docs/spikes/](docs/spikes/) | Apache-2.0 |
 | `docs` | Design, decisions, spike results, plans | |
@@ -113,7 +114,8 @@ You need [Bun](https://bun.sh) 1.4.5 exactly, Node 26 and pnpm 10.32.1; [mise](h
 
 ```sh
 pnpm install
-pnpm check                       # lint, licences, types, builds and tests: what CI runs
+pnpm check                       # lint, licences, types, builds and tests
+pnpm e2e                         # the whole way in three browsers; see below
 pnpm build                       # the server's pages into apps/core/web/dist, the example into examples/notes/dist
 HESTIA_PUBLIC_URL=http://localhost:8080 HESTIA_DATA_DIR="$PWD/data" pnpm --filter hestia-core start
 ```
@@ -122,7 +124,18 @@ The server prints a **setup token** when it starts, until someone has created th
 
 To see an app use it, run `pnpm --filter notes-example dev` beside it and open `http://localhost:5173`.
 
+`pnpm e2e` builds everything and walks the whole way in Chromium, Firefox and WebKit, each test with a server of its own. It is not part of `pnpm check`, since it needs [Playwright's](https://playwright.dev) browsers. Get them once with `pnpm --filter hestia-e2e exec playwright install --with-deps` (`--with-deps` is for Linux and asks for root). `HESTIA_E2E_CHROMIUM` takes the path of a Chromium you have already, and `pnpm e2e --project chromium` runs that one alone.
+
 `tools/compose-check.sh` starts the whole stack in Docker, beside one that is already running, and checks it: the pages, the account over a restart, the limits, and that no request ends up in the log.
+
+CI runs all three on every pull request that changes code.
+
+**What is tested, and what is not.** In all three browsers: setting up, signing in, allowing and declining an app, saving and loading over a reload and over a restart of the server, several tabs at once, two apps on one domain and on different ones, and that neither note nor password reaches the server. Not tested:
+
+- **Safari, and any phone or tablet.** WebKit on Linux is close to Safari, but it is not Safari.
+- **The browsers against the stack in Docker, or over https.** They talk to the server directly, on `http://localhost`; `compose-check.sh` tries Caddy without a browser.
+- **A real server with a domain and its certificate.**
+- **Password managers and screen readers.**
 
 ## Configuration
 

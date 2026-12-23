@@ -47,6 +47,9 @@ Every `HestiaError` is shown in words at the panel that caused it. An ended acce
 - Playwright: connect, create a vault, write, a second device receives it, a conflict, a file, lock and unlock.
 - Checked by hand with screenshots at 380 and 1280 px, light and dark.
 
-## Open until the SDK is settled
+## What came out differently
 
-The names of the calls for the vault and for files. The panels follow the SDK; where it lacks something the page needs, that is a finding for the SDK.
+- The SDK encrypts by itself and brings the vault, so `vault.ts` is short: most of it is one call each.
+- A draft of a note is kept on the device, sealed, to show `vault.seal` and `vault.open`.
+- When another device has changed the key, the SDK leaves the vault open for what lies on the device. The page locks it and asks for the new key, since it keeps nothing else there.
+- `records.get` and `idOf` are not used: the page always has the contents. The command line tool tries them.

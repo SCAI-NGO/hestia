@@ -1,6 +1,6 @@
 # Hestia
 
-A small self-hosted server that keeps encrypted data for any web app, handles login, relays API calls that browsers block, and lets people reach services on their own computers at home. What an app encrypts before it sends it, Hestia cannot read. The client library, `hestia-client`, encrypts everything; an app that does without it has to do so itself.
+A small self-hosted server that keeps encrypted data for any web app, handles login, makes API calls that browsers block, and lets people reach services on their own computers at home. What an app encrypts before it sends it, Hestia cannot read. The client library, `hestia-client`, encrypts everything; an app that does without it has to do so itself.
 
 > **Status: before the first release.** One person can claim a new server, sign in and let apps in. Apps keep encrypted records and files there, in step on all of the person's devices; an example app shows it with one note. Nobody outside the project has audited it ([our own audit](docs/audits/2026-12-23-before-0.1.0-pre.1.md)), there is no backup yet, and a later version may not read today's data. **Made-up data only.**
 
@@ -94,7 +94,7 @@ If [Traefik](https://traefik.io) 3.6 or newer already answers ports 80 and 443 o
 
 To update, `docker compose pull && docker compose up -d`; without the first, Docker keeps the image it has.
 
-`HESTIA_IMAGE` and `HESTIA_LINK_IMAGE` pin a version, best with its digest. A second Hestia on the same machine, for trying things out, takes the same file with its own project name, `HESTIA_HOST` and `HESTIA_ROUTER`.
+`HESTIA_IMAGE`, `HESTIA_LINK_IMAGE` and `HESTIA_PROXY_IMAGE` pin a version, best with its digest. A second Hestia on the same machine, for trying things out, takes the same file with its own project name, `HESTIA_HOST` and `HESTIA_ROUTER`.
 
 **Three things are Traefik's own settings,** and this file cannot make them:
 
@@ -107,6 +107,14 @@ Traefik's access log leaves Hestia out, because it would hold addresses and quer
 ## Services at home
 
 To let your apps use Ollama or an MCP server on your own computer, run a small program there: **[the program at home](docs/home-link.md)**. Hestia passes on what it cannot read.
+
+## Calls to the internet
+
+Many APIs do not answer a web page. Hestia can make such calls for an app, once you have allowed the address on your account page. **It sees what passes, keys included,** and keeps nothing of it. Whoever runs or hosts the server could look on. `HESTIA_PROXY=off` switches it off.
+
+If the app is linked with your computer at home, that one makes the calls instead, and Hestia cannot read them. While it is away the calls fail; they never go to Hestia by themselves.
+
+Neither calls an address inside its own network.
 
 ## Stop, update, remove
 
@@ -135,7 +143,9 @@ After that you can delete the folder.
 | `apps/core` | The server: so far the account (`/auth/…`), connecting apps (`/.well-known/…`, `/oauth/…`), their records (`/api/v1/records/batch`, `/get` and `/changes`), files (`/api/v1/blobs`), a live signal when something changes (`/api/v1/events`), key envelopes (`/api/v1/envelopes`), ending all other accesses (`/api/v1/connections/end-others`) and `GET /healthz` | AGPL-3.0-only |
 | `apps/core/web` | The server's own pages: set up, sign in and approve an app | AGPL-3.0-only |
 | `apps/link` | The relay of the home link: passes on what it cannot read, and keeps nothing | AGPL-3.0-only |
-| `apps/sidecar` | The program at home: holds the line to Hestia, and lets in the apps you linked. With pages of its own in `apps/sidecar/web` | AGPL-3.0-only |
+| `apps/proxy` | Makes the calls that browsers block, to addresses the person has allowed (`/api/v1/proxy`), and keeps nothing | AGPL-3.0-only |
+| `apps/net` | Where a proxy may go, and which headers it passes on; for Hestia's and the one at home | AGPL-3.0-only |
+| `apps/sidecar` | The program at home: holds the line to Hestia, and lets in the apps you linked. Also makes calls to the internet for them. With pages of its own in `apps/sidecar/web` | AGPL-3.0-only |
 | `apps/ui` | Colours, fonts, shapes and forms that both sets of pages share | AGPL-3.0-only |
 | `packages/protocol` | The list of service classes and the wire format, as far as it exists | Apache-2.0 |
 | `packages/client` | The client library for web apps, `hestia-client`: signing in, the key, encrypted records and files ([how to use it](packages/client/README.md)) | Apache-2.0 |
@@ -150,8 +160,6 @@ After that you can delete the folder.
 | `tools`, the rest | Checks for the build | AGPL-3.0-only |
 | `spikes` | Throwaway experiments, not product code; results in [docs/spikes/](docs/spikes/) | Apache-2.0 |
 | `docs` | Design, decisions, spike results, plans | |
-
-The proxy gets its folder when its first code is written.
 
 ## Development
 
@@ -175,7 +183,7 @@ To see an app use it, run `pnpm --filter notes-example dev` beside it and open `
 
 `pnpm probe all --throwaway` starts an empty Hestia, tries every function, measures how fast they are and removes it again, in about a minute and without Docker or a browser. The same tool works against your own server: see [tools/probe](tools/probe/README.md).
 
-`tools/traefik-check.sh` does the same for `compose.traefik.yaml`, behind a Traefik of its own; it takes the images `hestia-core` and `hestia-link` as they are.
+`tools/traefik-check.sh` does the same for `compose.traefik.yaml`, behind a Traefik of its own; it takes the images `hestia-core`, `hestia-link` and `hestia-proxy` as they are.
 
 `tools/sidecar-check.sh` starts Hestia and the program at home, and lets an app use a service through both. It takes their images as they are, `hestia-sidecar` too ([how to build it](docs/home-link.md#from-source)).
 
@@ -183,13 +191,14 @@ To see an app use it, run `pnpm --filter notes-example dev` beside it and open `
 
 CI runs all six on every pull request that changes code.
 
-**What is tested, and what is not.** In all three browsers: setting up, signing in, allowing and declining an app, saving and loading over a reload and over a restart of the server, several tabs at once, two devices with a code, signing the others out and coming back with the recovery key, two apps on one domain and on different ones, and that neither note nor password reaches the server. The home link, with the official libraries of OpenAI, Ollama and MCP against made-up services, and that Hestia sees nothing of what they say. Passkeys only in Chromium, with a simulated one. Not tested:
+**What is tested, and what is not.** In all three browsers: setting up, signing in, allowing and declining an app, saving and loading over a reload and over a restart of the server, several tabs at once, two devices with a code, signing the others out and coming back with the recovery key, two apps on one domain and on different ones, and that neither note nor password reaches the server. The home link, with the official libraries of OpenAI, Ollama and MCP against made-up services, and that Hestia sees nothing of what they say. Both ways of the proxy, with a made-up internet. Passkeys only in Chromium, with a simulated one. Not tested:
 
 - **Real passkeys,** on a phone, a security key or in a password manager. Whether one can protect a key differs; the app says so when it cannot.
 
 - **Safari, and any phone or tablet.** WebKit on Linux is close to Safari, but it is not Safari.
 - **The browsers against the stack in Docker, or over https.** They talk to the server directly, on `http://localhost`; `compose-check.sh` tries Caddy without a browser.
 - **A real server with a domain and its certificate,** with Caddy or with Traefik.
+- **A call by either proxy to a real address on the internet.** The tests have only made-up ones; the check of certificates and of addresses is tested apart from that.
 - **Password managers and screen readers.**
 
 ## Configuration
@@ -202,13 +211,14 @@ With Docker Compose the settings go into a file `.env`; [`.env.example`](.env.ex
 | `HESTIA_PUBLIC_URL` | The address people open. On a server `https://` and the domain. | `http://localhost:` and the port |
 | `HESTIA_LOCAL_PORT` | The port on your own computer | `8080` |
 | `HESTIA_HOST` | Behind Traefik, instead of `HESTIA_PUBLIC_URL`: the domain alone | none, required there |
-| `HESTIA_IMAGE`, `HESTIA_LINK_IMAGE` | Behind Traefik: which images run. Keep both at the same version | `ghcr.io/scai-ngo/hestia-core:prerelease`, `…/hestia-link:prerelease` |
+| `HESTIA_IMAGE`, `HESTIA_LINK_IMAGE`, `HESTIA_PROXY_IMAGE` | Behind Traefik: which images run. Keep all at the same version | `ghcr.io/scai-ngo/hestia-core:prerelease`, `…/hestia-link:prerelease`, `…/hestia-proxy:prerelease` |
 | `HESTIA_TRAEFIK_NETWORK`, `HESTIA_TRAEFIK_ENTRYPOINT`, `HESTIA_TRAEFIK_CERTRESOLVER` | What they are called in your Traefik | `traefik`, `websecure`, `letsencrypt` |
 | `HESTIA_ROUTER` | The name of this Hestia in Traefik; a second one needs another | `hestia` |
 | `HESTIA_BRAND_NAME` | The name people see | `Hestia` |
 | `HESTIA_METRICS_PORT` | With `compose.metrics.yaml`: the port for [metrics](#metrics) on this computer | `9464` |
 | `HESTIA_MAX_BLOB_BYTES` | The largest file an app may store, in bytes | `1073741824` (1 GiB) |
 | `HESTIA_HOME_LINK` | `off` if nobody shall reach their own computers through this server | `on` |
+| `HESTIA_PROXY` | `off` if this server shall make no calls for apps | `on` |
 
 The server itself, started without Compose, reads these. Compose sets all but the name for you.
 
@@ -220,6 +230,7 @@ The server itself, started without Compose, reads these. Compose sets all but th
 | `HESTIA_BRAND_NAME` | The name people see | `Hestia` |
 | `HESTIA_MAX_BLOB_BYTES` | The largest file an app may store, in bytes | `1073741824` (1 GiB) |
 | `HESTIA_HOME_LINK` | `off` leaves out everything for home links | `on` |
+| `HESTIA_PROXY` | `off` leaves out everything for the proxy, `apps/proxy`, a program of its own | `on` |
 | `HESTIA_HTTPS_ONLY` | `true` refuses an `http` address for `localhost` too, as `compose.server.yaml` has it | `false` |
 | `HESTIA_BEHIND_PROXY` | `true` behind a reverse proxy: attempts are then counted by the last address in `X-Forwarded-For`. Without a proxy leave it off, or anyone can choose their address. | `false` |
 | `HESTIA_METRICS_LISTEN` | Address and port to answer with [metrics](#metrics) at, such as `127.0.0.1:9464`. There is no password: keep it off the network. | none, metrics are off |

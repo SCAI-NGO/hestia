@@ -9,7 +9,7 @@ export function ActivityLog({ activity }: { activity: Activity }) {
   return (
     <Panel
       title="Activity"
-      intro="Every request this page has sent to Hestia, newest first. Open one to see what the server gets to see. Nothing about signing in is recorded but that it happened."
+      intro="Every request this page has sent to Hestia, newest first. Open one to see what the server gets to see: ciphertext, unless Hestia makes a call to the internet for the app. What goes to your computer at home takes a line of its own and is not listed. Nothing about signing in is recorded but that it happened."
       sources={{ 'src/activity.ts': source }}
     >
       {entries.length === 0 ? (

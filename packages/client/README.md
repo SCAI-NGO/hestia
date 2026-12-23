@@ -14,7 +14,7 @@ import { createHestia } from 'hestia-client';
 const hestia = createHestia({
   server: 'https://hestia.example', // typed by the person
   app: { name: 'Notes', domain: 'example.notes' },
-  scopes: ['records'], // and 'blobs' for files, 'link' for services at home
+  scopes: ['records'], // and 'blobs' for files, 'link' for services at home, 'proxy' for calls
   collections: ['notes'], // every one the app uses
 });
 
@@ -164,6 +164,24 @@ Ask by class, never by name. What the person has entered as an address is the sa
 - **The official libraries** of OpenAI, Ollama (`ollama/browser`) and MCP run unchanged this way, streaming and giving up included. Those of MCP bring Zod, which tries to make code from text; if your policy forbids that, load a module with `config({ jitless: true })` from `zod` before them, or the browser reports each try.
 - **The app can do whatever the service lets it do.** With Ollama this includes deleting models. The person decides at home which services an app gets.
 
+## Calls to the internet
+
+Many APIs do not answer a web page. With the right `proxy`, Hestia calls them for the app; with `link`, the person's own computer does. Ask for both, and people can choose. If a provider does answer browsers, call it directly.
+
+```ts
+if ((await hestia.proxy.ask('https://api.example.com')) === 'waiting') {
+  // The person has to allow it, in Hestia or at home. Tell them, and try again later.
+}
+const answer = await hestia.proxy.fetch('https://api.example.com/v1/models', { headers });
+```
+
+- **`proxy.fetch`** behaves as the browser's own, for any `https` address the person has allowed, so libraries can take it. A request holds 64 MiB at most, an answer streams. Cookies are not sent. There are no WebSockets.
+- **`proxy.routes()`** says who can make the calls and which one is `chosen`. `readsTraffic` is true for Hestia: **it sees everything, keys included.** Show that to people.
+- **The first home the app is linked with makes the calls from then on,** for all devices. `proxy.use(id)` changes it.
+- **There is no way back by itself.** If the chosen home is away, `fetch` fails with `home_offline`; if its link was removed, with `not_linked`. Only `use` leads to Hestia again. Ask the person first.
+- **Allowed is allowed there:** Hestia and the home each have their own list, so ask again after a change.
+- **A redirect** is followed if the new address is allowed too. To another origin only harmless headers go along, so no key does.
+
 ## Limits
 
 These are exported, so that an app can split its work before it writes:
@@ -196,6 +214,7 @@ Everything the package throws on purpose is a `HestiaError`; `message` can be sh
 | `bad_code` | A code or recovery key that is mistyped, used up, too old or no longer valid | Ask for a new one |
 | `key_changed`, `other_vault` | This device was removed; or its key belongs to other data than the server has | `join` or `restore` |
 | `home_offline` | The computer at home is off, or its program is not running | Say so; try again later |
+| `target_not_approved` | The person has not allowed this address yet | `proxy.ask`, and tell them where to allow it |
 | `not_linked` | The link was deleted at home, or this service was taken out of it | Offer to link again |
 | `unreadable` | A file that was changed or damaged | Tell the person |
 | `refused` | Anything else, also an answer that does not fit what was asked; the message says why | Usually a mistake in the app, or the wrong address |

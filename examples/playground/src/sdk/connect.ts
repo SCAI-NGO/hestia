@@ -33,7 +33,7 @@ export const creator =
     createHestia({
       server,
       app: { name: 'Playground', domain: 'example.playground' },
-      scopes: ['records', 'blobs'],
+      scopes: ['records', 'blobs', 'link', 'proxy'],
       collections: ['notes', 'files'],
       store,
       fetch: fetchWith as typeof fetch,

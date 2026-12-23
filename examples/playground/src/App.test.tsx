@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 // SPDX-License-Identifier: Apache-2.0
+
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { TokenStore, VaultState } from 'hestia-client';
+import { HestiaError } from 'hestia-client';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { App } from './App.tsx';
 import { Activity } from './activity.ts';
@@ -24,8 +26,8 @@ const storage: TokenStore = {
   delete: async (key) => void entries.delete(key),
 };
 
-async function open(state: VaultState = 'unlocked'): Promise<FakeDevice> {
-  const hestia = await server.device(state);
+async function open(state: VaultState = 'unlocked', device?: FakeDevice): Promise<FakeDevice> {
+  const hestia = device ?? (await server.device(state));
   const connection = { hestia, server: 'https://hestia.example', signedIn: true, vault: state };
   render(
     <App
@@ -180,4 +182,42 @@ test('an access that has ended leads back to connecting', async () => {
   expect(await screen.findByRole('button', { name: 'Connect' })).toBeTruthy();
   expect((await screen.findByRole('alert')).textContent).toContain('access has ended');
   expect(screen.queryByRole('region', { name: 'Notes' })).toBeNull();
+});
+
+test('a home is linked and asked, and makes the calls to the internet from then on', async () => {
+  const device = await server.device();
+  device.homes = [{ id: 'h', name: 'Cellar', online: true, linked: false }];
+  await open('unlocked', device);
+  const here = panel('Home and internet');
+  const chosen = () =>
+    here.getAllByRole('radio').map((radio) => (radio as HTMLInputElement).checked);
+  await here.findByText('online, not linked');
+  expect(chosen()).toEqual([true]);
+  await person.type(
+    here.getByLabelText('Code from your computer at home'),
+    'hestia-link:synthetic',
+  );
+  await press('Link', here);
+  await here.findByText('Linked with Cellar, on all your devices.');
+  expect(chosen()).toEqual([true, false]);
+  await press('Ask Ollama', here);
+  await here.findByText(/hello from https:\/\/s\.home\.invalid\/api\/tags/, { selector: 'pre' });
+
+  await person.type(here.getByLabelText('Address on the internet'), 'https://api.example.com/v1');
+  await press('Call', here);
+  await here.findByText(/It waits for you/, { selector: 'pre' });
+  device.allowed.add('https://api.example.com');
+  await press('Call', here);
+  await here.findByText(/hello from https:\/\/api\.example\.com\/v1/, { selector: 'pre' });
+  device.answering = (() =>
+    Promise.reject(
+      new TypeError('Failed to fetch', {
+        cause: new HestiaError('home_offline', 'Cellar is away.'),
+      }),
+    )) as unknown as typeof fetch;
+  await press('Call', here);
+  await here.findByText('Cellar is away.');
+  await person.click(here.getByLabelText(/^Hestia/));
+  await here.findByText('Hestia makes the calls now, for all your devices.');
+  expect(device.route).toBe('hestia');
 });

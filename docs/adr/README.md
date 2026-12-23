@@ -40,3 +40,5 @@ To add one: copy [`template.md`](template.md) to `NNNN-short-title.md` with the 
 | [0032](0032-the-sdk-keeps-the-link-keys.md) | Let the SDK keep the keys of the home link | Accepted |
 | [0033](0033-ending-access-also-signs-out-of-hestia.md) | End every sign-in to Hestia when access is ended | Accepted |
 | [0034](0034-unused-accesses-end-after-half-a-year.md) | End an access nobody has used for half a year | Accepted |
+| [0035](0035-a-proxy-with-a-program-of-its-own.md) | Relay blocked calls in a program of its own, to approved addresses only | Accepted |
+| [0036](0036-offer-the-proxy-at-home-as-well.md) | Offer the proxy at home as well | Accepted |

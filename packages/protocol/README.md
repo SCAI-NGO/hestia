@@ -4,7 +4,24 @@ What Hestia and its clients agree on. Apache-2.0, so any app may use it.
 
 It holds the **service classes** (`service-classes.json`). A class names the API a service speaks, not the product: Ollama offers `llm::ollama` and `llm::openai`. Anything not listed is `x::<name>`. New classes are added by pull request.
 
-It also holds the **wire format** (`src/wire.ts`): Valibot schemas and types for the requests and answers, so far those of `/auth`, `/oauth` and `/api/v1/records`.
+It also holds the **wire format** (`src/wire.ts`): Valibot schemas and types for the requests and answers, so far those of `/auth`, `/oauth` and `/api/v1`.
+
+## The proxy
+
+`src/proxy.ts`. For an app with the scope `proxy`, if the server names `proxy` among its features.
+
+**1. Ask.** `POST /api/v1/proxy/targets` with `{"origin": "https://api.example.com"}` answers `{"status": "approved"}` or `"waiting"`. The person decides on Hestia's page. 20 can wait, for a week.
+
+**2. Call.** Any method to `/api/v1/proxy`, with the body and headers meant for the target, and two more:
+
+| Header | |
+|---|---|
+| `X-Hestia-Target` | The full address, with `https://` |
+| `X-Hestia-Authorization` | `Bearer` and Hestia's access token. `Authorization` goes to the target as it is |
+
+**3. Read `X-Hestia-Status`** on the answer. If it is there, the answer is the target's and this is its status. If not, Hestia itself is speaking, with its usual error body: `target_not_approved`, `target_blocked`, `target_unreachable`, `bad_target`, `wrong_origin`, `too_large` (over 64 MiB), `too_many_requests` (64 at the same time).
+
+**A redirect arrives with status 300,** the real one in `X-Hestia-Status`. A browser would follow a 3xx by itself and take Hestia's token along. Whoever follows it must send none of the target's credentials to another origin. Cookies are passed in neither direction.
 
 ## The home link
 
@@ -29,6 +46,8 @@ It also holds the **wire format** (`src/wire.ts`): Valibot schemas and types for
 | 9 `WS_OPEN`, 10 `WS_READY` | `SocketOpen`, `SocketReady` | A WebSocket |
 | 11 `WS_DATA` | flags, bytes | 1: binary, 2: last piece of this message |
 | 12 `WS_CLOSE` | `SocketClose` | |
+| 13 `TARGET_OPEN` | `TargetOpen` | As `OPEN`, to an address on the internet. A redirect comes back as it is |
+| 14 `TARGET_ASK` | `TargetRequest`, `TargetAnswer` | May this app go there? Asks the person if not |
 
 **Credit.** Each side starts with 256 KiB per stream and 1 MiB for the connection, counted as frames with their zeros. Credit of a stream comes back when the reader takes the data, that of the connection when the data arrives. Whoever sends more is cut off.
 

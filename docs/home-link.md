@@ -27,6 +27,16 @@ You need a Hestia with home links (any that was not started with `HESTIA_HOME_LI
 
 6. **Link an app.** Choose what it may use, and scan the QR code with the app or paste the text there. One scan is enough for all your devices with this app. The app can do everything the services offer, also change and delete.
 
+## Calls to the internet
+
+Some APIs do not answer a web page, so somebody has to call them for the app. An app you have linked here lets this computer do it: Hestia cannot read these calls, and the provider sees your home's address.
+
+The app asks for each address. It waits on the page "Apps", under "Calls to the internet", until you allow it. An app that only needs this can be linked without any service, in the pages (the command `link` wants one).
+
+- **Your home stays closed:** addresses in your network and on this computer are refused, whatever a name points to. For those, enter a service.
+- **"Any public address"** saves the asking, and lets the app send anything anywhere under your address. A red sign reminds you.
+- **While this computer is away, the calls fail.** They never go through Hestia instead, unless you choose that in the app.
+
 ## A computer without a screen
 
 Its pages are there for your whole network, so any browser will do. In the terminal it works, too:
@@ -165,4 +175,4 @@ Tried automatically: Docker on x86-64, both ways of reaching the computer, resta
 
 **How fast it is,** measured once on one machine that ran everything, with real Ollama 0.40 and `smollm2:135m`, in Chromium: the first word came after 29 ms instead of 23, then 60 tokens a second instead of 69 while model, browser and Hestia shared four processors. A small request took 2.5 ms instead of 0.6, and a large answer came with 45 MB a second. Over the internet your line at home sets the pace.
 
-Not tried: ARM (the image and the file are built, never started), Podman 5 and its other network, the systemd unit beyond a check of its syntax, certificates from Tailscale, real phones and Safari.
+Not tried: a call to a real address on the internet (the tests have made-up ones), ARM (the image and the file are built, never started), Podman 5 and its other network, the systemd unit beyond a check of its syntax, certificates from Tailscale, real phones and Safari.

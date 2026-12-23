@@ -71,6 +71,12 @@ The exact bytes are in the [format of `hestia-vault`](../packages/vault/README.m
 - [ ] The connection is never replaced by another way without the person's say, least of all by one the server can read.
 - [ ] After a lost device you suggest a new link.
 
+**Calls to the internet**
+
+- [ ] You call a provider directly where it lets you, and tell people when Hestia's proxy will read along.
+- [ ] Once the person's own computer makes the calls, they never go to Hestia's proxy without the person's say, not even while it is away. The choice is stored encrypted, and a device refuses an older one than it has seen.
+- [ ] A redirect to another origin takes no keys along, neither the provider's nor Hestia's.
+
 **The app around it**
 
 - [ ] A strict Content Security Policy, no scripts from other addresses, dependencies pinned.

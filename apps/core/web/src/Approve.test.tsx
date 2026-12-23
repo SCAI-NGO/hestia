@@ -58,6 +58,12 @@ afterEach(() => {
 });
 
 const button = (name: string) => screen.findByRole<HTMLButtonElement>('button', { name });
+/** The button, once it takes an answer. */
+const allowButton = async () => {
+  const allow = await button('Allow');
+  await waitFor(() => expect(allow.getAttribute('aria-disabled')).toBe('false'), { timeout: 3000 });
+  return allow;
+};
 const heading = (name: string) => screen.findByRole('heading', { name }, { timeout: 5000 });
 const text = () => document.body.textContent ?? '';
 const change = (changes: Partial<NonNullable<FakeServer['request']>>) => {
@@ -132,7 +138,7 @@ test.each([
 ])('%s sends what was shown and follows the answer', async (name, approve, target) => {
   change({ otherOrigins: ['http://localhost:5173'] });
   render(<App />);
-  await user.click(await button(name));
+  await user.click(await (approve ? allowButton() : button(name)));
   await waitFor(() => expect(assign).toHaveBeenCalledExactlyOnceWith(target));
   expect(server.decisions).toEqual([
     { ...request, approve, otherOrigins: ['http://localhost:5173'] },
@@ -142,9 +148,29 @@ test.each([
   expect((await button('Decline')).disabled).toBe(true);
 });
 
+// A hostile page can have someone double-click on a window in front of this one and close it with the first click. The
+// second would land here, on a button they have never seen.
+test('Allow takes no answer in the first moment, nor when the page has just come to the front', async () => {
+  render(<App />);
+  await user.click(await button('Allow'));
+  expect(server.decisions).toEqual([]);
+
+  const allow = await allowButton();
+  allow.focus();
+  window.dispatchEvent(new Event('focus'));
+  await user.click(allow);
+  expect(server.decisions).toEqual([]);
+  // Whoever uses the keyboard keeps their place.
+  expect(document.activeElement).toBe(allow);
+  expect((await button('Decline')).disabled).toBe(false);
+
+  await user.click(await allowButton());
+  await waitFor(() => expect(assign).toHaveBeenCalledOnce());
+});
+
 test('what has changed meanwhile is shown, and the person decides again', async () => {
   render(<App />);
-  const allow = await button('Allow');
+  const allow = await allowButton();
   change({ otherOrigins: ['http://localhost:5173'] });
   await user.click(allow);
   expect((await screen.findByRole('alert')).textContent).toBe(
@@ -155,7 +181,7 @@ test('what has changed meanwhile is shown, and the person decides again', async 
   expect(server.decisions).toHaveLength(1);
   expect(assign).not.toHaveBeenCalled();
 
-  await user.click(await button('Allow'));
+  await user.click(await allowButton());
   await waitFor(() => expect(assign).toHaveBeenCalledOnce());
   expect(server.decisions[1]?.otherOrigins).toEqual(['http://localhost:5173']);
 });
@@ -170,7 +196,7 @@ test('an expired registration says what to do', async () => {
 
 test('a registration that expires while the page is open says so too', async () => {
   render(<App />);
-  const allow = await button('Allow');
+  const allow = await allowButton();
   server.request = null;
   await user.click(allow);
   expect((await screen.findByRole('alert')).textContent).toBe(expired);
@@ -194,7 +220,7 @@ test('a page the browser has kept is loaded anew', async () => {
 
 test('someone signed out meanwhile signs in and comes back', async () => {
   render(<App />);
-  const allow = await button('Allow');
+  const allow = await allowButton();
   server.signedIn = false;
   await user.click(allow);
   await heading('Sign in');
@@ -204,7 +230,7 @@ test('someone signed out meanwhile signs in and comes back', async () => {
 
 test('without a connection nothing is lost', async () => {
   render(<App />);
-  const allow = await button('Allow');
+  const allow = await allowButton();
   const title = await heading('Let this app in?');
   server.reachable = false;
   await user.click(allow);
@@ -213,7 +239,7 @@ test('without a connection nothing is lost', async () => {
   );
   await waitFor(() => expect(document.activeElement).toBe(allow));
   server.reachable = true;
-  await user.click(await button('Allow'));
+  await user.click(await allowButton());
   await waitFor(() => expect(assign).toHaveBeenCalledOnce());
   // The same page all along: a notice that comes or goes must not move the focus.
   expect(await heading('Let this app in?')).toBe(title);

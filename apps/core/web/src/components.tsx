@@ -104,7 +104,7 @@ export function Button({
     <button
       type="button"
       {...button}
-      className={`w-full px-4 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40 ${buttonClass[look]}`}
+      className={`w-full px-4 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40 aria-disabled:opacity-40 ${buttonClass[look]}`}
     />
   );
 }

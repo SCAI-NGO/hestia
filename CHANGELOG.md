@@ -13,7 +13,7 @@ Nothing released yet. The first version is for one person on their own server: a
 - **Claim a new server:** it prints a setup token at its start, and whoever has it creates the one account. The page says where to find the token.
 - **Sign in without showing the server your password** (OPAQUE), for 30 days. Unknown usernames get answers like known ones. The limit is ten attempts a minute from one address and a hundred for one name, so that nobody can lock you out by trying.
 - **`HESTIA_PUBLIC_URL` is now required;** the server refuses to start without it, and if the address is not written exactly as browsers write it, it says how. Docker Compose sets it for you. The README lists all settings.
-- **You decide which app gets in:** a page shows its exact address, where its data goes and what it may do, and says that nobody has checked its name. If another address already stores data there, it warns that the new one will be able to read and change it. Declining is as easy as allowing.
+- **You decide which app gets in:** a page shows its exact address, where its data goes and what it may do, and says that nobody has checked its name. If another address already stores data there, it warns that the new one will be able to read and change it. Declining is as easy as allowing. "Allow" waits a moment before it takes an answer, so that nobody can be tricked into it with a double-click.
 - **See and remove the apps you have let in,** on Hestia's own page. A removed app can reach nothing more at once, on any device; what it has stored stays. Disconnecting inside an app now ends its access on the server as well.
 - **Passwords with accents work from every system,** however it writes them.
 - **A browser that refuses cookies** gets told that signing in needs them.

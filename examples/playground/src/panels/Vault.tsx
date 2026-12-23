@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
+
+import { type Hestia, shortestPassphrase, type VaultState } from 'hestia-client';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { CarefulButton, Field, Panel, Refresh, type Task, useTask } from '../components.tsx';
-import { Mistake } from '../sdk/errors.ts';
-import type { Hestia, VaultState } from '../sdk/planned.ts';
+import { Told } from '../sdk/errors.ts';
 import { type Offer, offerDeviceCode, proofOf } from '../sdk/vault.ts';
 import source from '../sdk/vault.ts?raw';
 import { QrCode, QrScanner } from './QrCode.tsx';
@@ -26,10 +27,9 @@ export function Vault({
     <Panel
       title="Vault"
       intro="It holds the key that encrypts everything here. The server never has it. Each device protects it with a passphrase of its own."
-      file="src/sdk/vault.ts"
-      source={source}
+      sources={{ 'src/sdk/vault.ts': source }}
     >
-      {state === 'none' && <Begin hestia={hestia} task={task} />}
+      {state === 'none' && <Begin hestia={hestia} task={task} fresh />}
       {state === 'locked' && <Locked hestia={hestia} task={task} />}
       {state === 'unlocked' && <Open hestia={hestia} task={task} device={device} />}
       {task.outcome}
@@ -43,9 +43,10 @@ const ways = {
   restore: { label: 'Recovery key', action: 'Restore the vault' },
 } as const;
 
-function Begin({ hestia, task }: Props) {
+/** `fresh`: nothing is on this device yet, so it may be the first one. */
+function Begin({ hestia, task, fresh }: Props & { fresh: boolean }) {
   const refresh = useContext(Refresh);
-  const [way, setWay] = useState<keyof typeof ways>('create');
+  const [way, setWay] = useState<keyof typeof ways>(fresh ? 'create' : 'join');
   const [code, setCode] = useState('');
   const [scanning, setScanning] = useState(false);
   const chosen = useNewPassphrase('Passphrase for this device');
@@ -70,21 +71,23 @@ function Begin({ hestia, task }: Props) {
     >
       <fieldset className="choice">
         <legend className="label">Where is your key?</legend>
-        {Object.entries(ways).map(([name, { label }]) => (
-          <label key={name}>
-            <input
-              type="radio"
-              name="way"
-              checked={way === name}
-              onChange={() => {
-                setWay(name as keyof typeof ways);
-                setCode('');
-                setScanning(false);
-              }}
-            />
-            {label}
-          </label>
-        ))}
+        {Object.entries(ways)
+          .filter(([name]) => fresh || name !== 'create')
+          .map(([name, { label }]) => (
+            <label key={name}>
+              <input
+                type="radio"
+                name="way"
+                checked={way === name}
+                onChange={() => {
+                  setWay(name as keyof typeof ways);
+                  setCode('');
+                  setScanning(false);
+                }}
+              />
+              {label}
+            </label>
+          ))}
       </fieldset>
       {way !== 'create' && (
         <Field
@@ -156,7 +159,13 @@ function Locked({ hestia, task }: Props) {
           )}
         </div>
       </form>
-      <Forget hestia={hestia} task={task} />
+      <details>
+        <summary>Passphrase forgotten, or the key changed?</summary>
+        <div className="stack">
+          <Begin hestia={hestia} task={task} fresh={false} />
+          <Forget hestia={hestia} task={task} />
+        </div>
+      </details>
     </>
   );
 }
@@ -329,7 +338,7 @@ function Manage({ hestia, task, device }: Props & { device: number }) {
               task.run(async () => {
                 await hestia.vault.addPasskey(proof(), `Playground, device ${device}`);
                 await passkey.ask();
-                return 'The passkey opens this vault now. The passphrase still does, too.';
+                return 'The passkey opens this vault now. Once a week the passphrase is asked for all the same.';
               })
             }
           >
@@ -401,7 +410,7 @@ function useNewPassphrase(label: string) {
   const [second, setSecond] = useState('');
   return {
     read: () => {
-      if (first !== second) throw new Mistake('The two passphrases differ.');
+      if (first !== second) throw new Told('The two passphrases differ.');
       return first;
     },
     clear: () => {
@@ -416,7 +425,7 @@ function useNewPassphrase(label: string) {
           autoComplete="new-password"
           value={first}
           onChange={(event) => setFirst(event.target.value)}
-          hint="At least 12 characters. Use a different one than for Hestia: that one is not a key."
+          hint={`At least ${shortestPassphrase} characters. Use a different one than for Hestia: that one is not a key.`}
         />
         <Field
           label="The same again"

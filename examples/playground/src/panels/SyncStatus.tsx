@@ -9,8 +9,7 @@ export function SyncStatus({ sync, state }: { sync: Sync; state: SyncState }) {
     <Panel
       title="Sync"
       intro="The server tells every open device when something has changed, and the device fetches only what is new. Open a second device beside this one to watch it."
-      file="src/sdk/sync.ts"
-      source={source}
+      sources={{ 'src/sdk/sync.ts': source }}
     >
       <dl className="facts-grid">
         <div>
@@ -37,18 +36,32 @@ export function SyncStatus({ sync, state }: { sync: Sync; state: SyncState }) {
       {state.error !== undefined && !task.busy && (
         <p className="notice">The last look failed. The next change tries again.</p>
       )}
-      <button
-        type="button"
-        disabled={task.busy}
-        onClick={() =>
-          task.run(async () => {
-            await sync.pull();
-            return 'This device is up to date.';
-          })
-        }
-      >
-        Look now
-      </button>
+      <div className="buttons">
+        <button
+          type="button"
+          disabled={task.busy}
+          onClick={() =>
+            task.run(async () => {
+              await sync.pull();
+              return 'This device is up to date.';
+            })
+          }
+        >
+          Look now
+        </button>
+        <button
+          type="button"
+          disabled={task.busy}
+          onClick={() =>
+            task.run(async () => {
+              const { same, different } = await sync.compare();
+              return `${same} the same as on the server, ${different} different. Compared without fetching any content.`;
+            })
+          }
+        >
+          Compare with the server
+        </button>
+      </div>
       {task.outcome}
     </Panel>
   );

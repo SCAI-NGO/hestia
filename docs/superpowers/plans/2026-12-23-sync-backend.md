@@ -27,14 +27,19 @@
 
 | Later | Why it can wait |
 |---|---|
-| CORS proxy (design, section 9) | **The next package.** Sync does not need it. An app that calls AI providers straight from the browser will, for those that refuse browsers |
+| CORS proxy (design, section 9) | **The next package,** built together with the home link. For C2Zero it must be possible to switch it off, and the plaintext declaration must name it. Sync does not need it. An app that calls AI providers straight from the browser will, for those that refuse browsers |
 | Quotas and warnings | One person on their own server. Usage can be counted from what is stored, so nothing is lost by waiting |
 | Expiry of deletion markers | First due 180 days after the first deletion. The feed already carries `oldest`, so apps are built for it now |
 | Backup, restore, export | **Until then, made-up data only, and a later version may not read it** |
 | Signing key apart from the database (open point 3) | Before the audit |
+| Data that expires together with its key (C2Duress) | Needs a key per period; the format has room for it, as each body names its key |
+| Padding for files | Their exact size is visible until then |
+| Signing out one single device | "All others" covers the lost one. Needs names for devices, which the server must not see |
+| Red warnings on Hestia's pages when a protection is switched off: what is unsafe, why, how to fix it (Chris, 23 December) | There is nothing to switch off yet; the home program comes first |
+| Client integrity for web apps, images that can be rebuilt bit by bit | Missing for the C2Zero label (`docs/threat-model.md`) |
 | Proxy, home link, Pro Mode, in-memory test double | As in the design, section 14 |
 
-**Not part of Hestia at all:** offline queue, merging, encryption, setting up a device. They belong to the app or to the separate sync core (design, section 6). For chatsuki, that is work on its side.
+**Not part of Hestia at all:** offline queue and merging. They belong to the app or to the separate sync core (design, section 6). For chatsuki, that is work on its side. **Encryption and setting up a device came into the SDK on 23 December, on Chris's word** (ADR 0026); the tasks below were written before.
 
 ### What Kumbukumbu's sync core asks of Hestia
 

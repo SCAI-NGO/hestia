@@ -20,8 +20,7 @@ export function Connection({
     <Panel
       title="Connection"
       intro="Hestia asks you on its own page whether this app may in. The app never sees your password."
-      file="src/sdk/connect.ts"
-      source={source}
+      sources={{ 'src/sdk/connect.ts': source }}
     >
       {signedIn ? (
         <div className="row">

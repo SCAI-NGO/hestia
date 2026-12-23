@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { BlobEntry, Hestia } from './planned.ts';
+import type { BlobInfo, Hestia } from 'hestia-client';
+import { Told } from './errors.ts';
 import type { SyncState } from './sync.ts';
 
 const collection = 'files';
@@ -51,6 +52,8 @@ export async function download(
   range?: { start: number; end: number },
 ): Promise<Blob> {
   const content = await hestia.blobs.download(file.id, range);
+  // Another device has deleted it, and this one has not heard of it yet.
+  if (!content) throw new Told(`${file.name} is no longer on the server.`);
   return new Blob([content], { type: file.type });
 }
 
@@ -68,9 +71,9 @@ export async function findLeftovers(
   hestia: Hestia,
   known: readonly StoredFile[],
   today = Math.floor(Date.now() / 86_400_000),
-): Promise<BlobEntry[]> {
+): Promise<BlobInfo[]> {
   const used = new Set(known.map(({ id }) => id));
-  const left: BlobEntry[] = [];
+  const left: BlobInfo[] = [];
   let after: string | undefined;
   for (let more = true; more; ) {
     const page = await hestia.blobs.list(after);
@@ -81,6 +84,6 @@ export async function findLeftovers(
   return left;
 }
 
-export async function deleteLeftovers(hestia: Hestia, left: readonly BlobEntry[]): Promise<void> {
+export async function deleteLeftovers(hestia: Hestia, left: readonly BlobInfo[]): Promise<void> {
   for (const { id } of left) await hestia.blobs.delete(id);
 }

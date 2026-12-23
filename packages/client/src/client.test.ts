@@ -14,18 +14,13 @@ import {
 } from 'bun:test';
 import { endGrant } from 'hestia-core/src/oauth/tokens.ts';
 import { cookieFrom, origin as server, TestServer } from 'hestia-core/src/testing.ts';
-import { ApproveResponse } from 'hestia-protocol';
+import { ApproveResponse, limits, requestBytes, type WriteItem } from 'hestia-protocol';
 import * as v from 'valibot';
-import {
-  createHestia,
-  type Hestia,
-  HestiaError,
-  type HestiaOptions,
-  limits,
-  requestBytes,
-  type TokenStore,
-  type WriteItem,
-} from './index.ts';
+import { connectionOf } from './client.ts';
+import { HestiaError, type HestiaOptions, type TokenStore } from './index.ts';
+
+// Signing in and what goes over the wire, so without the vault. How an app sees it is in tests/.
+type Hestia = ReturnType<typeof connectionOf>;
 
 const appUrl = 'https://notes.example/app';
 const minutes = 60_000;
@@ -134,8 +129,8 @@ const browserFetch = (async (url: string, init: RequestInit) => {
 }) as typeof fetch;
 
 /** One tab of the app. */
-const open = (options: Partial<HestiaOptions> = {}): Hestia =>
-  createHestia({
+const open = (options: Partial<Omit<HestiaOptions, 'collections' | 'passkeys'>> = {}): Hestia =>
+  connectionOf({
     server,
     app: { name: 'Notes', domain: 'example.notes' },
     scopes: ['records'],
@@ -522,7 +517,7 @@ describe('renewing the access', () => {
   });
 
   test('without Web Locks the requests of one page still renew once', async () => {
-    const hestia = createHestia({
+    const hestia = connectionOf({
       server,
       app: { name: 'Notes', domain: 'example.notes' },
       scopes: ['records'],

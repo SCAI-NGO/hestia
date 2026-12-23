@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { useState } from 'react';
+
+import type { Hestia, TokenStore } from 'hestia-client';
+import { useEffect, useState } from 'react';
 import { CarefulButton, Panel, TextArea, useTask } from '../components.tsx';
+import { keepDraft, readDraft } from '../sdk/drafts.ts';
+import draftsSource from '../sdk/drafts.ts?raw';
 import {
   deleteAll,
   deleteNote,
@@ -12,17 +16,39 @@ import {
   writeMany,
 } from '../sdk/notes.ts';
 import source from '../sdk/notes.ts?raw';
-import type { Hestia } from '../sdk/planned.ts';
 import type { Sync, SyncState } from '../sdk/sync.ts';
 
 const mostShown = 20;
 
-export function Notes({ hestia, sync, state }: { hestia: Hestia; sync: Sync; state: SyncState }) {
+export function Notes({
+  hestia,
+  sync,
+  state,
+  storage,
+}: {
+  hestia: Hestia;
+  sync: Sync;
+  state: SyncState;
+  storage: TokenStore;
+}) {
   const task = useTask();
   const [draft, setDraft] = useState('');
   const [editing, setEditing] = useState<Note | null>(null);
   const [conflict, setConflict] = useState<Theirs | null>(null);
   const notes = notesOf(state);
+
+  useEffect(() => {
+    readDraft(hestia, storage).then(
+      // Whoever has begun to type already knows better.
+      (kept) => setDraft((typed) => typed || kept),
+      () => {},
+    );
+  }, [hestia, storage]);
+  const write = (text: string) => {
+    setDraft(text);
+    // Only a convenience: without it the text is still on the page.
+    keepDraft(hestia, storage, text).catch(() => {});
+  };
 
   const close = () => {
     setEditing(null);
@@ -36,7 +62,7 @@ export function Notes({ hestia, sync, state }: { hestia: Hestia; sync: Sync; sta
   const add = () =>
     task.run(async () => {
       const saved = await saveNote(hestia, { key: crypto.randomUUID(), text: draft, rev: 0 });
-      setDraft('');
+      write('');
       return settle(saved, 'Saved, encrypted.', () => 'There is one already.');
     });
   const save = (note: Note) =>
@@ -44,7 +70,7 @@ export function Notes({ hestia, sync, state }: { hestia: Hestia; sync: Sync; sta
       const saved = await saveNote(hestia, note);
       if (saved.kind === 'conflict') setConflict(saved.current);
       else close();
-      return settle(saved, `Saved, encrypted, as revision ${note.rev + 1}.`, () => '');
+      return settle(saved, 'Saved, encrypted.', () => '');
     });
   const remove = (note: Note) =>
     task.run(async () =>
@@ -59,8 +85,7 @@ export function Notes({ hestia, sync, state }: { hestia: Hestia; sync: Sync; sta
     <Panel
       title="Notes"
       intro="Small records. Change the same note on two devices at once: nothing is overwritten unasked."
-      file="src/sdk/notes.ts"
-      source={source}
+      sources={{ 'src/sdk/notes.ts': source, 'src/sdk/drafts.ts': draftsSource }}
     >
       <form
         onSubmit={(event) => {
@@ -72,7 +97,7 @@ export function Notes({ hestia, sync, state }: { hestia: Hestia; sync: Sync; sta
           label="New note"
           value={draft}
           readOnly={task.busy}
-          onChange={(event) => setDraft(event.target.value)}
+          onChange={(event) => write(event.target.value)}
         />
         <button type="submit" className="primary" disabled={task.busy || !draft}>
           Save

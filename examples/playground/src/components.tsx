@@ -2,6 +2,7 @@
 import {
   type ComponentProps,
   createContext,
+  Fragment,
   type ReactNode,
   type Ref,
   useContext,
@@ -13,19 +14,17 @@ import { inWords } from './sdk/errors.ts';
 /** Asks the SDK again whether there is still an access and an open vault. */
 export const Refresh = createContext<() => Promise<void>>(async () => {});
 
-/** One area of the page, with the source file behind it. */
+/** One area of the page, with the source files behind it. */
 export function Panel({
   title,
   intro,
-  file,
-  source,
+  sources,
   children,
 }: {
   title: string;
   intro: ReactNode;
-  /** Where `source` stands, as a path in this example. */
-  file: string;
-  source: string;
+  /** What the files hold, by their path in this example. */
+  sources: Record<string, string>;
   children: ReactNode;
 }) {
   const id = useId();
@@ -36,10 +35,14 @@ export function Panel({
       {children}
       <details>
         <summary>How this works</summary>
-        <p className="label">{file}</p>
-        <pre>
-          <code>{source.replace(/^\/\/ SPDX.*\n/, '')}</code>
-        </pre>
+        {Object.entries(sources).map(([file, source]) => (
+          <Fragment key={file}>
+            <p className="label">{file}</p>
+            <pre>
+              <code>{source.replace(/^\/\/ SPDX.*\n/, '')}</code>
+            </pre>
+          </Fragment>
+        ))}
       </details>
     </section>
   );

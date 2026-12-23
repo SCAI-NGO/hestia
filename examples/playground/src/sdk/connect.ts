@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { createHestia, HestiaError, type TokenStore } from 'hestia-client';
+import {
+  createHestia,
+  type Hestia,
+  HestiaError,
+  type TokenStore,
+  type VaultState,
+} from 'hestia-client';
 import { inWords } from './errors.ts';
-import type { Hestia, VaultState } from './planned.ts';
 
 /** The address the person has gone to, kept for the way there and back. It belongs to this tab alone. */
 const pendingKey = 'server';
@@ -19,7 +24,7 @@ export interface Connection {
 export type Create = (server: string) => Hestia;
 
 /**
- * How this app introduces itself. A real app needs `server`, `app` and `scopes` only: `store` is here because one
+ * How this app introduces itself. A real app needs `server` to `collections` only: `store` is here because one
  * browser plays several devices, `fetch` because the page shows what is sent.
  */
 export const creator =
@@ -28,10 +33,11 @@ export const creator =
     createHestia({
       server,
       app: { name: 'Playground', domain: 'example.playground' },
-      scopes: ['records'],
+      scopes: ['records', 'blobs'],
+      collections: ['notes', 'files'],
       store,
       fetch: fetchWith as typeof fetch,
-    }) as unknown as Hestia;
+    });
 
 /** Step 1: leaves the page. Hestia asks the person and sends them back here. */
 export async function connect(create: Create, server: string): Promise<void> {

@@ -10,8 +10,7 @@ export function ActivityLog({ activity }: { activity: Activity }) {
     <Panel
       title="Activity"
       intro="Every request this page has sent to Hestia, newest first. Open one to see what the server gets to see. Nothing about signing in is recorded but that it happened."
-      file="src/activity.ts"
-      source={source}
+      sources={{ 'src/activity.ts': source }}
     >
       {entries.length === 0 ? (
         <p className="muted">Nothing yet.</p>

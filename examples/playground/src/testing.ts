@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// For tests only: one person's Hestia in memory, with as many devices as a test needs, in the form of the SDK. There
-// is no encryption in it. The SDK is tested against the real server in its own package, and this app in e2e/.
-import { HestiaError, limits } from 'hestia-client';
 import type {
   DeviceCode,
   Hestia,
-  Opened,
+  OpenedRecord,
   Proof,
   VaultState,
   Write,
   Written,
-} from './sdk/planned.ts';
+} from 'hestia-client';
+// For tests only: one person's Hestia in memory, with as many devices as a test needs, in the form of the SDK. There
+// is no encryption in it. The SDK is tested against the real server in its own package, and this app in e2e/.
+import { HestiaError, type HestiaErrorCode, limits } from 'hestia-client';
 
 interface Row {
   readonly collection: string;
@@ -22,7 +22,7 @@ interface Row {
   readonly value: unknown;
 }
 
-const fail = (code: string, message = code) => new HestiaError(code as 'refused', message);
+const fail = (code: HestiaErrorCode, message: string = code) => new HestiaError(code, message);
 
 export class FakeServer {
   reachable = true;
@@ -76,7 +76,7 @@ export class FakeServer {
     return work();
   }
 
-  write(items: Write[], mode: 'all' | 'each') {
+  write(items: readonly Write[], mode: 'all' | 'each') {
     if (items.length > limits.batchItems) throw fail('too_large');
     this.writes++;
     const fits = items.map(
@@ -90,14 +90,15 @@ export class FakeServer {
       if (stopped) return { status: 'not_written' };
       const { collection, key, base } = item;
       const value = 'value' in item ? structuredClone(item.value) : undefined;
-      this.#rows.set(at, { collection, key, rev: base + 1, seq: ++this.#seq, value });
-      return { status: 'ok', seq: this.#seq };
+      this.#rows.set(at, { collection, key, rev: base + 2, seq: ++this.#seq, value });
+      // By two, so that nobody comes to rely on one: the real SDK makes leaps of its own.
+      return { status: 'ok', rev: base + 2, seq: this.#seq };
     });
     if (!stopped) for (const listener of this.#listeners) queueMicrotask(listener);
     return { epoch: String(this.#epoch), results };
   }
 
-  get(refs: { collection: string; key: string }[]) {
+  get(refs: readonly { collection: string; key: string }[]) {
     const rows = refs.map(({ collection, key }) => this.#rows.get(`${collection}/${key}`));
     return {
       epoch: String(this.#epoch),
@@ -140,7 +141,7 @@ export class FakeServer {
 
   download(id: string, range?: { start: number; end: number }) {
     const blob = this.#blobs.get(id);
-    if (!blob) throw fail('refused', 'There is no such file.');
+    if (!blob) return null;
     return range ? blob.content.slice(range.start, range.end) : blob.content;
   }
 
@@ -157,9 +158,9 @@ export class FakeServer {
     this.#blobs.delete(id);
   }
 
-  #open({ collection, key, rev, seq, value }: Row): Opened {
+  #open({ collection, key, rev, seq, value }: Row): OpenedRecord {
     const id = `${collection}/${key}`;
-    if (this.#spoiled.has(key)) return { id, rev, seq, state: 'unreadable' };
+    if (this.#spoiled.has(key)) return { id, rev, seq, state: 'unreadable', collection };
     if (value === undefined) return { id, rev, seq, state: 'deleted', collection, key };
     return { id, rev, seq, state: 'ok', collection, key, value: structuredClone(value) };
   }
@@ -189,7 +190,20 @@ export class FakeDevice implements Hestia {
     write: async (items, { mode = 'all' } = {}) =>
       this.#open(() => this.#server.write(items, mode)),
     get: async (refs) => this.#open(() => this.#server.get(refs)),
-    changes: async ({ since }) => this.#open(() => this.#server.changes(since)),
+    changes: (async ({ since, bodies }: { since: number; bodies?: boolean }) =>
+      this.#open(() => {
+        const page = this.#server.changes(since);
+        if (bodies !== false) return page;
+        const heads = page.records.map(({ id, rev, seq, state }) => ({
+          id,
+          rev,
+          seq,
+          collection: id.slice(0, id.indexOf('/')),
+          deleted: state === 'deleted',
+        }));
+        return { ...page, records: heads };
+      })) as Hestia['records']['changes'],
+    idOf: async (collection, key) => `${collection}/${key}`,
   };
   readonly blobs: Hestia['blobs'] = {
     upload: async (key, content, options) =>
@@ -258,6 +272,15 @@ export class FakeDevice implements Hestia {
     forget: async () => {
       this.#state = 'none';
     },
+    // Turned around, so that a test can tell whether something was sealed.
+    seal: async (name, value) =>
+      this.#open(() => new TextEncoder().encode(JSON.stringify([name, value])).reverse()),
+    open: async (name, sealed) =>
+      this.#open(() => {
+        const [as, value] = JSON.parse(new TextDecoder().decode(sealed.slice().reverse()));
+        if (as !== name) throw fail('unreadable');
+        return value;
+      }),
   };
 
   #enter(passphrase: string): void {

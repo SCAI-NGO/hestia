@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { Hestia, Proof } from './planned.ts';
+import type { Hestia, Proof } from 'hestia-client';
 
 // The vault holds the key to everything this app stores. The server never has it, and neither the login nor the
 // server's owner can replace it. Most of it is one call each, straight from the panel (src/panels/Vault.tsx):

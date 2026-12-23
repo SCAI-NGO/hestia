@@ -68,13 +68,22 @@ export const requestBytes = 6 * 1024 * 1024;
 /** The most bytes of record bodies one answer holds; beyond it, `answer_too_large`: send fewer (docs/adr/0019). */
 export const answerBytes = 16 * 1024 * 1024;
 
+/** The most bytes of a blob one request may bring. How large a whole blob may be, each server says itself. */
+export const blobPartBytes = 5 * 1024 * 1024;
+
 /** `GET /.well-known/hestia` */
 export const Discovery = v.object({
   service: v.literal('hestia'),
   version: v.string(),
   mode: v.picklist(['easy', 'pro']),
   api: v.string(),
-  limits: v.object({ batchItems: v.number(), batchBytes: v.number(), recordBytes: v.number() }),
+  limits: v.object({
+    batchItems: v.number(),
+    batchBytes: v.number(),
+    recordBytes: v.number(),
+    blobBytes: v.number(),
+    blobPartBytes: v.number(),
+  }),
   features: v.array(v.string()),
 });
 export type Discovery = v.InferOutput<typeof Discovery>;
@@ -307,7 +316,8 @@ export type EnvelopesResponse = v.InferOutput<typeof EnvelopesResponse>;
 export const EnvelopeRequest = v.strictObject({
   base: revisionOrNone,
   body: binary,
-  expiresAt: v.optional(expiry, null),
+  /** In seconds from now, so that it does not depend on the device's clock. Not at all unless given; ten years at most. */
+  expiresIn: v.optional(v.pipe(revision, v.maxValue(315_360_000))),
 });
 export type EnvelopeRequest = v.InferInput<typeof EnvelopeRequest>;
 
@@ -317,3 +327,40 @@ export const EnvelopeResult = v.variant('status', [
   v.object({ status: v.literal('conflict'), current: v.nullable(KeyEnvelope) }),
 ]);
 export type EnvelopeResult = v.InferOutput<typeof EnvelopeResult>;
+
+/** Chosen by the app, 16 bytes. */
+export const BlobId = recordId;
+const blobSize = revision;
+/** SHA-256 of the whole blob, 32 bytes. */
+const checksum = v.pipe(v.string(), v.length(43), v.check(isBase64url));
+
+/** `POST /api/v1/blobs`: starts an upload, or asks how far it is. */
+export const BlobStartRequest = v.strictObject({ id: BlobId, size: blobSize });
+export type BlobStartRequest = v.InferOutput<typeof BlobStartRequest>;
+
+/** Of that and of `PATCH /api/v1/blobs/{id}`: how many bytes the server has, so where the next part begins. */
+export const BlobProgress = v.object({ received: revisionOrNone });
+export type BlobProgress = v.InferOutput<typeof BlobProgress>;
+
+/** `POST /api/v1/blobs/{id}/commit` */
+export const BlobCommitRequest = v.strictObject({ sha256: checksum });
+export type BlobCommitRequest = v.InferOutput<typeof BlobCommitRequest>;
+
+export const BlobInfo = v.object({
+  id: BlobId,
+  size: blobSize,
+  /** The UTC day it was completed, in days since 1970. */
+  day: revisionOrNone,
+});
+export type BlobInfo = v.InferOutput<typeof BlobInfo>;
+
+/** The most blobs on one page of the list. */
+export const pageBlobs = 1000;
+
+/** `GET /api/v1/blobs?after={id}`, in the order of their IDs' bytes. */
+export const BlobsResponse = v.object({
+  epoch: v.string(),
+  blobs: v.array(BlobInfo),
+  more: v.boolean(),
+});
+export type BlobsResponse = v.InferOutput<typeof BlobsResponse>;

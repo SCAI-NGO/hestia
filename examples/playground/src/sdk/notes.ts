@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
+
+import type { Hestia, OpenedRecord, Write } from 'hestia-client';
 import { limits } from 'hestia-client';
-import type { Hestia, Opened, Write } from './planned.ts';
 import type { SyncState } from './sync.ts';
 
 const collection = 'notes';
@@ -16,7 +17,8 @@ export interface Note {
 /** What the server has instead. Without a text it was deleted, or does not open. */
 export type Theirs = Omit<Note, 'text'> & { readonly text: string | null };
 export type Saved =
-  { readonly kind: 'saved' } | { readonly kind: 'conflict'; readonly current: Theirs };
+  | { readonly kind: 'saved'; readonly rev: number }
+  | { readonly kind: 'conflict'; readonly current: Theirs };
 
 const textOf = (value: unknown): string | null =>
   // Another version of the app may have written it, so its shape is checked like any input.
@@ -43,11 +45,13 @@ export async function deleteNote(hestia: Hestia, { key, rev }: Note): Promise<Sa
 async function write(hestia: Hestia, item: Write): Promise<Saved> {
   const { results } = await hestia.records.write([item]);
   const [result] = results;
-  if (result?.status !== 'conflict') return { kind: 'saved' };
+  if (result?.status === 'ok') return { kind: 'saved', rev: result.rev };
+  // One item alone is written or in conflict.
+  if (result?.status !== 'conflict') throw new Error('Neither written nor in conflict.');
   return { kind: 'conflict', current: theirs(item.key, result.current) };
 }
 
-function theirs(key: string, current: Opened | null): Theirs {
+function theirs(key: string, current: OpenedRecord | null): Theirs {
   const text = current?.state === 'ok' ? textOf(current.value) : null;
   // Null: the server knows nothing of it, so the next write starts anew.
   return { key, text, rev: current?.rev ?? 0 };

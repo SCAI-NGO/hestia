@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { Hestia, Opened } from './planned.ts';
+import type { Hestia, OpenedRecord } from 'hestia-client';
 
 export interface Item {
   readonly key: string;
@@ -31,7 +31,7 @@ export class Sync {
   readonly #hestia: Hestia;
   readonly #listeners = new Set<() => void>();
   /** By `id`, since that is all a record that does not open still tells. */
-  readonly #records = new Map<string, Extract<Opened, { state: 'ok' }>>();
+  readonly #records = new Map<string, Extract<OpenedRecord, { state: 'ok' }>>();
   readonly #unreadable = new Set<string>();
   #epoch: string | undefined;
   #cursor = 0;
@@ -73,6 +73,28 @@ export class Sync {
     return this.#running;
   }
 
+  /**
+   * Holds this device against the server by revision only, which costs little even for many records. After a doubt, or
+   * for a first list that shows early while the contents follow with `records.get`.
+   */
+  async compare(): Promise<{ same: number; different: number }> {
+    let same = 0;
+    let different = 0;
+    let since = 0;
+    for (let more = true; more; ) {
+      const page = await this.#hestia.records.changes({ since, bodies: false });
+      for (const { id, rev, deleted } of page.records) {
+        const here = this.#records.get(id);
+        // Gone on both sides counts for nothing.
+        if (deleted ? here : here?.rev !== rev) different++;
+        else if (!deleted) same++;
+      }
+      since = page.next;
+      more = page.more;
+    }
+    return { same, different };
+  }
+
   async #run(): Promise<void> {
     let received = 0;
     try {
@@ -107,7 +129,7 @@ export class Sync {
     }
   }
 
-  #take(record: Opened): void {
+  #take(record: OpenedRecord): void {
     // One bad record must not hold up the others. What this device knew of it before stays.
     if (record.state === 'unreadable') {
       this.#unreadable.add(record.id);

@@ -35,20 +35,27 @@ export class TestApp {
   readonly origin: string;
   readonly redirectUri: string;
   readonly clientId: string;
+  readonly scope: string;
   readonly verifier = randomBytes(32).toString('base64url');
 
-  private constructor(server: TestServer, origin: string, clientId: string) {
+  private constructor(server: TestServer, origin: string, clientId: string, scope: string) {
+    this.scope = scope;
     this.server = server;
     this.origin = origin;
     this.redirectUri = `${origin}/`;
     this.clientId = clientId;
   }
 
-  static async register(server: TestServer, origin = appOrigin, domain = 'example.notes') {
-    const body = metadata({ app_domain: domain, redirect_uris: [`${origin}/`] });
+  static async register(
+    server: TestServer,
+    origin = appOrigin,
+    domain = 'example.notes',
+    scope = 'records',
+  ) {
+    const body = metadata({ app_domain: domain, redirect_uris: [`${origin}/`], scope });
     const response = await server.post('/oauth/register', body, { Origin: origin });
     const { client_id } = v.parse(RegistrationResponse, await response.json());
-    return new TestApp(server, origin, client_id);
+    return new TestApp(server, origin, client_id, scope);
   }
 
   /** The parameters the app sends the person to Hestia with. */
@@ -57,7 +64,7 @@ export class TestApp {
       response_type: 'code',
       client_id: this.clientId,
       redirect_uri: this.redirectUri,
-      scope: 'records',
+      scope: this.scope,
       state: 'state-1',
       code_challenge: createHash('sha256').update(this.verifier).digest('base64url'),
       code_challenge_method: 'S256',

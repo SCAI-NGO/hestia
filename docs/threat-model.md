@@ -1,0 +1,51 @@
+# Threat model
+
+Against whom Hestia protects, with what, and where that ends. It goes with each release and refines section 11 of the [design](hestia-v1-design.md). It covers version 0.1: one person, one server, records, files and the browser library.
+
+**The target is "C2Zero"** of Tidesson's protocol: the server's operator, whoever breaks into the server, the hosting company, and anyone who orders them to hand something over get no content, because they cannot, not because they promise not to.
+
+> **Hestia is built for that level and does not carry its label yet.** The security audit is still to come, and so is a way to check that a web app's code is the published one. Made-up data only.
+
+## What is worth protecting
+
+1. What people store: records, files, and the names of both.
+2. The keys to it.
+3. The account: who may read, write and delete.
+4. That nothing is changed or left out unnoticed.
+
+## Who attacks
+
+| Attacker | Protected | Not protected |
+|---|---|---|
+| **Someone with the server's disk or a backup** | Content, names, keys. Tokens are stored as hashes only. | What the server [sees](plaintext-declaration.md). Guessing a weak login password. The key that signs access tokens: with it and a running server someone can use an existing access, and still gets ciphertext. |
+| **The operator, or someone who has taken over the server** | Content, names, keys. Changed, swapped and invented records or deletions do not open. | Withholding and deleting. Offering an older state: noticed only by a device that saw the newer one. Reading the login password through a changed page. Watching who writes when. |
+| **Someone who orders the operator to hand over data** | As above: there is nothing readable to hand over | Being ordered to watch from now on: times, sizes, network addresses |
+| **Someone on the network** | Everything, through TLS 1.3 with the bundled Caddy. In current browsers its key exchange withstands quantum computers. | That a connection exists, and its size |
+| **Another website, or a malicious app** | An app gets in only after the person agrees, sees its own domain only, and never the login | What is in the domain the person has agreed to |
+| **A thief with a device that is off or locked** | Content and keys, behind passphrase or passkey | A weak passphrase. Overwriting and deleting on the server, with the tokens on the device, until the other devices sign it out. |
+| **A device that was signed out** | Whatever is written afterwards | What it has already read |
+| **Someone who guesses passwords from outside** | Ten attempts a minute from one address, a hundred for one name; unknown names look like known ones | Many addresses against a weak password. IPv6 is counted as a whole address, not by network. |
+| **Someone with a quantum computer, later** | Stored content, device codes, recovery keys, recorded connections as above | Login records taken from the server (OPAQUE): these lead to the account, not to the content |
+
+## Where trust is needed
+
+- **The app's code,** as with all encryption in a browser: whoever delivers it can change it. Host the app yourself, or use one from someone you trust.
+- **The browser, the device and its random generator.**
+- **Hestia's page while signing in.** A hostile server can learn the password there. It gains nothing it does not have already, unless the password is used elsewhere.
+
+## Not covered
+
+Someone who forces the person to unlock; a device that is taken over; malicious extensions of the browser; a flood of requests; whoever has the setup token before the owner uses it.
+
+## What is missing for the label
+
+| Requirement | State |
+|---|---|
+| Encryption on the device, OPAQUE, key lifecycle (recovery, several devices, changing the key) | Built; [how](client-security.md) |
+| This page and the [plaintext declaration](plaintext-declaration.md) | Here |
+| AGPL-3.0 for everything that runs as a service | In place |
+| Pinned dependencies, signed images, list of components for each image | In place for published images |
+| No content or identifiers in logs | In place, checked automatically |
+| **Security audit** | Before 0.1.0-pre.1 |
+| **Client integrity:** web app bundles that can be rebuilt and checked | Open |
+| **Images that others can rebuild bit by bit** | Open |

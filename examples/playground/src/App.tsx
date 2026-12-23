@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
+
+import type { Hestia, TokenStore, VaultState } from 'hestia-client';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { Activity } from './activity.ts';
 import { Refresh } from './components.tsx';
@@ -10,7 +12,6 @@ import { Notes } from './panels/Notes.tsx';
 import { SyncStatus } from './panels/SyncStatus.tsx';
 import { Vault } from './panels/Vault.tsx';
 import type { Connection as Connected, Create } from './sdk/connect.ts';
-import type { Hestia, VaultState } from './sdk/planned.ts';
 import { Sync } from './sdk/sync.ts';
 
 export interface AppProps {
@@ -18,9 +19,10 @@ export interface AppProps {
   connection: Connected;
   create: Create;
   activity: Activity;
+  storage: TokenStore;
 }
 
-export function App({ device, connection, create, activity }: AppProps) {
+export function App({ device, connection, create, activity, storage }: AppProps) {
   const { hestia } = connection;
   const [signedIn, setSignedIn] = useState(connection.signedIn);
   const [vault, setVault] = useState<VaultState>(connection.vault);
@@ -48,7 +50,9 @@ export function App({ device, connection, create, activity }: AppProps) {
         </header>
         <Connection connection={connection} signedIn={signedIn} create={create} />
         {signedIn && <Vault hestia={hestia} state={vault} device={device} />}
-        {signedIn && vault === 'unlocked' && <Data hestia={hestia} refresh={refresh} />}
+        {signedIn && vault === 'unlocked' && (
+          <Data hestia={hestia} storage={storage} refresh={refresh} />
+        )}
         <ActivityLog activity={activity} />
       </main>
     </Refresh>
@@ -56,7 +60,15 @@ export function App({ device, connection, create, activity }: AppProps) {
 }
 
 /** Gone with the open vault, and what it has read with it. */
-function Data({ hestia, refresh }: { hestia: Hestia; refresh: () => Promise<void> }) {
+function Data({
+  hestia,
+  storage,
+  refresh,
+}: {
+  hestia: Hestia;
+  storage: TokenStore;
+  refresh: () => Promise<void>;
+}) {
   const [sync] = useState(() => new Sync(hestia));
   const state = useSyncExternalStore(sync.subscribe, sync.state);
   useEffect(() => sync.start(), [sync]);
@@ -67,7 +79,7 @@ function Data({ hestia, refresh }: { hestia: Hestia; refresh: () => Promise<void
   }, [state.error]);
   return (
     <>
-      <Notes hestia={hestia} sync={sync} state={state} />
+      <Notes hestia={hestia} sync={sync} state={state} storage={storage} />
       <Files hestia={hestia} sync={sync} state={state} />
       <SyncStatus sync={sync} state={state} />
     </>

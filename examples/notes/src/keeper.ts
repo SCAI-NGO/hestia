@@ -1,15 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
-/** What the app keeps in this browser. */
+/** What the app keeps in this browser, besides what the SDK keeps by itself. Nothing of it is secret. */
 export interface Kept {
   /** The address of the person's server. */
   server: string;
-  /** Without it the note cannot be read. The key's bytes are out of reach even for this app. */
-  vault: { id: Uint8Array<ArrayBuffer>; key: CryptoKey };
   /** The highest revision of the note this browser has ever seen. */
   seen: number;
-  /** The highest revision this browser has ever sealed a text under, whether or not it reached the server. */
-  issued: number;
 }
 
 export interface Keeper {
@@ -35,8 +31,7 @@ async function run(
   });
   try {
     await new Promise<void>((resolve, reject) => {
-      // Strict: a note sealed with a key that never reached the disk would be lost.
-      const transaction = db.transaction(table, mode, { durability: 'strict' });
+      const transaction = db.transaction(table, mode);
       transaction.oncomplete = () => resolve();
       transaction.onabort = () => reject(transaction.error);
       work(transaction.objectStore(table), (error) => {
@@ -49,7 +44,7 @@ async function run(
   }
 }
 
-/** IndexedDB, since localStorage cannot hold a key that no script can read. */
+/** IndexedDB, since localStorage has no way to change something in one step. */
 export const browserKeeper: Keeper = {
   async get<K extends keyof Kept>(key: K) {
     let value: Kept[K] | undefined;

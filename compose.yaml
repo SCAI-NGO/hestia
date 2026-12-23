@@ -43,6 +43,7 @@ services:
     environment:
       HESTIA_PUBLIC_URL: ${HESTIA_PUBLIC_URL:-http://localhost:${HESTIA_LOCAL_PORT:-8080}}
       HESTIA_BRAND_NAME: ${HESTIA_BRAND_NAME:-}
+      HESTIA_MAX_BLOB_BYTES: ${HESTIA_MAX_BLOB_BYTES:-}
       HESTIA_BEHIND_PROXY: "true"
     volumes:
       - hestia-data:/data

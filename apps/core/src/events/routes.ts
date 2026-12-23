@@ -7,7 +7,12 @@ import { feedState } from '../records/store.ts';
 
 /** The live signal, under `/api/v1/events`: that something has changed, not what. */
 export function eventRoutes(
-  { control, tenants, signals, now }: Required<Omit<AppDeps, 'config' | 'pagesDir'>>,
+  {
+    control,
+    tenants,
+    signals,
+    now,
+  }: Required<Pick<AppDeps, 'control' | 'tenants' | 'signals' | 'now'>>,
   requireRecords: MiddlewareHandler<AccessEnv>,
 ): Hono<AppEnv & AccessEnv> {
   const app = new Hono<AppEnv & AccessEnv>();

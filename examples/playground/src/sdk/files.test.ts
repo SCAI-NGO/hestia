@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
+
+import type { Hestia } from 'hestia-client';
 import { beforeEach, expect, test } from 'vitest';
 import { FakeServer } from '../testing.ts';
 import { deleteFile, deleteLeftovers, download, filesOf, findLeftovers, upload } from './files.ts';
-import type { Hestia } from './planned.ts';
 import { Sync } from './sync.ts';
 
 let server: FakeServer;

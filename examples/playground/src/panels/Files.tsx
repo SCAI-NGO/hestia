@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
+
+import type { Hestia } from 'hestia-client';
 import { useRef, useState } from 'react';
 import { bytes, Panel, useTask } from '../components.tsx';
 import {
@@ -11,7 +13,6 @@ import {
   upload,
 } from '../sdk/files.ts';
 import source from '../sdk/files.ts?raw';
-import type { Hestia } from '../sdk/planned.ts';
 import type { Sync, SyncState } from '../sdk/sync.ts';
 
 /** How much of a file "Look inside" fetches. */
@@ -45,8 +46,7 @@ export function Files({ hestia, sync, state }: { hestia: Hestia; sync: Sync; sta
     <Panel
       title="Files"
       intro="Sent in encrypted parts. An upload that breaks off goes on where it stopped."
-      file="src/sdk/files.ts"
-      source={source}
+      sources={{ 'src/sdk/files.ts': source }}
     >
       <label className="field">
         <span className="label">A made-up file</span>

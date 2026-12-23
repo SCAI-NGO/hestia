@@ -36,8 +36,8 @@ test('a change and a deletion of another device arrive after its signal', async 
   const sync = new Sync(await server.device());
   const stop = sync.start();
   await vi.waitFor(() => expect(texts(sync)).toEqual(['first', 'second']));
-  await one.records.write([note('a', 'changed', 1)]);
-  await one.records.write([{ collection: 'notes', key: 'b', base: 1, deleted: true }]);
+  await one.records.write([note('a', 'changed', 2)]);
+  await one.records.write([{ collection: 'notes', key: 'b', base: 2, deleted: true }]);
   await vi.waitFor(() => expect(texts(sync)).toEqual(['changed']));
   stop();
 });
@@ -48,7 +48,7 @@ test('a signal during a run leads to one more run', async () => {
   const sync = new Sync(two);
   const { changes } = two.records;
   let asked = 0;
-  two.records.changes = async (options) => {
+  two.records.changes = (async (options: { since: number }) => {
     const page = await changes(options);
     // Written after the page was read: only another run can bring it.
     if (asked++ === 0) {
@@ -57,7 +57,7 @@ test('a signal during a run leads to one more run', async () => {
       void sync.pull();
     }
     return page;
-  };
+  }) as typeof changes;
   await sync.pull();
   expect(texts(sync)).toEqual(['late']);
   expect(asked).toBe(2);
@@ -79,7 +79,7 @@ test('a device away for longer than deletions are kept drops what is gone', asyn
   await one.records.write([note('a', 'a'), note('b', 'b')]);
   const sync = new Sync(await server.device());
   await sync.pull();
-  await one.records.write([{ collection: 'notes', key: 'a', base: 1, deleted: true }]);
+  await one.records.write([{ collection: 'notes', key: 'a', base: 2, deleted: true }]);
   server.forgetDeletions();
   await sync.pull();
   expect(texts(sync)).toEqual(['b']);
@@ -104,4 +104,16 @@ test('an error is told, and the next run goes on where this one stopped', async 
   server.reachable = true;
   await sync.pull();
   expect(texts(sync)).toEqual(['a']);
+});
+
+test('comparing finds what this device has not got, without fetching it', async () => {
+  const one = await server.device();
+  await one.records.write([note('a', 'a'), note('b', 'b')]);
+  const sync = new Sync(await server.device());
+  await sync.pull();
+  expect(await sync.compare()).toEqual({ same: 2, different: 0 });
+  await one.records.write([note('a', 'newer', 2), note('c', 'c')]);
+  await one.records.write([{ collection: 'notes', key: 'b', base: 2, deleted: true }]);
+  expect(await sync.compare()).toEqual({ same: 0, different: 3 });
+  expect(texts(sync)).toEqual(['a', 'b']);
 });

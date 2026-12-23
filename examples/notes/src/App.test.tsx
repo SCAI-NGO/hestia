@@ -3,14 +3,11 @@
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { HestiaError } from 'hestia-client';
-import type { ReactNode } from 'react';
-import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { App } from './App.tsx';
 import { NoteStore } from './note.ts';
 import { start } from './start.ts';
-import { FakeHestia, MemoryKeeper } from './testing.ts';
-import { openVault } from './vault.ts';
+import { deviceCode, FakeHestia, MemoryKeeper, passphrase } from './testing.ts';
 
 let hestia: FakeHestia;
 let keeper: MemoryKeeper;
@@ -28,9 +25,18 @@ afterEach(() => {
   sessionStorage.clear();
 });
 
-/** One page load. */
+/** One page load, and the passphrase, if it is asked for. */
 async function open() {
+  await arrive();
+  if (screen.queryByRole('button', { name: 'Unlock' })) await unlock();
+}
+async function unlock() {
+  await user.type(screen.getByLabelText('Passphrase'), passphrase);
+  await press('Unlock');
+}
+async function arrive() {
   cleanup();
+  hestia.vault.lock();
   const connectTo = (server: string) => {
     if (!server.startsWith('http')) throw new HestiaError('refused', 'Not an address.');
     servers.push(server);
@@ -54,11 +60,9 @@ const write = async (text: string) => {
 const status = () => screen.getByRole('status').textContent;
 const alert = () => screen.getByRole('alert').textContent;
 
-/** Another browser of the same person, with the same vault. */
+/** Another browser of the same person. */
 async function elsewhere(text: string) {
-  const vault = keeper.entries.vault;
-  if (!vault) throw new Error('There is no vault yet.');
-  const store = new NoteStore(openVault(vault), new MemoryKeeper(), hestia.records);
+  const store = new NoteStore(new MemoryKeeper(), hestia.records);
   await store.save(text, hestia.stored?.rev ?? 0);
 }
 
@@ -150,20 +154,112 @@ test('a note is saved, and there again after a reload', async () => {
   expect(status()).toMatch(/no note on the server yet/);
   await write('A synthetic note.');
   await press('Save');
-  expect(status()).toMatch(/Saved.*revision 1/);
+  expect(status()).toMatch(/Saved/);
   await open();
   expect(field().value).toBe('A synthetic note.');
   await write('Changed.');
   await press('Save');
-  expect(status()).toMatch(/revision 2/);
-  expect(keeper.entries.vault?.key.extractable).toBe(false);
+  expect(hestia.stored?.rev).toBe(2);
 });
 
-test('it says that the key is only in this browser', async () => {
-  await open();
-  expect(document.body.textContent).toContain(
-    "This example keeps its key only in this browser. Clear the browser's data and your note is lost.",
-  );
+describe('the key', () => {
+  const type = (label: string, text: string) => user.type(screen.getByLabelText(label), text);
+
+  test('is made on the first device, with a passphrase typed twice', async () => {
+    hestia.vaultState = 'none';
+    await open();
+    expect(screen.queryByLabelText('Your note')).toBeNull();
+    await type('Passphrase', passphrase);
+    await type('Passphrase again', 'something else');
+    expect(document.body.textContent).toContain('not the same yet');
+    expect(button('Create').disabled).toBe(true);
+    await user.clear(screen.getByLabelText('Passphrase again'));
+    await type('Passphrase again', passphrase);
+    await press('Create');
+    expect(status()).toMatch(/no note on the server yet/);
+    expect(field().value).toBe('');
+  });
+
+  test.each([deviceCode, 'SYNTHETIC-KEY'])('is brought over with %s', async (code) => {
+    hestia.vaultState = 'none';
+    hestia.vaultExists = true;
+    await open();
+    // Whoever overlooks the second button gets there as well.
+    await type('Passphrase', passphrase);
+    await type('Passphrase again', passphrase);
+    await press('Create');
+    expect(alert()).toMatch(/vault already/);
+    await type('Code or recovery key', 'wrong');
+    await type('Passphrase for this browser', passphrase);
+    await press('Join');
+    expect(alert()).toMatch(/wrong/);
+    await user.clear(screen.getByLabelText('Code or recovery key'));
+    await type('Code or recovery key', code);
+    await press('Join');
+    expect(field().value).toBe('');
+  });
+
+  test('is locked after every page load, and a wrong passphrase does not open it', async () => {
+    await arrive();
+    await type('Passphrase', 'wrong');
+    await press('Unlock');
+    expect(alert()).toMatch(/not the passphrase/);
+    expect(screen.queryByLabelText('Your note')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Use the passkey' })).toBeNull();
+    hestia.passkey = true;
+    await arrive();
+    await press('Use the passkey');
+    expect(field().value).toBe('');
+  });
+
+  test('can be shared, written down and guarded by a passkey', async () => {
+    await open();
+    await press('Let another device in');
+    expect(alert()).toMatch(/not the passphrase/);
+    await type('Your passphrase', passphrase);
+    await press('Let another device in');
+    expect(screen.getByLabelText<HTMLInputElement>('Code for the other device').value).toBe(
+      deviceCode,
+    );
+    await type('Your passphrase', passphrase);
+    await press('Make a recovery key');
+    expect(screen.queryByLabelText('Code for the other device')).toBeNull();
+    expect(screen.getByLabelText<HTMLInputElement>('Recovery key').value).toBe('SYNTHETIC-KEY');
+    await type('Your passphrase', passphrase);
+    await press('Unlock with a passkey');
+    expect(hestia.passkey).toBe(true);
+  });
+
+  test('signing out all other devices gives a new recovery key at once', async () => {
+    await open();
+    await type('Your passphrase', passphrase);
+    await press('Sign out all other devices');
+    expect(hestia.done).toEqual(['others removed', 'recovery key']);
+    expect(screen.getByLabelText<HTMLInputElement>('Recovery key').value).toBe('SYNTHETIC-KEY');
+  });
+
+  test('was changed by another device: what is typed stays, and this one joins again', async () => {
+    await open();
+    await write('typed since');
+    hestia.keyChanged = true;
+    await press('Save');
+    expect(field().value).toBe('typed since');
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    await type('Code or recovery key', deviceCode);
+    await type('Passphrase for this browser', passphrase);
+    await press('Join');
+    await press('Save');
+    expect(status()).toMatch(/Saved/);
+  });
+
+  test('was locked in another tab: what is typed stays', async () => {
+    await open();
+    await write('typed since');
+    hestia.vault.lock();
+    await press('Save');
+    await unlock();
+    expect(field().value).toBe('typed since');
+  });
 });
 
 describe('when another browser was faster', () => {
@@ -186,7 +282,7 @@ describe('when another browser was faster', () => {
   test('keeping mine writes on top of it', async () => {
     await press('Keep mine');
     expect(hestia.written.at(-1)).toMatchObject({ base: 2, rev: 3 });
-    expect(status()).toMatch(/revision 3/);
+    expect(status()).toMatch(/Saved/);
     await open();
     expect(field().value).toBe('mine');
   });
@@ -208,39 +304,24 @@ describe('when another browser was faster', () => {
   });
 });
 
-/**
- * Draws `page` as a browser does, not all at once as `render` would, and returns what has the focus at the very moment
- * when `selector` first finds something: whatever comes later could take the focus from a field already tapped.
- */
-async function focusAtFirst(page: ReactNode, selector: string): Promise<Element | null> {
-  const box = document.body.appendChild(document.createElement('div'));
-  const root = createRoot(box);
-  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', false);
-  try {
-    return await new Promise((resolve) => {
-      new MutationObserver((_, observer) => {
-        if (!box.querySelector(selector)) return;
-        observer.disconnect();
-        resolve(document.activeElement);
-      }).observe(box, { childList: true, subtree: true });
-      root.render(page);
-    });
-  } finally {
-    root.unmount();
-    box.remove();
-    vi.unstubAllGlobals();
-  }
-}
+/** What has the focus at the very moment when `selector` first finds something: whatever comes later could take the focus from a field already tapped. */
+const nextWithFocus = (selector: string) =>
+  new Promise<Element | null>((resolve) => {
+    new MutationObserver((_, observer) => {
+      if (!document.querySelector(selector)) return;
+      observer.disconnect();
+      resolve(document.activeElement);
+    }).observe(document.body, { childList: true, subtree: true });
+  });
 
 test('a question takes the focus together with its appearing, not after it', async () => {
   await open();
   await write('mine');
   await press('Save');
   hestia.stored = null;
-  const app = await start(keeper, () => hestia);
-  cleanup();
-  const focused = await focusAtFirst(<App {...app} />, '.decision');
-  expect(focused?.textContent).toBe('Nothing on the server');
+  const seen = nextWithFocus('.decision');
+  await press('Load');
+  expect((await seen)?.textContent).toBe('Nothing on the server');
 });
 
 test('loading does not overwrite what is not saved yet', async () => {
@@ -295,7 +376,7 @@ test('an older revision is not applied, but shown, and can be built on', async (
   hestia.stored = old;
   await press('Load');
   expect([field().value, other().value]).toEqual(['two', 'one']);
-  expect(alert()).toMatch(/revision 1.*revision 2.*different server/);
+  expect(alert()).toMatch(/older note.*different server/);
   await press('Save my note on top of it');
   expect(hestia.written.at(-1)).toMatchObject({ base: 1, rev: 3 });
 
@@ -377,7 +458,8 @@ describe('the only copy of a note is never lost', () => {
     await press('Connect');
     hestia.stored = null;
     await open();
-    expect(field().value).toBe('two');
+    // Neither is lost by going there again without having unlocked it.
+    await press('Connect');
     hestia.connected = true;
     await open();
     expect(field().value).toBe('two');
@@ -390,7 +472,9 @@ describe('the only copy of a note is never lost', () => {
     hestia.connected = false;
     await press('Load');
     await reconnect();
-    expect(sessionStorage.getItem('draft')).toBe('three');
+    expect(sessionStorage.getItem('draft')).not.toBeNull();
+    // Browsers write it to the disk, so it must not be readable there.
+    expect(atob(sessionStorage.getItem('draft') ?? '')).not.toContain('three');
     await press('Keep theirs');
     expect(sessionStorage.getItem('draft')).toBeNull();
   });
@@ -434,9 +518,9 @@ test('an older note that does not open either is called lost if replaced', async
   await press('Save');
   await write('two');
   await press('Save');
-  if (hestia.stored) hestia.stored = { ...hestia.stored, rev: 1 };
+  hestia.spoil(1);
   await press('Load');
-  expect(alert()).toMatch(/revision 1.*revision 2.*cannot be opened.*lost for good/);
+  expect(alert()).toMatch(/older note.*cannot be opened.*lost for good/);
   expect(screen.queryByLabelText(/^On the server/)).toBeNull();
   expect(button('Replace it with my note').className).toBe('danger');
 });
@@ -454,18 +538,10 @@ test('disconnecting forgets the access and keeps the key', async () => {
   await open();
   await write('one');
   await press('Save');
-  const { vault } = keeper.entries;
   await press('Disconnect');
   expect(hestia.connected).toBe(false);
   expect(screen.queryByLabelText('Your note')).toBeNull();
   hestia.connected = true;
   await open();
   expect(field().value).toBe('one');
-  expect(keeper.entries.vault).toBe(vault);
-});
-
-test('two tabs opened for the first time at once share one vault', async () => {
-  const [one, two] = await Promise.all([start(keeper, () => hestia), start(keeper, () => hestia)]);
-  await one.store.save('one', 0);
-  expect(await two.store.load()).toMatchObject({ text: 'one' });
 });

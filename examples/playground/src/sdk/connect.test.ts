@@ -1,9 +1,8 @@
 // @vitest-environment jsdom
 // SPDX-License-Identifier: Apache-2.0
-import { HestiaError, type TokenStore } from 'hestia-client';
+import { type Hestia, HestiaError, type TokenStore } from 'hestia-client';
 import { beforeEach, expect, test } from 'vitest';
 import { connect, openConnection } from './connect.ts';
-import type { Hestia } from './planned.ts';
 
 const entries = new Map<string, unknown>();
 const storage: TokenStore = {

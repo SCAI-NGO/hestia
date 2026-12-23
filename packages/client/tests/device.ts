@@ -4,11 +4,18 @@
 // hestia-core (AGPL) is for the tests only; this folder is never shipped.
 import { TestApp } from 'hestia-core/src/oauth/testing.ts';
 import { origin, type TestServer } from 'hestia-core/src/testing.ts';
-import { createHestia, type Hestia, type TokenStore, type WriteItem } from '../src/index.ts';
+import type { Scope, WriteItem } from 'hestia-protocol';
+import { stretching } from '../../vault/src/passphrase.ts';
+import { connectionOf } from '../src/client.ts';
+import { createHestia, type Hestia, type TokenStore } from '../src/index.ts';
 import { pageLocks } from '../src/store.ts';
 
 export const appOrigin = 'https://notes.example';
 const domain = 'example.notes';
+export const passphrase = 'synthetic correct horse';
+
+// Dozens of passphrases are typed in these tests. What the real ones cost is hestia-vault's business.
+Object.assign(stretching, { memory: 256, passes: 2 });
 
 export class MemoryStore implements TokenStore {
   readonly entries = new Map<string, unknown>();
@@ -37,12 +44,14 @@ export class Device {
   /** Sees every answer before the app does; what it throws is a connection that broke. */
   answered: (call: Call, response: Response) => void = () => {};
   readonly hestia: Hestia;
+  /** The same access without the vault, to see what the server has. */
+  readonly raw: ReturnType<typeof connectionOf>;
 
   private constructor(server: TestServer) {
-    this.hestia = createHestia({
+    const options = {
       server: origin,
       app: { name: 'Notes', domain },
-      scopes: ['records'],
+      scopes: ['records', 'blobs'] as Scope[],
       store: this.store,
       locks: pageLocks(),
       fetch: (async (url: string, init: RequestInit) => {
@@ -60,11 +69,13 @@ export class Device {
         this.answered(call, response);
         return response;
       }) as typeof fetch,
-    });
+    };
+    this.hestia = createHestia({ ...options, collections: ['notes', 'drafts'] });
+    this.raw = connectionOf(options);
   }
 
   static async connect(server: TestServer, cookie: string): Promise<Device> {
-    const app = await TestApp.register(server);
+    const app = await TestApp.register(server, appOrigin, domain, 'records blobs');
     const tokens = await app.connect(cookie);
     const device = new Device(server);
     device.store.entries.set(`tokens:${origin}/${domain}`, {
@@ -73,6 +84,13 @@ export class Device {
       refreshToken: tokens.refresh_token,
       expiresAt: Date.now() + tokens.expires_in * 1000,
     });
+    return device;
+  }
+
+  /** The same device after a reload of the page: the store is what remains. */
+  reloaded(server: TestServer): Device {
+    const device = new Device(server);
+    for (const [key, value] of this.store.entries) device.store.entries.set(key, value);
     return device;
   }
 

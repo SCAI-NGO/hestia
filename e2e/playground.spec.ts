@@ -166,6 +166,8 @@ test('a file breaks off, goes on, and is the same on the other device', async ({
   expect((await readFile(await download.path())).equals(content)).toBe(true);
   await there.getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(files.getByText('12.0 MiB')).toHaveCount(0);
+  // The record goes first, so the first device knows before the second has finished.
+  await expect(there.getByRole('status')).toHaveText('synthetic.bin is deleted, on all devices.');
 });
 
 test('removing the other devices shuts them out, and the new recovery key lets them in', async ({

@@ -19,9 +19,11 @@ interface Fixtures {
 
 export const test = base.extend<Fixtures>({
   secondDomain: [undefined, { option: true }],
-  stack: async ({ secondDomain }, use, { parallelIndex }) => {
+  stack: async ({ context, secondDomain }, use, { parallelIndex }) => {
     const stack = await Stack.start(parallelIndex, secondDomain);
     await use(stack);
+    // First, or a page with an open line reports the end of the server as a problem of its own.
+    for (const page of context.pages()) await page.close();
     await stack.stop();
   },
   sent: async ({ context, stack }, use) => {

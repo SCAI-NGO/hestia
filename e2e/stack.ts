@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// A Hestia of its own for one test: the real server on a fresh folder, and the built example app on two other
+// A Hestia of its own for one test: the real server on a fresh folder, and the built example apps on other
 // origins. Without Caddy and Docker, which tools/compose-check.sh covers.
 import { type ChildProcess, spawn } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
@@ -10,7 +10,8 @@ import { tmpdir } from 'node:os';
 import { extname, join, normalize } from 'node:path';
 
 const root = join(import.meta.dirname, '..');
-const built = join(root, 'examples/notes/dist');
+const notes = join(root, 'examples/notes/dist');
+const playground = join(root, 'examples/playground/dist');
 /** The example's domain, as it stands in its code. */
 export const appDomain = 'example.notes';
 
@@ -20,25 +21,32 @@ export class Stack {
   /** The example app, and the same app at another address. */
   readonly app: string;
   readonly secondApp: string;
+  /** The other example app. */
+  readonly playground: string;
   readonly #dir = mkdtempSync(join(tmpdir(), 'hestia-e2e-'));
   readonly #port: number;
   readonly #apps: readonly Server[];
   #core: ChildProcess | undefined;
   #output = '';
 
-  private constructor(port: number, apps: readonly [Server, Server]) {
+  private constructor(port: number, apps: readonly [Server, Server, Server]) {
     this.#port = port;
     this.url = `http://localhost:${port}`;
     this.#apps = apps;
     this.app = addressOf(apps[0]);
     this.secondApp = addressOf(apps[1]);
+    this.playground = addressOf(apps[2]);
   }
 
   /** `slot` is a number no other test has at the same time. `secondDomain` is where the second app keeps its data. */
   static async start(slot: number, secondDomain = appDomain): Promise<Stack> {
     // Below the ports a system hands out by itself, or another process could take it before the server does.
     const port = await freePort(20_000 + slot * 100);
-    const stack = new Stack(port, [await serveApp(appDomain), await serveApp(secondDomain)]);
+    const stack = new Stack(port, [
+      await serveApp(notes),
+      await serveApp(notes, secondDomain),
+      await serveApp(playground),
+    ]);
     try {
       await stack.#startCore();
     } catch (error) {
@@ -176,8 +184,8 @@ const types: Record<string, string> = {
   '.woff': 'font/woff',
 };
 
-/** The example as `pnpm build` leaves it, with the headers of examples/notes/Caddyfile, for the given domain. */
-function serveApp(domain: string): Promise<Server> {
+/** An example as `pnpm build` leaves it, with the headers of its Caddyfile; the notes for the given domain. */
+function serveApp(built: string, domain = appDomain): Promise<Server> {
   const server = createServer((request, response) => {
     const { pathname } = new URL(request.url ?? '/', 'http://localhost');
     response.setHeader('Content-Security-Policy', "frame-ancestors 'none'");

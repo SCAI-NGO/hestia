@@ -126,7 +126,7 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           docker tag hestia-${{ matrix.name }}:try hestia-core
-          docker compose --profile example build caddy example
+          docker compose --profile example build caddy example playground
           tools/compose-check.sh --no-build
           tools/traefik-check.sh
 

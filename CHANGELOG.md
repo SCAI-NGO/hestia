@@ -35,5 +35,6 @@ Nothing released yet. The first version is for one person on their own server: a
 - **An example app,** `examples/notes`: one encrypted note on all your devices. When two of them or a restored backup disagree it asks and overwrites nothing by itself.
 - **Check your server from the command line:** `hestia-probe` signs in to a running Hestia, tries every function and measures how fast they are. It needs no browser, gives its result as JSON on request and says by its exit code whether all is well, so that an agent can run it too. With `--throwaway` it brings its own empty server.
 - **Metrics for Prometheus,** if you switch them on: how often each endpoint is asked, how long it takes, and what the server uses. They name nobody and are never on the public address.
+- **A playground,** `examples/playground`: one page to try everything the client library offers, with several devices in one browser and a list of every request, so that you can see for yourself what the server gets. It shows the TypeScript behind each part.
 - **Tried in three browser engines:** the whole way from setting up to a saved note runs automatically in Chromium, Firefox and WebKit. Safari itself and phones have not been tried yet.
 - **The server's files are closed to other users of the machine,** also in a data folder that was open before.

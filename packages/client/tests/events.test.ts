@@ -64,6 +64,12 @@ test('two clients: a write of one calls the listener of the other', async () => 
   expect(device.count(path)).toBe(1);
 });
 
+test('the line stays out of the browser’s cache, where a second tab would wait for its end', async () => {
+  stop = device.hestia.onChange(listener);
+  await until(() => heard === 1);
+  expect(device.calls.find((call) => call.path === path)?.init.cache).toBe('no-store');
+});
+
 test('events that arrive in pieces count once each', async () => {
   const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
   const writer = writable.getWriter();

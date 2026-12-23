@@ -1,0 +1,27 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- Whoever gets a script into this page can read everything while the vault is open, so none but our own files may run. 'wasm-unsafe-eval' lets the
+         SDK hash the passphrase in WebAssembly; it does not allow eval.
+         connect-src stays open because the person chooses the server; the price is that an injected script could send
+         what it reads anywhere, which is why script-src must hold. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self'; img-src data:; connect-src *; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark light" />
+    <!-- No icon; without this line browsers ask for /favicon.ico and log an error. -->
+    <link rel="icon" href="data:," />
+    <!-- Linked, not imported by a script: the policy refuses the inline style Vite would make of it. -->
+    <link rel="stylesheet" href="/src/index.css" />
+    <title>Hestia Playground</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <noscript>This page needs JavaScript: it encrypts your data in the browser.</noscript>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

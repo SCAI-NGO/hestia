@@ -8,6 +8,8 @@ export interface Config {
   readonly port: number;
   readonly brandName: string;
   readonly behindProxy: boolean;
+  /** The largest blob an app may store. */
+  readonly maxBlobBytes: number;
   readonly version: string;
 }
 
@@ -30,12 +32,18 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     throw new Error('HESTIA_HTTPS_ONLY must be "true" or "false"');
   }
 
+  const maxBlobBytes = read('HESTIA_MAX_BLOB_BYTES') ?? String(1024 ** 3);
+  if (!/^[1-9]\d{0,14}$/.test(maxBlobBytes)) {
+    throw new Error('HESTIA_MAX_BLOB_BYTES must be a number of bytes, such as 1073741824');
+  }
+
   return {
     dataDir: read('HESTIA_DATA_DIR') ?? '/data',
     publicUrl: publicUrl(read('HESTIA_PUBLIC_URL'), httpsOnly === 'true'),
     port: Number(port),
     brandName: read('HESTIA_BRAND_NAME') ?? 'Hestia',
     behindProxy: behindProxy === 'true',
+    maxBlobBytes: Number(maxBlobBytes),
     version: read('HESTIA_VERSION') ?? `${versionTxt.trim()}-source`,
   };
 }

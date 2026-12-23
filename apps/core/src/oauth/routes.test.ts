@@ -231,8 +231,14 @@ describe('discovery', () => {
       version: server.config.version,
       mode: 'easy',
       api: '/api/v1',
-      limits: { batchItems: 100, batchBytes: 4194304, recordBytes: 2097152 },
-      features: ['records'],
+      limits: {
+        batchItems: 100,
+        batchBytes: 4194304,
+        recordBytes: 2097152,
+        blobBytes: 1073741824,
+        blobPartBytes: 5242880,
+      },
+      features: ['records', 'blobs'],
     }));
 
   test('describes OAuth (RFC 8414)', async () =>
@@ -243,7 +249,7 @@ describe('discovery', () => {
       registration_endpoint: `${origin}/oauth/register`,
       revocation_endpoint: `${origin}/oauth/revoke`,
       revocation_endpoint_auth_methods_supported: ['none'],
-      scopes_supported: ['records'],
+      scopes_supported: ['records', 'blobs'],
       response_types_supported: ['code'],
       response_modes_supported: ['query'],
       grant_types_supported: ['authorization_code', 'refresh_token'],

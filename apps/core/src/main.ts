@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { createApp } from './app.ts';
 import { issueSetupToken } from './auth/setup-token.ts';
+import { BlobStore } from './blobs/store.ts';
 import { loadConfig } from './config.ts';
 import { openControl } from './db/control.ts';
 import { TenantPool } from './db/pool.ts';
@@ -13,7 +14,10 @@ const config = loadConfig(process.env);
 const control = openControl(config.dataDir);
 const tenants = new TenantPool(config.dataDir);
 const signals = new Signals();
-const app = createApp({ config, control, tenants, signals });
+const blobs = new BlobStore(config.dataDir, tenants);
+// Before anybody can start an upload: what a crash or an abandoned upload has left.
+blobs.cleanUp();
+const app = createApp({ config, control, tenants, signals, blobs });
 
 const server = Bun.serve({
   port: config.port,
@@ -27,6 +31,8 @@ const server = Bun.serve({
 
 // Well within the 60 seconds after which the SDK takes a silent line for dead (packages/client/src/events.ts).
 setInterval(() => signals.tick(), 25_000);
+
+setInterval(() => blobs.endOldUploads(), 60 * 60_000);
 
 console.log(`hestia-core listening on port ${server.port}`);
 const setupToken = issueSetupToken(control);

@@ -4,6 +4,7 @@ import {
   ApproveRequest,
   type ApproveResponse,
   AuthorizationRequest,
+  blobPartBytes,
   type Discovery,
   limits,
   type TokenResponse,
@@ -36,7 +37,7 @@ import {
 const registrationsPerMinute = 10;
 
 /** What an app reads to find its way, under `/.well-known`. */
-export function discoveryRoutes({ version, publicUrl }: Config): Hono<AppEnv> {
+export function discoveryRoutes({ version, publicUrl, maxBlobBytes }: Config): Hono<AppEnv> {
   const issuer = publicUrl.origin;
   const app = new Hono<AppEnv>();
   app.get('/hestia', (c) => {
@@ -45,8 +46,8 @@ export function discoveryRoutes({ version, publicUrl }: Config): Hono<AppEnv> {
       version,
       mode: 'easy',
       api: '/api/v1',
-      limits,
-      features: ['records'],
+      limits: { ...limits, blobBytes: maxBlobBytes, blobPartBytes },
+      features: ['records', 'blobs'],
     };
     return c.json(discovery);
   });

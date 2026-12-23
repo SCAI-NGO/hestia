@@ -9,6 +9,7 @@ import { keyStretching, LoginStartResponse, SetupStartResponse } from 'hestia-pr
 import * as v from 'valibot';
 import { createApp } from './app.ts';
 import { issueSetupToken } from './auth/setup-token.ts';
+import { BlobStore } from './blobs/store.ts';
 import { loadConfig } from './config.ts';
 import { openControl } from './db/control.ts';
 import { TenantPool } from './db/pool.ts';
@@ -38,16 +39,19 @@ export class TestServer {
     const control = openControl(config.dataDir);
     const tenants = new TenantPool(config.dataDir);
     const signals = new Signals();
+    const blobs = new BlobStore(config.dataDir, tenants, () => this.time);
+    blobs.cleanUp();
     const setupToken = issueSetupToken(control);
     const app = createApp({
       config,
       control,
       tenants,
       signals,
+      blobs,
       now: () => this.time,
       pagesDir: this.#pagesDir,
     });
-    return { config, control, tenants, signals, setupToken, app };
+    return { config, control, tenants, signals, blobs, setupToken, app };
   }
 
   get config() {
@@ -61,6 +65,9 @@ export class TestServer {
   }
   get signals() {
     return this.#running.signals;
+  }
+  get blobs() {
+    return this.#running.blobs;
   }
   /** Everything the server answers, middleware included. */
   get routes() {

@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type { Database } from 'bun:sqlite';
 import { createHash, randomBytes } from 'node:crypto';
+import type { Config } from '../config.ts';
 import { ApiError } from '../http/errors.ts';
 
-export const sessionCookie = 'hestia_session';
+/**
+ * The cookie's name. With `__Host-` browsers take it only over https and from this very host, so that no other service
+ * on a neighbouring subdomain can put one of its own in its place.
+ */
+export const sessionCookie = ({ publicUrl }: Pick<Config, 'publicUrl'>) =>
+  publicUrl.protocol === 'https:' ? '__Host-hestia_session' : 'hestia_session';
 export const sessionSeconds = 30 * 24 * 60 * 60;
 
 export interface Session {
@@ -28,10 +34,11 @@ export function createSession(control: Database, userId: string, now: () => numb
 /** Who sent the request, by its cookie. `now` is in milliseconds. */
 export function readSession(
   control: Database,
+  config: Config,
   request: Request,
   now: () => number = Date.now,
 ): Session | null {
-  const token = tokenOf(request);
+  const token = tokenOf(config, request);
   if (!token) return null;
   return control
     .query<Session, [Uint8Array, number]>(
@@ -45,17 +52,22 @@ export function readSession(
 }
 
 /** The same, but who is not signed in is refused. */
-export function requireSession(control: Database, request: Request, now: () => number): Session {
-  const session = readSession(control, request, now);
+export function requireSession(
+  control: Database,
+  config: Config,
+  request: Request,
+  now: () => number,
+): Session {
+  const session = readSession(control, config, request, now);
   if (!session) throw new ApiError(401, 'not_signed_in', 'Sign in first.');
   return session;
 }
 
-export function endSession(control: Database, request: Request): void {
-  const token = tokenOf(request);
+export function endSession(control: Database, config: Config, request: Request): void {
+  const token = tokenOf(config, request);
   if (token) control.query('DELETE FROM sessions WHERE token_hash = ?').run(hash(token));
 }
 
-function tokenOf(request: Request): string | null {
-  return new Bun.CookieMap(request.headers.get('Cookie') ?? '').get(sessionCookie);
+function tokenOf(config: Config, request: Request): string | null {
+  return new Bun.CookieMap(request.headers.get('Cookie') ?? '').get(sessionCookie(config));
 }

@@ -196,7 +196,7 @@ Offline queue, storage encryption, conflict handling and device setup live in a 
 - Registration creates a **pending** app without rights. It expires after 15 minutes without approval. Registration is rate-limited.
 - The consent page shows the exact origin, app domain, scopes and proxy targets. It states that the app name is self-declared.
 - A second origin for an existing domain needs separate approval with a warning.
-- Access tokens: 10 minutes, limited to one audience, organisation, user, space, domain and set of scopes. Refresh tokens rotate, and reuse ends the session **(call)**.
+- Access tokens: 10 minutes, for one audience and one grant, which says organisation, user, space, domain and scopes; signed with a secret only the server has (ADR 0025). Refresh tokens rotate, and reuse ends the session **(call)**, except for repeating a renewal whose answer was lost, within a minute (ADR 0024).
 - CORS headers are sent only to approved origins.
 - Scopes: `records`, `blobs`, `proxy`, `link`.
 

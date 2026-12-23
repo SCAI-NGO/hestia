@@ -50,7 +50,7 @@ export function createApp({
   app.onError(onError);
   app.notFound((c) => onError(new ApiError(404, 'not_found', 'There is nothing here.'), c));
 
-  app.use(securityHeaders);
+  app.use(securityHeaders(config.publicUrl));
   app.use(async (c, next) => {
     // Only the last value is the proxy's own; the ones before it are whatever the client sent.
     const forwarded = config.behindProxy
@@ -63,7 +63,7 @@ export function createApp({
   app.use('/auth/*', sameOrigin(config.publicUrl));
   app.use('/oauth/approve/*', sameOrigin(config.publicUrl));
   // An app must find the server and register before anyone can approve it.
-  for (const path of ['/.well-known/*', '/oauth/jwks', '/oauth/register']) {
+  for (const path of ['/.well-known/*', '/oauth/register']) {
     app.use(path, openToAll);
   }
   for (const path of ['/oauth/token', '/oauth/revoke', '/api/v1/*'])

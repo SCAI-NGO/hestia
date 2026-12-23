@@ -14,3 +14,4 @@ services:
       - "443:443/udp"
     environment:
       HESTIA_PUBLIC_URL: ${HESTIA_PUBLIC_URL:?set HESTIA_PUBLIC_URL=https://your.domain in .env}
+      HESTIA_SITE: public

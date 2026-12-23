@@ -25,7 +25,7 @@ import {
   registerClient,
 } from './clients.ts';
 import { approve, redeemCode } from './codes.ts';
-import { signingKey } from './keys.ts';
+import { tokenKey } from './keys.ts';
 import {
   accessTokenSeconds,
   revokeRefreshToken,
@@ -58,7 +58,6 @@ export function discoveryRoutes({ version, publicUrl }: Config): Hono<AppEnv> {
       registration_endpoint: `${issuer}/oauth/register`,
       revocation_endpoint: `${issuer}/oauth/revoke`,
       revocation_endpoint_auth_methods_supported: ['none'],
-      jwks_uri: `${issuer}/oauth/jwks`,
       scopes_supported: offeredScopes,
       response_types_supported: ['code'],
       response_modes_supported: ['query'],
@@ -77,9 +76,9 @@ export function oauthRoutes(
   limiter: Limiter,
 ): Hono<AppEnv> {
   const issuer = config.publicUrl.origin;
-  const key = signingKey(control);
+  const key = tokenKey(control);
 
-  const signedIn = (c: Context) => requireSession(control, c.req.raw, now);
+  const signedIn = (c: Context) => requireSession(control, config, c.req.raw, now);
 
   // Its errors are for the person, on our own page. Never a redirect: the address might be an attacker's.
   const checkRequest = (request: AuthorizationRequest) => {
@@ -127,8 +126,6 @@ export function oauthRoutes(
   for (const path of ['/register', '/token', '/revoke']) {
     app.use(path, limitBody(new OAuthError(413, 'invalid_request', tooLarge)));
   }
-
-  app.get('/jwks', (c) => c.json({ keys: [key.publicKey] }));
 
   app.post('/register', async (c) => {
     if (!limiter.allow(`register:${c.var.address}`, registrationsPerMinute)) {

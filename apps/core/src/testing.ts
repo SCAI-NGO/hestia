@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { client } from '@serenity-kit/opaque';
-import { LoginStartResponse, SetupStartResponse } from 'hestia-protocol';
+import { keyStretching, LoginStartResponse, SetupStartResponse } from 'hestia-protocol';
 import * as v from 'valibot';
 import { createApp } from './app.ts';
 import { issueSetupToken } from './auth/setup-token.ts';
@@ -128,6 +128,7 @@ export class TestServer {
     });
     const { flowId, registrationResponse } = v.parse(SetupStartResponse, await started.json());
     const { registrationRecord } = client.finishRegistration({
+      keyStretching,
       password,
       clientRegistrationState,
       registrationResponse,
@@ -146,6 +147,7 @@ export class TestServer {
     const started = await this.post('/auth/login/start', { username, startLoginRequest });
     const { flowId, loginResponse } = v.parse(LoginStartResponse, await started.json());
     const finished = client.finishLogin({
+      keyStretching,
       clientLoginState,
       loginResponse,
       password: withPassword,

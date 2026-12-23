@@ -9,12 +9,7 @@ beforeEach(() => {
 });
 afterEach(() => server.stop());
 
-const open = [
-  '/.well-known/hestia',
-  '/.well-known/oauth-authorization-server',
-  '/oauth/jwks',
-  '/oauth/register',
-];
+const open = ['/.well-known/hestia', '/.well-known/oauth-authorization-server', '/oauth/register'];
 const guarded = ['/oauth/token', '/oauth/revoke', '/api/v1/records/batch'];
 const own = [
   '/auth/apps',

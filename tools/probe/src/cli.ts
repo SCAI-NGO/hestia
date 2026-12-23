@@ -108,10 +108,13 @@ async function main(): Promise<number> {
       command === 'setup'
         ? await Account.create(connection, token, credentials)
         : await Account.signIn(connection, credentials);
-    // Not two of them: the earlier one would live on unseen.
-    await account.removeApp({ origin, domain }).catch(ignoreRefusal);
-    await App.connect(connection, account, domain, memory.write);
-    await account.signOut();
+    try {
+      // Not two of them: the earlier one would live on unseen.
+      await account.removeApp({ origin, domain }).catch(ignoreRefusal);
+      await App.connect(connection, account, domain, memory.write);
+    } finally {
+      await account.signOut();
+    }
     return finish(
       `Signed in at ${connection.origin}. "check", "bench" and "all" work from now on.`,
     );

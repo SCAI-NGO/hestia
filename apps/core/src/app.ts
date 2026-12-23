@@ -6,6 +6,7 @@ import { authRoutes } from './auth/routes.ts';
 import { blobRoutes } from './blobs/routes.ts';
 import type { BlobStore } from './blobs/store.ts';
 import type { Config } from './config.ts';
+import { connectionRoutes } from './connections/routes.ts';
 import type { TenantPool } from './db/pool.ts';
 import { envelopeRoutes } from './envelopes/routes.ts';
 import { eventRoutes } from './events/routes.ts';
@@ -84,6 +85,7 @@ export function createApp({
     eventRoutes({ control, tenants, signals, now }, requireBearer('records')),
   );
   app.route('/api/v1/envelopes', envelopeRoutes({ tenants, now }, requireBearer('records')));
+  app.route('/api/v1/connections', connectionRoutes({ control, now }, requireBearer('records')));
   app.route('/api/v1/blobs', blobRoutes({ config, blobs }, requireBearer('blobs')));
   app.route('/', pages(pagesDir));
   return app;

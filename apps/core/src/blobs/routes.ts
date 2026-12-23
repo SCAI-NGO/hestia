@@ -81,7 +81,10 @@ export function blobRoutes(
       });
     }
     const [first, last] = range;
-    return c.body(file.slice(first, last + 1).stream(), 206, {
+    const part = file.slice(first, last + 1);
+    // An app that reads piece by piece gets each at once: a stream from a file holds up some of them by 60 ms.
+    const body = part.size > blobPartBytes ? part.stream() : await part.arrayBuffer();
+    return c.body(body, 206, {
       'Content-Length': `${last + 1 - first}`,
       'Content-Range': `bytes ${first}-${last}/${size}`,
     });

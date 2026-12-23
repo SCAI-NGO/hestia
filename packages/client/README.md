@@ -82,7 +82,7 @@ It says *that* something changed, not what, also for this device's own writes. I
 `hestia.envelopes` keeps up to 100 small packages of at most 64 KiB (`envelopeLimits`), meant for keys that your app has wrapped itself:
 
 ```ts
-const result = await hestia.envelopes.put('device.abc', { base: 0, body: wrappedKey, expiresAt });
+const result = await hestia.envelopes.put('device.abc', { base: 0, body: wrappedKey, expiresIn: 600 });
 if (result.status === 'conflict') {
   // Another device was faster. `current` is what is there now: look at it before you replace it.
 }

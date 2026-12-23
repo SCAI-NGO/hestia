@@ -316,7 +316,8 @@ export type EnvelopesResponse = v.InferOutput<typeof EnvelopesResponse>;
 export const EnvelopeRequest = v.strictObject({
   base: revisionOrNone,
   body: binary,
-  expiresAt: v.optional(expiry, null),
+  /** In seconds from now, so that it does not depend on the device's clock. Not at all unless given; ten years at most. */
+  expiresIn: v.optional(v.pipe(revision, v.maxValue(315_360_000))),
 });
 export type EnvelopeRequest = v.InferInput<typeof EnvelopeRequest>;
 

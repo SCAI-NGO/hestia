@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
-export type HestiaErrorCode = 'signed_out' | 'unreachable' | 'refused' | 'too_large';
+import type { VaultErrorCode } from 'hestia-vault';
+
+export type HestiaErrorCode =
+  /** Connect again. */
+  | 'signed_out'
+  /** Try again later: nothing is wrong with the request. */
+  | 'unreachable'
+  | 'refused'
+  | VaultErrorCode;
 
 /** The only error the SDK throws on purpose. Its message is for people and never holds a token. */
 export class HestiaError extends Error {
@@ -26,6 +34,8 @@ export interface Request {
   readonly body?: BodyInit | null | undefined;
   /** For the whole answer, the transfer included. */
   readonly timeoutMs?: number;
+  /** Gives up when the app does. What is thrown then is the signal's reason. */
+  readonly signal?: AbortSignal | undefined;
 }
 /** Short, because a renewal holds up the other tabs for as long as it waits. */
 const defaultTimeoutMs = 30_000;
@@ -36,6 +46,7 @@ export type Send = (url: string, request: Request) => Promise<Response>;
 export function sender(fetchWith: (url: string, init: RequestInit) => Promise<Response>): Send {
   return async (url, request) => {
     const { method, headers = {}, body: content = null, timeoutMs = defaultTimeoutMs } = request;
+    const signals = [AbortSignal.timeout(timeoutMs), ...(request.signal ? [request.signal] : [])];
     let response: Response;
     let body: ArrayBuffer;
     try {
@@ -45,11 +56,12 @@ export function sender(fetchWith: (url: string, init: RequestInit) => Promise<Re
         headers,
         body: content,
         redirect: 'manual',
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: AbortSignal.any(signals),
       });
       // Read here, since the connection can still break in the middle.
       body = await response.arrayBuffer();
     } catch {
+      request.signal?.throwIfAborted();
       throw new HestiaError('unreachable', 'The server cannot be reached.');
     }
     const { status } = response;

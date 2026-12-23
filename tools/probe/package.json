@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@serenity-kit/opaque": "1.1.0",
+    "hestia-client": "workspace:*",
     "hestia-protocol": "workspace:*",
     "valibot": "1.6.0"
   }

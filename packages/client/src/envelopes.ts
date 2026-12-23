@@ -18,8 +18,8 @@ export interface Envelopes {
   /** Null if there is none, or if it has expired. */
   get(label: string): Promise<KeyEnvelope | null>;
   /**
-   * Writes one if `base` is still its revision, 0 for a new one. A conflict is an answer, not an error. `expiresAt` is
-   * in seconds since 1970, by the server's clock.
+   * Writes one if `base` is still its revision, 0 for a new one. A conflict is an answer, not an error. It ends
+   * `expiresIn` seconds from now, by the server's clock.
    */
   put(label: string, content: EnvelopeRequest): Promise<EnvelopeResult>;
   /** No error if there is none. */

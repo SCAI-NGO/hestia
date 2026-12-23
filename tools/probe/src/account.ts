@@ -8,6 +8,7 @@ import {
   ApprovalDetails,
   ApproveResponse,
   ConnectedApps,
+  keyStretching,
   LoginStartResponse,
   SetupStartResponse,
 } from 'hestia-protocol';
@@ -18,8 +19,6 @@ export interface Credentials {
   readonly username: string;
   readonly password: string;
 }
-
-const keyStretching = 'memory-constrained';
 
 export class Account {
   readonly #connection: Connection;

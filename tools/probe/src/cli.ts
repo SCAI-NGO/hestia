@@ -9,6 +9,7 @@ import { type Measurement, measure, mostParallel, scenarioNames } from './bench.
 import { type Check, checks, type Subject, shelfSize } from './checks.ts';
 import { Connection, Problem, Refused } from './connection.ts';
 import { Memory } from './kept.ts';
+import { Library } from './library.ts';
 import { between, readMetrics, type ServerSide } from './metrics.ts';
 import { Shelf } from './records.ts';
 import { startThrowaway } from './throwaway.ts';
@@ -162,6 +163,7 @@ async function test(command: 'check' | 'bench' | 'all'): Promise<number> {
   }
 
   const { connection, metricsUrl, account, credentials, app, leave } = await enter();
+  const library = account && new Library(connection, account, app, say);
   try {
     const startedAt = new Date().toISOString();
     const { version } = await connection.read(Discovery, '/.well-known/hestia');
@@ -172,7 +174,7 @@ async function test(command: 'check' | 'bench' | 'all'): Promise<number> {
       say('');
       const shelf = new Shelf(app, 'check');
       await shelf.open(shelfSize);
-      const subject = { connection, app, shelf, account, credentials, metricsUrl };
+      const subject = { connection, app, shelf, account, credentials, library, metricsUrl };
       try {
         for (const check of checks.filter(({ name }) => wanted(name))) {
           const result = await attempt(check, subject);
@@ -189,9 +191,10 @@ async function test(command: 'check' | 'bench' | 'all'): Promise<number> {
     if (command !== 'check') {
       say(`\n${row(['per second', 'median', '95 %', '99 %', 'longest'])}  milliseconds`);
       const before = metricsUrl ? await readMetrics(metricsUrl) : undefined;
-      measurements = await measure({ connection, app, seconds, parallel }, wanted, (m) =>
+      measurements = await measure({ connection, app, library, seconds, parallel }, wanted, (m) =>
         say(`${row([m.perSecond, m.p50Ms, m.p95Ms, m.p99Ms, m.maxMs])}  ${m.name}`),
       );
+      if (!library) say('Not measured without a password: what uses the client library.');
       if (before && metricsUrl) {
         serverSide = between(before, await readMetrics(metricsUrl));
         say(`\nInside the server\n${row(['requests', 'mean', '95 % below'])}  milliseconds`);
@@ -218,6 +221,7 @@ async function test(command: 'check' | 'bench' | 'all'): Promise<number> {
     if (values.json) console.log(JSON.stringify(report, null, 2));
     return failed === 0 ? 0 : 1;
   } finally {
+    await library?.leave();
     await leave();
   }
 }

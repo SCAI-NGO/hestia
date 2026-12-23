@@ -105,6 +105,19 @@ describe('against a server that is running already', () => {
     slow,
   );
 
+  test(
+    'the next run finds the vault of the last one again',
+    async () => {
+      for (const only of ['a second device', 'neither names nor content']) {
+        const { out, err, code } = await probe(['check', ...at, '--json', '--only', only], account);
+        expect(err).not.toContain('starting a new one');
+        expect(JSON.parse(out)).toMatchObject({ ok: true, checks: [{ status: 'passed' }] });
+        expect(code).toBe(0);
+      }
+    },
+    slow,
+  );
+
   test('a wrong password says so, and shows neither it nor a stack', async () => {
     const wrong = { ...account, HESTIA_PASSWORD: 'planted wrong password' };
     const { out, err, code } = await probe(['check', ...at, '--json'], wrong);

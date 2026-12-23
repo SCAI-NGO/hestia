@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import type { App } from './app.ts';
 import type { Connection } from './connection.ts';
 import { download, remove, upload } from './files.ts';
+import { collection, type Library, passphrase } from './library.ts';
 import { round } from './metrics.ts';
 import { content, idOf, Shelf } from './records.ts';
 import { Signal } from './signal.ts';
@@ -22,6 +23,8 @@ export interface Measurement {
 export interface Load {
   readonly connection: Connection;
   readonly app: App;
+  /** Devices that use the client library, if this run has the password. */
+  readonly library: Library | undefined;
   /** How long each measurement goes on. */
   readonly seconds: number;
   readonly parallel: number;
@@ -30,6 +33,8 @@ export interface Load {
 interface Scenario {
   readonly name: string;
   readonly parallel?: boolean;
+  /** Uses the client library, so its time includes encrypting. */
+  readonly library?: boolean;
   /** Prepares it and returns what is measured, given the number of the worker. */
   readonly prepare: (tools: Tools) => Promise<(worker: number) => Promise<unknown>>;
 }
@@ -153,7 +158,72 @@ const scenarios: readonly Scenario[] = [
       return async (worker) => signal.until(await shelf.write([worker * 10], { body }));
     },
   },
+  {
+    name: 'client library: unlock the vault with the passphrase',
+    library: true,
+    prepare: async (tools) => {
+      const { vault } = await hestiaOf(tools);
+      return async () => {
+        vault.lock();
+        await vault.unlock({ passphrase });
+      };
+    },
+  },
+  {
+    name: 'client library: write 1 record of 1 KiB',
+    library: true,
+    prepare: async (tools) => {
+      const { records } = await hestiaOf(tools);
+      const key = 'measured';
+      const [found] = (await records.get([{ collection, key }])).records;
+      let base = found?.rev ?? 0;
+      const value = content(768);
+      return async () => {
+        const [result] = (await records.write([{ collection, key, base, value }])).results;
+        if (result?.status !== 'ok') throw new Error(`writing a record: ${result?.status}`);
+        base = result.rev;
+      };
+    },
+  },
+  {
+    name: 'client library: read 100 records of 1 KiB',
+    library: true,
+    prepare: async (tools) => {
+      const { records } = await hestiaOf(tools);
+      const refs = range(0, 100).map((n) => ({ collection, key: `measured ${n}` }));
+      const found = (await records.get(refs)).records;
+      const value = content(768);
+      const items = refs.map((ref, n) => ({ ...ref, base: found[n]?.rev ?? 0, value }));
+      const { results } = await records.write(items);
+      if (results.some(({ status }) => status !== 'ok')) throw new Error('writing the records');
+      return () => records.get(refs);
+    },
+  },
+  {
+    name: 'client library: store and delete a file of 4 MiB',
+    library: true,
+    prepare: async (tools) => {
+      const { blobs } = await hestiaOf(tools);
+      const file = new Blob([randomBytes(fileBytes)]);
+      return async () => blobs.delete((await blobs.upload('measured, written', file)).id);
+    },
+  },
+  {
+    name: 'client library: fetch a file of 4 MiB',
+    library: true,
+    prepare: async (tools) => {
+      const { blobs } = await hestiaOf(tools);
+      const { id } = await blobs.upload('measured, read', new Blob([randomBytes(fileBytes)]));
+      tools.closing.push(() => blobs.delete(id));
+      return () => blobs.download(id);
+    },
+  },
 ];
+
+async function hestiaOf({ library }: Tools) {
+  if (!library) throw new Error('the client library needs the password');
+  return (await library.first()).hestia;
+}
 
 export const scenarioNames = scenarios.map(({ name }) => name);
 
@@ -170,8 +240,8 @@ export async function measure(
     for (const from of [stock, stock + 100]) {
       await shelf.write(range(from, 100), { body: content(1024) });
     }
-    for (const { name, parallel, prepare } of scenarios) {
-      if (!wanted(name)) continue;
+    for (const { name, parallel, library, prepare } of scenarios) {
+      if (!wanted(name) || (library && !load.library)) continue;
       const closing: (() => unknown)[] = [];
       try {
         const work = await prepare({ ...load, shelf, closing });

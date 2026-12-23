@@ -6,7 +6,7 @@ A small self-hosted, content-blind backend for web apps: TypeScript on Bun, SQLi
 
 - **The design is approved: don't reopen it.** If something contradicts itself or cannot work, stop and tell the maintainer.
 - **Synthetic data only.** No real user data before the security audit has passed (Gate 2).
-- **Hestia stays blind and neutral.** No storage encryption, merging or device setup in the server or the SDK: that belongs to apps, and an example app may show it. No logic for one particular app, nothing about chats or AI.
+- **Hestia stays blind and neutral.** The server never encrypts, merges or sees a key. The SDK encrypts everything and guards the key, with no way around it (`docs/adr/0026`); merging belongs to apps. What changes there changes `docs/client-security.md`, `docs/plaintext-declaration.md` and `docs/threat-model.md` too. No logic for one particular app, nothing about chats or AI.
 - **No cryptographic protocols of our own.** Maintained, reviewed libraries, versions pinned.
 - **Never log** bodies, credentials, paths or query strings of proxied or linked traffic, nor tokens anywhere.
 - **The organisation, space and domain come from the token,** never from the request.

@@ -82,8 +82,8 @@ Record type, title, timestamps and relationships stay inside the ciphertext.
 
 The server treats record bodies, blobs and deletion markers as opaque bytes. It checks size, checksum and revision, never meaning. It cannot tell whether an app encrypts properly.
 
-- Appendix A specifies a **reference format** for encryption. Apps are advised to use it.
-- The documentation must not promise that "Hestia encrypts your data". The app does.
+- Appendix A specifies a **reference format** for encryption. `hestia-client` uses it for everything (ADR 0026); other clients are advised to.
+- The documentation must not promise that "Hestia encrypts your data". The client does.
 
 **Remaining limits, to be documented for users.** The server sees record counts, sizes, timing and how often each record changes. It can withhold data. A device that has seen newer data detects a rollback. A brand-new device cannot.
 
@@ -140,7 +140,7 @@ Base path `/api/v1`. All endpoints except login and discovery need a token.
 
 ## 6. Client SDK
 
-`hestia-client` is the **only supported way** for an app to use Hestia. It covers sign-in, discovery, storage, proxy and home link. It contains no merge rules and no knowledge of record types.
+`hestia-client` is the **only supported way** for an app to use Hestia. It covers sign-in, discovery, storage, proxy and home link. It encrypts everything it stores and guards the key (ADR 0026). It contains no merge rules and no knowledge of record types.
 
 **Discovery.** After signing in, an app asks what is available and gets one list:
 
@@ -162,7 +162,7 @@ Base path `/api/v1`. All endpoints except login and discovery need a token.
 
 First version in TypeScript, for browsers and Bun or Node. The protocol is documented so that other languages can follow.
 
-Offline queue, storage encryption, conflict handling and device setup live in a **separate sync core** that works with any backend. It is not part of Hestia.
+Encryption, the lock on the key and adding devices are in `hestia-vault`, a package of its own that works with any backend (ADR 0026, 23 December 2026; before, they were left to apps). Offline queue and conflict handling live in a **separate sync core**, which is not part of Hestia.
 
 ## 7. Accounts and keys
 
@@ -428,7 +428,7 @@ Apps can start once step 2 works, against the in-memory test double even earlier
 
 ## Appendix A: Reference encryption format
 
-For apps that store data in Hestia. The server does not check or require it.
+For apps that store data in Hestia. The server does not check or require it. The exact bytes, and the format of wrapped keys, are in [`packages/vault/README.md`](../packages/vault/README.md) (ADR 0026, 0027).
 
 - Each app creates a random vault ID and a random 256-bit vault key.
 - Keys for each collection, record IDs, blobs and deletion markers are derived with HKDF-SHA-256.
@@ -436,9 +436,9 @@ For apps that store data in Hestia. The server does not check or require it.
 - Records use AES-256-GCM through WebCrypto, with a random nonce.
 - Bound data: format version, vault ID, collection, record ID, revision. It is not bound to the server, so data can move without re-encryption.
 - All records are padded to size steps.
-- Deletion markers carry an HMAC over vault ID, collection, record ID and revision.
+- Deletion markers are encrypted like records, with a mark in the bound data. That authenticates them as an HMAC would, without a second construction.
 - Blobs are encrypted in 4 MiB chunks. Blob ID, chunk position and a final-chunk mark are bound.
-- Records above 1 MiB are stored as blobs.
+- Records above 1 MiB are stored as blobs, by the app.
 - Test vectors are published with the SDK.
 
 ## 18. Kick-off prompt for Claude Code (after approval)

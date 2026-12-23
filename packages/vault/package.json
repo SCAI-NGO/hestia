@@ -1,0 +1,24 @@
+{
+  "name": "hestia-vault",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Encrypts what an app stores elsewhere, and guards the key to it. Works with any backend.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "src",
+    "test-vectors.json",
+    "LICENSE",
+    "README.md"
+  ],
+  "scripts": {
+    "typecheck": "tsc",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "hash-wasm": "4.13.0"
+  }
+}

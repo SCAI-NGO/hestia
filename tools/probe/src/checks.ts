@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { randomBytes } from 'node:crypto';
+import { HestiaError } from 'hestia-client';
 import {
   AuthState,
   BlobsResponse,
@@ -15,6 +16,7 @@ import { Account, type Credentials } from './account.ts';
 import { App, origin } from './app.ts';
 import { type Connection, parse, Refused } from './connection.ts';
 import { download, remove, sendPart, start, upload } from './files.ts';
+import { collection, type Device, type Library, passphrase } from './library.ts';
 import { readMetrics } from './metrics.ts';
 import { content, feedEnd, idOf, type Shelf } from './records.ts';
 import { Signal } from './signal.ts';
@@ -29,6 +31,8 @@ export interface Subject {
   /** Only if this run was given the password. */
   readonly account: Account | undefined;
   readonly credentials: Credentials | undefined;
+  /** Devices that use the client library. Only with the password, as each has to be let in. */
+  readonly library: Library | undefined;
   readonly metricsUrl: string | undefined;
 }
 
@@ -59,6 +63,36 @@ const accountOf = ({ account }: Subject): Account => {
   expect(account, 'this check needs the password');
   return account;
 };
+
+const libraryOf = ({ library }: Subject): Library => {
+  expect(library, 'this check needs the password');
+  return library;
+};
+
+/** The code with which the client library refuses `work`. */
+async function errorCode(work: Promise<unknown>): Promise<string> {
+  try {
+    await work;
+  } catch (error) {
+    if (error instanceof HestiaError) return error.code;
+    throw error;
+  }
+  return 'no error';
+}
+
+/** Writes on top of whatever is there, as `value`. */
+async function save({ hestia }: Device, key: string, value: unknown): Promise<void> {
+  const [found] = (await hestia.records.get([{ collection, key }])).records;
+  const write = { collection, key, base: found?.rev ?? 0, value };
+  const [result] = (await hestia.records.write([write])).results;
+  expect(result?.status === 'ok', `writing a record: ${result?.status}`);
+}
+
+async function load({ hestia }: Device, key: string): Promise<unknown> {
+  const [found] = (await hestia.records.get([{ collection, key }])).records;
+  expect(found?.state === 'ok', `reading a record: ${found?.state ?? 'nothing there'}`);
+  return found.value;
+}
 
 export const checks: readonly Check[] = [
   {
@@ -248,8 +282,11 @@ export const checks: readonly Check[] = [
     name: 'key envelopes are kept, and two devices cannot overwrite each other',
     run: async ({ app }) => {
       const path = '/envelopes/hestia-probe';
-      const put = async (base: number, body: string, expiresAt: number | null = null) => {
-        const call = { method: 'PUT', body: { base, body, expiresAt } } as const;
+      const put = async (base: number, body: string, expiresIn?: number) => {
+        const call = {
+          method: 'PUT',
+          body: { base, body, ...(expiresIn && { expiresIn }) },
+        } as const;
         return parse(EnvelopeResult, await app.ask(path, call, [200, 409]), path);
       };
       // An earlier run may have been stopped here.
@@ -265,7 +302,7 @@ export const checks: readonly Check[] = [
         list.envelopes.some(({ label }) => label === 'hestia-probe'),
         'the list lacks it',
       );
-      const second = await put(first.rev, body, Math.floor(Date.now() / 1000) + 2);
+      const second = await put(first.rev, body, 2);
       expect(second.status === 'ok', 'it cannot be replaced');
       await Bun.sleep(3100);
       const { status } = await app.fetch(path);
@@ -367,6 +404,129 @@ export const checks: readonly Check[] = [
       expect(await account.signedIn(), 'the sign-in does not count');
       await account.signOut();
       expect(!(await account.signedIn()), 'the cookie still works');
+      return undefined;
+    },
+  },
+  {
+    name: 'client library: nothing works before the vault is unlocked',
+    needs: 'password',
+    run: async (subject) => {
+      const { hestia } = await libraryOf(subject).first();
+      hestia.vault.lock();
+      try {
+        const locked = await errorCode(hestia.records.changes({ since: 0 }));
+        expect(locked === 'locked', `reading while it is locked gives "${locked}"`);
+        const wrong = await errorCode(hestia.vault.unlock({ passphrase: `${passphrase}, wrong` }));
+        expect(wrong === 'wrong_passphrase', `a wrong passphrase gives "${wrong}"`);
+      } finally {
+        await hestia.vault.unlock({ passphrase });
+      }
+      await hestia.records.changes({ since: 0, bodies: false });
+      return undefined;
+    },
+  },
+  {
+    name: 'client library: what it sends holds neither names nor content',
+    needs: 'password',
+    run: async (subject) => {
+      const device = await libraryOf(subject).first();
+      const planted = 'planted-by-the-probe';
+      device.recording = true;
+      let id: string;
+      try {
+        await save(device, planted, { text: planted });
+        expect(((await load(device, planted)) as { text: string }).text === planted, 'it is lost');
+        ({ id } = await device.hestia.blobs.upload(planted, new Blob([planted.repeat(1000)])));
+        await device.hestia.blobs.delete(id);
+      } finally {
+        device.recording = false;
+      }
+      expect(device.sent.length > 6, 'nothing was seen on its way');
+      for (const bytes of device.sent.splice(0)) {
+        const text = bytes.toString('latin1');
+        // Bodies travel in base64url inside JSON: looked at as they are, and decoded.
+        const decoded = [...text.matchAll(/"([\w-]{16,})"/g)].map(([, value = '']) =>
+          Buffer.from(value, 'base64url').toString('latin1'),
+        );
+        for (const known of [planted, `"${collection}"`, passphrase]) {
+          expect(![text, ...decoded].some((seen) => seen.includes(known)), `it sent ${known}`);
+        }
+      }
+      return undefined;
+    },
+  },
+  {
+    name: 'client library: a file comes back whole and in part',
+    needs: 'password',
+    run: async (subject) => {
+      const { blobs } = (await libraryOf(subject).first()).hestia;
+      const bytes = randomBytes(5 * 1024 * 1024 + 3);
+      const { id } = await blobs.upload('file', new Blob([bytes]));
+      try {
+        const whole = await (await blobs.download(id))?.bytes();
+        expect(whole && bytes.equals(whole), 'it comes back different');
+        // Across the border between two encrypted pieces.
+        const [start, end] = [4 * 1024 * 1024 - 9, 4 * 1024 * 1024 + 9];
+        const part = await (await blobs.download(id, { start, end }))?.bytes();
+        expect(part && bytes.subarray(start, end).equals(part), 'a part of it is wrong');
+      } finally {
+        await blobs.delete(id);
+      }
+      return undefined;
+    },
+  },
+  {
+    name: 'client library: a second device joins, hears, reads, and can be signed out',
+    needs: 'password',
+    run: async (subject) => {
+      const library = libraryOf(subject);
+      const first = await library.first();
+      const second = await library.device();
+      const early = await errorCode(second.hestia.vault.create(passphrase));
+      expect(early === 'vault_exists', `a second vault beside the first gives "${early}"`);
+
+      const { code, used } = await first.hestia.vault.createDeviceCode({ passphrase });
+      await second.hestia.vault.join(code, passphrase);
+      expect(await used(), 'the code does not count as used');
+      const third = await library.device();
+      const again = await errorCode(third.hestia.vault.join(code, passphrase));
+      expect(again === 'bad_code', `using the code twice gives "${again}"`);
+
+      let calls = 0;
+      let heard = () => {};
+      const stop = second.hestia.onChange(() => {
+        calls++;
+        heard();
+      });
+      /** The next call after this moment. */
+      const nextCall = () =>
+        new Promise<void>((resolve, reject) => {
+          const timer = setTimeout(() => reject(new Error('it did not hear of a change')), 5000);
+          heard = () => {
+            clearTimeout(timer);
+            resolve();
+          };
+        });
+      const text = content(300);
+      try {
+        // The first call comes with the line itself.
+        if (calls === 0) await nextCall();
+        const called = nextCall();
+        await save(first, 'shared', { text });
+        await called;
+      } finally {
+        stop();
+      }
+      const seen = (await load(second, 'shared')) as { text: string };
+      expect(seen.text === text, 'the second device reads something else');
+
+      await first.hestia.vault.removeOtherDevices({ passphrase });
+      // It ends the recovery key as well, and the next run needs one.
+      await library.keepRecoveryKey(first);
+      const out = await errorCode(load(second, 'shared'));
+      expect(out === 'signed_out', `the other device gets "${out}"`);
+      const still = (await load(first, 'shared')) as { text: string };
+      expect(still.text === text, 'the first device has lost the record');
       return undefined;
     },
   },

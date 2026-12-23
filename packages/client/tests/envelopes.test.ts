@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { afterEach, beforeEach, expect, setSystemTime, test } from 'bun:test';
 import { cookieFrom, TestServer } from 'hestia-core/src/testing.ts';
-import { envelopeLimits, HestiaError } from '../src/index.ts';
+import { envelopeLimits } from 'hestia-protocol';
+import { HestiaError } from '../src/index.ts';
 import { Device } from './device.ts';
 
 let core: TestServer;
@@ -20,17 +21,15 @@ afterEach(() => {
 });
 
 test('one device leaves a wrapped key for the other', async () => {
-  const { envelopes } = one.hestia;
+  const { envelopes } = one.raw;
   const written = await envelopes.put('device.two', { base: 0, body: 'AAAA' });
   if (written.status !== 'ok') throw new Error('a conflict');
   const { rev } = written;
-  expect(await two.hestia.envelopes.list()).toEqual([
-    { label: 'device.two', rev, expiresAt: null },
-  ]);
-  const found = await two.hestia.envelopes.get('device.two');
+  expect(await two.raw.envelopes.list()).toEqual([{ label: 'device.two', rev, expiresAt: null }]);
+  const found = await two.raw.envelopes.get('device.two');
   expect(found).toEqual({ label: 'device.two', rev, expiresAt: null, body: 'AAAA' });
   // Both change it: the second is told.
-  expect((await two.hestia.envelopes.put('device.two', { base: rev, body: 'AAAB' })).status).toBe(
+  expect((await two.raw.envelopes.put('device.two', { base: rev, body: 'AAAB' })).status).toBe(
     'ok',
   );
   expect(await envelopes.put('device.two', { base: rev, body: 'AAAC' })).toMatchObject({
@@ -43,7 +42,7 @@ test('one device leaves a wrapped key for the other', async () => {
 });
 
 test('what cannot work is refused before it is sent', async () => {
-  const { envelopes } = one.hestia;
+  const { envelopes } = one.raw;
   const before = one.calls.length;
   const code = (work: Promise<unknown>) =>
     work.then(

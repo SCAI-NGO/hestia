@@ -1,4 +1,6 @@
 {
   "extends": "../tsconfig.base.json",
-  "include": ["**/*.ts"]
+  "include": ["**/*.ts"],
+  // Compiled by package-check.sh, outside this repository.
+  "exclude": ["package-check"]
 }

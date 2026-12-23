@@ -14,7 +14,7 @@ import { createHestia } from 'hestia-client';
 const hestia = createHestia({
   server: 'https://hestia.example', // typed by the person
   app: { name: 'Notes', domain: 'example.notes' },
-  scopes: ['records'], // and 'blobs' for files
+  scopes: ['records'], // and 'blobs' for files, 'link' for services at home, 'proxy' for calls
   collections: ['notes'], // every one the app uses
 });
 
@@ -43,6 +43,12 @@ const { records } = await hestia.records.get([{ collection: 'notes', key: 'shopp
 
 `createHestia` itself throws a `HestiaError` if the address cannot be one: it must be `https://`, or `http://` for `localhost` and `127.0.0.1`.
 
+## Whose data it is
+
+`await hestia.space()` names the space the app reaches: 22 characters, the same on all devices of a person, another one for anybody else, `undefined` without an access. The name is for your app's `domain` only and says nothing about the account.
+
+**An app that keeps data on the device should store it, and compare after each sign-in.** On a server for several people somebody else may sign in, in the same browser. Their space is empty, and looks to the app like a new server: it would upload one person's data into the other's account.
+
 ## The key
 
 `hestia.vault` holds the key to the app's data. There is no way past it: without an unlocked vault, `records` and `blobs` throw `locked` or `no_vault`. The key is random. The server never gets it, and signing in to Hestia does not bring it. **Whoever loses every device and the recovery key has lost the data,** so tell people to make one.
@@ -63,6 +69,18 @@ const { records } = await hestia.records.get([{ collection: 'notes', key: 'shopp
 A code holds the server's address as well: `readDeviceCode(text)` gives it, or null if the text is no code. A new device can so be told where to sign in.
 
 `vault.seal(name, value)` and `vault.open(name, bytes)` encrypt what the app keeps on the device itself, a cache or a draft. **Don't put readable data into IndexedDB or the like;** browsers write it to the disk.
+
+**Without WebAssembly on the page.** The passphrase goes through Argon2id, which is WebAssembly, so a page with a Content Security Policy needs `'wasm-unsafe-eval'`. If yours should not have it, hand in `stretch` and do the work elsewhere, such as in a worker with a policy of its own:
+
+```ts
+createHestia({
+  // …
+  // Argon2id, version 1.3, one lane, 32 bytes; `memory` in KiB. `bytes` is the passphrase, already normalised.
+  stretch: (bytes, { salt, memory, passes }) => askWorker({ bytes, salt, memory, passes }),
+});
+```
+
+It must give exactly what Argon2id gives: anything weaker makes the passphrase easy to guess, and a device can't be unlocked with one after being locked with the other. `test-vectors.json` in [`hestia-vault`](../vault) has an example to check against. Files (`blobs`) and services at home (`link`) use WebAssembly for other things and need the policy in any case.
 
 What lies behind this, and what to look out for in a client of your own: [Client security](../../docs/client-security.md).
 
@@ -104,7 +122,7 @@ When to ask? `onChange` calls you about a second after any device has written, a
 const stop = hestia.onChange(() => syncSoon()); // one run at a time; a call during a run means: once more
 ```
 
-It says *that* something changed, not what, also for this device's own writes. It reconnects by itself and ends for good when the access ends, so call it again after `signIn()`. Each tab holds a line of its own, 16 per person and app at most. On `http://localhost` a browser allows six connections per server in all, so many open tabs block each other there; https does not have this limit.
+It says *that* something changed, not what, also for this device's own writes. It reconnects by itself. When the access ends, it calls you a last time, so that your next request tells you (`signed_out`), and then ends for good: call it again after `signIn()`. Each tab holds a line of its own, 16 per person and app at most. On `http://localhost` a browser allows six connections per server in all, so many open tabs block each other there; https does not have this limit.
 
 - A record appears once, in its latest state. One that is rewritten while you page moves to the end, so nothing is missed.
 - `changes({ since, bodies: false })` gives up to 1,000 records per page without their content, and so without their `key`; `idOf(collection, key)` says which `id` belongs to a record you know. Fetch those the device lacks with `get`, or read them with their content later. Good for a first sync that shows a list early, and for skipping your own writes.
@@ -133,6 +151,54 @@ const part = await hestia.blobs.download(id, { start: 0, end: 1_000_000 });
 - **The size is visible** to the server, to the byte. Records are padded; files are not.
 - **`list()`** gives every file with the day it was stored, so that an app can find those no record points to and `delete` them. Leave out recent ones: another device may still be writing the record.
 - A download is a `Blob`. The browser may put a large one on the disk, unencrypted, until the page is gone.
+
+## Services at home
+
+With the right `link`, an app reaches what runs on the person's own computer: Ollama, an MCP server, any HTTP API. A small program there, the sidecar, opens a line to Hestia; what the app and it say to each other is encrypted, and **Hestia cannot read any of it.**
+
+```ts
+await hestia.link.add(code); // once, from the QR code or the text the program at home shows for this app
+
+const [ollama] = await hestia.services(['llm::ollama']);
+const client = new Ollama({ host: ollama.url, fetch: ollama.fetch });
+```
+
+Ask by class, never by name. What the person has entered as an address is the same for every app:
+
+| Class | `url` is | So a library gets |
+|---|---|---|
+| `llm::ollama` | Ollama itself | `url` |
+| `llm::openai` | the service without `/v1` | `` `${url}/v1` `` |
+| `mcp::http` | the one address of the MCP server | `new URL(url)` |
+
+- **`fetch` and `WebSocket`** behave as the browser's own do, for this one service. So libraries that take a `fetch` work as they are. `url` is a made-up base address for them; nothing else can be reached through it.
+- **Everything streams,** in both directions of the WebSocket and in every answer. A request is sent as a whole, 64 MiB at most; a WebSocket message holds 16 MiB.
+- **`link.homes()`** says which homes there are, whether they are `online`, and whether this app is `linked`. `services()` leaves out homes that are away.
+- **When something fails,** `fetch` throws a `TypeError`, as libraries expect, with the `HestiaError` as its `cause`. If a connection breaks, what was running fails and is not repeated: only the app knows whether it may ask twice.
+- **A redirect** within the service is followed. One that leads elsewhere comes back as it is.
+- **The link belongs to the vault:** all of the person's devices with this app have it, and locking the vault ends every connection. After `removeOtherDevices`, suggest a new link: the lost device has seen the old key.
+- **What the server still sees:** that someone is connected, when, and roughly how much is sent. Lengths are rounded up, times are not.
+- **`connect-src`** of your Content Security Policy needs the server with `wss:` as well as `https:`.
+- **The official libraries** of OpenAI, Ollama (`ollama/browser`) and MCP run unchanged this way, streaming and giving up included. Those of MCP bring Zod, which tries to make code from text; if your policy forbids that, load a module with `config({ jitless: true })` from `zod` before them, or the browser reports each try.
+- **The app can do whatever the service lets it do.** With Ollama this includes deleting models. The person decides at home which services an app gets.
+
+## Calls to the internet
+
+Many APIs do not answer a web page. With the right `proxy`, Hestia calls them for the app; with `link`, the person's own computer does. Ask for both, and people can choose. If a provider does answer browsers, call it directly.
+
+```ts
+if ((await hestia.proxy.ask('https://api.example.com')) === 'waiting') {
+  // The person has to allow it, in Hestia or at home. Tell them, and try again later.
+}
+const answer = await hestia.proxy.fetch('https://api.example.com/v1/models', { headers });
+```
+
+- **`proxy.fetch`** behaves as the browser's own, for any `https` address the person has allowed, so libraries can take it. A request holds 64 MiB at most, an answer streams. Cookies are not sent. There are no WebSockets.
+- **`proxy.routes()`** says who can make the calls and which one is `chosen`. `readsTraffic` is true for Hestia: **it sees everything, keys included.** Show that to people.
+- **The first home the app is linked with makes the calls from then on,** for all devices. `proxy.use(id)` changes it.
+- **There is no way back by itself.** If the chosen home is away, `fetch` fails with `home_offline`; if its link was removed, with `not_linked`. Only `use` leads to Hestia again. Ask the person first.
+- **Allowed is allowed there:** Hestia and the home each have their own list, so ask again after a change.
+- **A redirect** is followed if the new address is allowed too. To another origin only harmless headers go along, so no key does.
 
 ## Limits
 
@@ -165,6 +231,9 @@ Everything the package throws on purpose is a `HestiaError`; `message` can be sh
 | `vault_exists` | The app has data already, from another device | `join` or `restore` |
 | `bad_code` | A code or recovery key that is mistyped, used up, too old or no longer valid | Ask for a new one |
 | `key_changed`, `other_vault` | This device was removed; or its key belongs to other data than the server has | `join` or `restore` |
+| `home_offline` | The computer at home is off, or its program is not running | Say so; try again later |
+| `target_not_approved` | The person has not allowed this address yet | `proxy.ask`, and tell them where to allow it |
+| `not_linked` | The link was deleted at home, or this service was taken out of it | Offer to link again |
 | `unreadable` | A file that was changed or damaged | Tell the person |
 | `refused` | Anything else, also an answer that does not fit what was asked; the message says why | Usually a mistake in the app, or the wrong address |
 
@@ -178,7 +247,7 @@ A browser does not tell an app why it hides an answer. An address where somethin
 
 - **It does not merge or queue.** It reports a conflict; it does not solve it, and it has no offline mode.
 - **It cannot promise that signing out reaches the server.** `signOut()` forgets the tokens in this browser and ends the access on the server, but waits for it for five seconds at most. If the server was away, a copy of the tokens made earlier would keep working until the person removes the app on Hestia's page.
-- **It cannot protect an unlocked page from its own scripts.** A script that gets in can read what the app can read. Load none you don't trust, and set a strict Content Security Policy. Argon2 needs `'wasm-unsafe-eval'` in it.
+- **It cannot protect an unlocked page from its own scripts.** A script that gets in can read what the app can read. Load none you don't trust, and set a strict Content Security Policy. Argon2 and the home link need `'wasm-unsafe-eval'` in it, which allows WebAssembly but not `eval`.
 
 ## What lies on the device
 

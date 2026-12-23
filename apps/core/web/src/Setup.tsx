@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { Button, Field, FormError, Page, useForm } from 'hestia-ui';
 import { useEffect } from 'react';
-import { Failure } from './api.ts';
-import { Button, Field, FormError, Page } from './components.tsx';
-import { createAccount, loadOpaque, normalised } from './opaque.ts';
-import { useForm } from './useForm.ts';
-
-const minimumLength = 12;
+import { NewPasswordFields, readNewPassword } from './NewPassword.tsx';
+import { createAccount, loadOpaque } from './opaque.ts';
 
 // The setup token stands before the username: password managers leave it alone.
 const notForManagers = {
@@ -17,17 +14,7 @@ const notForManagers = {
 export function Setup({ onDone }: { onDone: () => Promise<unknown> }) {
   useEffect(() => void loadOpaque().catch(() => {}), []);
   const { form, busy, errorAt, failure } = useForm(async (value) => {
-    const password = normalised(value('password'));
-    // Only here: the server never sees the password, so it cannot check its length.
-    if ([...password].length < minimumLength) {
-      throw new Failure(
-        'password_short',
-        `The password needs at least ${minimumLength} characters.`,
-      );
-    }
-    if (password !== normalised(value('passwordAgain'))) {
-      throw new Failure('password_mismatch', 'The two passwords are different.');
-    }
+    const password = readNewPassword(value);
     await createAccount(value('setupToken').trim(), value('username'), password);
     await onDone();
   });
@@ -51,25 +38,7 @@ export function Setup({ onDone }: { onDone: () => Promise<unknown> }) {
           autoComplete="username"
           error={errorAt('username')}
         />
-        <Field
-          label="Password"
-          name="password"
-          type="password"
-          autoComplete="new-password"
-          hint={`At least ${minimumLength} characters.`}
-          error={errorAt('password')}
-        />
-        <Field
-          label="Password again"
-          name="passwordAgain"
-          type="password"
-          autoComplete="new-password"
-          error={errorAt('passwordAgain')}
-        />
-        <p className="text-sm">
-          This password signs you in. It does not unlock your apps' data: each app keeps its own
-          key.
-        </p>
+        <NewPasswordFields errorAt={errorAt} />
         {failure && (
           <FormError>
             {failure.message}

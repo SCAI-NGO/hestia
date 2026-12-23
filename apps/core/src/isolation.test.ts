@@ -5,7 +5,8 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { Hono } from 'hono';
 import { createSession, sessionCookie } from './auth/sessions.ts';
-import { appOrigin, signedIn, TestApp } from './oauth/testing.ts';
+import { appOrigin, decode, signedIn, TestApp } from './oauth/testing.ts';
+import { invite, join } from './people/testing.ts';
 import { cookieFrom, TestServer } from './testing.ts';
 
 const bytes = (fill: number, length = 16) => Buffer.alloc(length, fill).toString('base64url');
@@ -29,6 +30,8 @@ interface Attempt {
   /** What a stranger gets; 200 unless given. */
   readonly status?: number;
   readonly stranger: object;
+  /** It belongs to the person, not to one app's domain: every app they have given the right sees it. */
+  readonly personal?: true;
 }
 
 /**
@@ -37,6 +40,27 @@ interface Attempt {
  * first ever to name this record, whole, so that not even its existence or its revision shows.
  */
 const attempts: Record<string, Attempt> = {
+  'GET /api/v1/link/homes': {
+    shows: '"name":"diimitra"',
+    stranger: { origin: expect.any(String), expiresAt: expect.any(Number), homes: [] },
+    personal: true,
+  },
+  'GET /api/v1/proxy/targets': {
+    shows: '"origin":"https://api.example.com"',
+    stranger: {
+      grant: expect.any(String),
+      origin: expect.any(String),
+      expiresAt: expect.any(Number),
+      any: false,
+      targets: [],
+    },
+  },
+  // The owner has it approved, so another answer would tell.
+  'POST /api/v1/proxy/targets': {
+    body: { origin: 'https://api.example.com' },
+    shows: '"status":"approved"',
+    stranger: { status: 'waiting' },
+  },
   'GET /api/v1/records/changes': {
     query: '?since=0',
     stranger: { epoch, records: [], next: 0, more: false, oldest: 0 },
@@ -92,6 +116,9 @@ const middleware = [
   'ALL /api/v1/*',
   // The token.
   'ALL /api/v1/events/*',
+  'ALL /api/v1/link/*',
+  'ALL /api/v1/proxy/targets/*',
+  'ALL /api/v1/proxy/targets/*',
   'ALL /api/v1/connections/*',
   // The token and the size of the request.
   'ALL /api/v1/blobs/*',
@@ -115,12 +142,12 @@ let server: TestServer;
 let cookie: string;
 let token: string;
 beforeEach(async () => {
-  server = new TestServer();
+  server = new TestServer({ HESTIA_GROUP: 'on' });
   cookie = await signedIn(server);
   token = (await (await register()).connect(cookie)).access_token;
 });
 const register = (origin?: string, domain?: string) =>
-  TestApp.register(server, origin, domain, 'records blobs');
+  TestApp.register(server, origin, domain, 'records blobs proxy link');
 afterEach(() => server.stop());
 
 async function send(route: string, body?: unknown, withToken?: string, query = '', offset = 10) {
@@ -147,12 +174,20 @@ async function firstEvent(response: Response): Promise<string> {
   return '';
 }
 
-/** Another person, whom Easy Mode has no honest way to make, with a grant for the same app. */
-async function otherPerson(org: string): Promise<string> {
+/** Another person with a grant for the same app: invited, as people are. */
+async function otherMember(): Promise<string> {
+  // A sign-in of its own: one of the attempts ends all there are.
+  const { secret } = await invite(server, cookieFrom(await server.signIn()));
+  const theirs = cookieFrom(await join(server, secret, 'robin'));
+  return (await (await register()).connect(theirs)).access_token;
+}
+
+/** The same in another organisation, which nothing makes yet. */
+async function outsider(): Promise<string> {
   server.control.run(`
-    INSERT OR IGNORE INTO organisations VALUES ('other', 'other', 'active', 0);
-    INSERT INTO users SELECT 'other', ${org}, 'other', opaque_record, 'member', 'active', 0
-      FROM users;
+    INSERT INTO organisations VALUES ('other', 'other', 'active', 0);
+    INSERT INTO users (id, org_id, username, opaque_record, role, status, created_at)
+      SELECT 'other', 'other', 'other', opaque_record, 'member', 'active', 0 FROM users;
     INSERT INTO spaces SELECT 'other', org_id, 'other' FROM users WHERE id = 'other';
   `);
   const session = createSession(server.control, 'other', () => server.time);
@@ -161,11 +196,11 @@ async function otherPerson(org: string): Promise<string> {
 }
 
 const strangers: Record<string, () => Promise<string>> = {
-  'another organisation': () => otherPerson("'other'"),
-  'another space of the same organisation': () => otherPerson('org_id'),
+  'another organisation': outsider,
+  'another space of the same organisation': otherMember,
   'another domain of the same person': async () => {
     const app = await register('https://other.example', 'example.other');
-    // A sign-in of its own: one of the attempts ends all there are.
+    // Likewise.
     const again = cookieFrom(await server.signIn());
     return (await app.connect(again)).access_token;
   },
@@ -199,6 +234,12 @@ test('a new route would be noticed, however it is added', () => {
 
 /** Whatever is missing of the owner's data. */
 async function fill() {
+  server.control.run(
+    "INSERT OR IGNORE INTO homes SELECT 'home', id, 'diimitra', NULL, NULL, x'00', 0 FROM users WHERE username = 'chris'",
+  );
+  server.control.run(
+    "INSERT OR IGNORE INTO proxy_targets SELECT id, 'example.notes', 'https://api.example.com', 0, 0 FROM users WHERE username = 'chris'",
+  );
   await send('POST /api/v1/records/batch', { items: [{ ...item, body: secret }] }, token);
   await send('PUT /api/v1/envelopes/key', { base: 0, body: wrapped }, token);
   for (const id of [done, half]) {
@@ -222,18 +263,20 @@ const owned = () =>
     send('GET /api/v1/envelopes/key', undefined, token),
     send(`GET /api/v1/blobs/${done}`, undefined, token),
     send('POST /api/v1/blobs', { id: half, size: 20 }, token),
+    send('GET /api/v1/proxy/targets', undefined, token),
   ]);
 
 for (const [route, attempt] of Object.entries(attempts)) {
-  const { body, query, shows = secret, status = 200, stranger } = attempt;
+  const { body, query, shows = secret, status = 200, stranger, personal } = attempt;
   const real = route.replace(':label', 'key').replace(':done', done).replace(':half', half);
 
-  test.each(Object.keys(strangers))(`${route} shows and changes nothing for %s`, async (who) => {
+  const who = Object.keys(strangers).filter((who) => !(personal && who.includes('domain')));
+  test.each(who)(`${route} shows and changes nothing for %s`, async (who) => {
     await fill();
     expect((await send(real, body, token, query)).text).toContain(shows);
     await fill();
     const before = await owned();
-    expect(before.map(({ status }) => status)).toEqual([200, 200, 200, 200]);
+    expect(before.map(({ status }) => status)).toEqual([200, 200, 200, 200, 200]);
 
     const answer = await send(real, body, await strangers[who]?.(), query);
     expect(answer.status).toBe(status);
@@ -244,3 +287,47 @@ for (const [route, attempt] of Object.entries(attempts)) {
   test(`${route} answers nobody without a token`, async () =>
     expect((await send(real, body, undefined, query)).status).toBe(401));
 }
+
+/** Sends the headers at once and the body only when told to. */
+function sendSlowly(route: string, body: unknown, withToken: string) {
+  const [method = '', path = ''] = route.split(' ');
+  const bytes = body instanceof Uint8Array ? body : new TextEncoder().encode(JSON.stringify(body));
+  let finish = () => {};
+  const answer = server.request(path, {
+    method,
+    headers: {
+      'Content-Type': 'application/json',
+      'Content-Length': `${bytes.length}`,
+      'Upload-Offset': '10',
+      Authorization: `Bearer ${withToken}`,
+    },
+    body: new ReadableStream({
+      start(controller) {
+        finish = () => {
+          controller.enqueue(bytes);
+          controller.close();
+        };
+      },
+    }),
+  });
+  return { answer, finish: () => finish() };
+}
+
+// Whoever has a lost device could otherwise begin requests in stock, and finish them once it is signed out.
+const withBody = Object.entries(attempts).filter(([, { body }]) => body !== undefined);
+test.each(withBody)(
+  '%s does nothing if the access ends before the body is there',
+  async (route) => {
+    await fill();
+    const real = route.replace(':label', 'key').replace(':done', done).replace(':half', half);
+    const lost = (await (await register()).connect(cookie)).access_token;
+    const before = await owned();
+    const { answer, finish } = sendSlowly(real, attempts[route]?.body, lost);
+    await Bun.sleep(5);
+    const { grant } = decode(lost);
+    server.control.query('UPDATE grants SET revoked_at = 1 WHERE id = ?').run(String(grant));
+    finish();
+    expect((await answer).status).toBe(401);
+    expect(await owned()).toEqual(before);
+  },
+);

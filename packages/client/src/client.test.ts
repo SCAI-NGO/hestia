@@ -13,6 +13,7 @@ import {
   test,
 } from 'bun:test';
 import { endGrant } from 'hestia-core/src/oauth/tokens.ts';
+import { invite, join } from 'hestia-core/src/people/testing.ts';
 import { cookieFrom, origin as server, TestServer } from 'hestia-core/src/testing.ts';
 import { ApproveResponse, limits, requestBytes, type WriteItem } from 'hestia-protocol';
 import * as v from 'valibot';
@@ -228,6 +229,50 @@ test('signs in, writes and reads', async () => {
   const { base: _, ...sent } = item(1);
   expect(read).toEqual({ epoch: written.epoch, records: [null, { ...sent, seq: 1 }] });
   expect(count('/.well-known/hestia')).toBe(2);
+});
+
+test('names the space of whoever is signed in, the same after a renewal and after signing in again', async () => {
+  const hestia = open();
+  expect(await hestia.space()).toBeUndefined();
+  await connect(hestia);
+  const mine = await hestia.space();
+  expect(mine).toMatch(/^[\w-]{22}$/);
+  pass(11 * minutes);
+  await hestia.records.write([item(1)]);
+  expect(refreshes()).toBe(1);
+  expect(await hestia.space()).toBe(mine);
+
+  await hestia.signOut();
+  expect(await hestia.space()).toBeUndefined();
+  await connect(hestia);
+  expect(await hestia.space()).toBe(mine);
+});
+
+test('another person in the same browser has another space', async () => {
+  core.stop();
+  core = new TestServer({ HESTIA_GROUP: 'on' });
+  setSystemTime(new Date(core.time));
+  cookie = cookieFrom(await core.setUp());
+  const hestia = await connect();
+  const first = await hestia.space();
+  await hestia.signOut();
+
+  const { secret } = await invite(core, cookie);
+  cookie = cookieFrom(await join(core, secret, 'second'));
+  setSystemTime(new Date(core.time));
+  await connect(hestia);
+  expect(await hestia.space()).toMatch(/^[\w-]{22}$/);
+  expect(await hestia.space()).not.toBe(first);
+});
+
+test('an access from an earlier version learns its space at the next question', async () => {
+  const hestia = await connect();
+  const mine = await hestia.space();
+  const place = `tokens:${server}/example.notes`;
+  const { space: _, ...older } = (await store.get(place)) as Record<string, unknown>;
+  await store.set(place, older);
+  expect(await hestia.space()).toBe(mine);
+  expect(refreshes()).toBe(1);
 });
 
 test('a conflict is an answer, not an exception', async () => {

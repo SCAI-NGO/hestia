@@ -20,7 +20,7 @@ To add one: copy [`template.md`](template.md) to `NNNN-short-title.md` with the 
 | [0012](0012-home-link-always-encrypted.md) | Home link: always end-to-end encrypted, one link key per app | Accepted |
 | [0013](0013-access-through-sdk-discovery-by-class.md) | Access only through the SDK, services found by class | Accepted |
 | [0014](0014-licences-by-folder.md) | AGPL for server and sidecar, Apache-2.0 for what apps build on | Accepted |
-| [0015](0015-versions-and-branches-as-in-kumbukumbu.md) | Versions and branches as in Kumbukumbu | Accepted; in part superseded by [0039](0039-merging-a-release-sets-its-tag.md) |
+| [0015](0015-versions-and-branches-as-in-kumbukumbu.md) | Versions and branches as in Kumbukumbu | Accepted; in part superseded by [0060](0060-merging-a-release-sets-its-tag.md) |
 | [0016](0016-interfaces-follow-kumbukumbu.md) | Interfaces follow Kumbukumbu's design | Accepted |
 | [0017](0017-which-origins-may-call.md) | Let every origin find and register, only approved ones use the rest | Accepted |
 | [0018](0018-how-passwords-are-normalised.md) | Normalise passwords in the client before OPAQUE | Accepted |
@@ -33,7 +33,19 @@ To add one: copy [`template.md`](template.md) to `NNNN-short-title.md` with the 
 | [0025](0025-access-tokens-with-a-shared-secret.md) | Sign access tokens with a secret of the server, and let the grant say what they allow | Accepted |
 | [0026](0026-the-sdk-guards-the-key.md) | Let the SDK encrypt and guard the key | Accepted |
 | [0027](0027-one-vault-with-numbered-keys.md) | Number the keys of a vault, and change them when devices are signed out | Accepted |
+| [0028](0028-snow-as-webassembly.md) | Encrypt the home link with snow, compiled to WebAssembly | Accepted |
+| [0029](0029-the-relay-asks-with-the-callers-token.md) | Let the relay ask core with the caller's own token | Accepted |
 | [0030](0030-metrics-on-a-port-of-their-own.md) | Answer with metrics on a port of their own, and test through the front door | Accepted |
+| [0031](0031-the-pages-at-home-over-https.md) | Reach the sidecar's interface over HTTPS in the home network | Accepted |
+| [0032](0032-the-sdk-keeps-the-link-keys.md) | Let the SDK keep the keys of the home link | Accepted |
 | [0033](0033-ending-access-also-signs-out-of-hestia.md) | End every sign-in to Hestia when access is ended | Accepted |
 | [0034](0034-unused-accesses-end-after-half-a-year.md) | End an access nobody has used for half a year | Accepted |
-| [0039](0039-merging-a-release-sets-its-tag.md) | Merging a release sets its tag | Accepted |
+| [0035](0035-a-proxy-with-a-program-of-its-own.md) | Relay blocked calls in a program of its own, to approved addresses only | Accepted |
+| [0036](0036-offer-the-proxy-at-home-as-well.md) | Offer the proxy at home as well | Accepted |
+| [0037](0037-no-ipv6-from-home-where-the-network-is-unknown.md) | Make no calls over IPv6 at home where the home's own network is unknown | Accepted |
+| [0038](0038-two-secrets-for-a-session-at-home.md) | Ask for two secrets in a session at home | Accepted |
+| [0039](0039-people-share-a-server.md) | Let several people share a server, invited by an admin | Accepted |
+| [0040](0040-tell-an-app-whose-space-it-is.md) | Tell an app whose space it reaches, by a name of its own | Accepted |
+| [0041](0041-an-app-may-stretch-the-passphrase-itself.md) | Let an app do the passphrase's Argon2id elsewhere | Accepted |
+| [0042](0042-suspending-ends-accesses-for-good.md) | End the accesses of a suspended person for good | Accepted |
+| [0060](0060-merging-a-release-sets-its-tag.md) | Merging a release sets its tag | Accepted |

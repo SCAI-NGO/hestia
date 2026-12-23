@@ -8,11 +8,21 @@ import { client, ready } from '@serenity-kit/opaque';
 import {
   ApproveResponse,
   blobPartBytes,
+  EnrolResponse,
+  ErrorBody,
   keyStretching,
   LoginStartResponse,
+  NewHomeResponse,
+  packRelay,
+  proxyHeaders,
   RegistrationResponse,
+  Relay,
+  readEnrolmentCode,
+  relayHeaderBytes,
+  relayReady,
   requestBytes,
   SetupStartResponse,
+  Targets,
   TokenResponse,
 } from 'hestia-protocol';
 import * as v from 'valibot';
@@ -189,6 +199,97 @@ async function hearOfChange() {
   process.exit(0); // The line would stay open.
 }
 
+/** Both lines of the home link pass through Caddy, and stay open beyond the time a silent connection is given. */
+async function reachHome() {
+  const added = await post('/auth/homes', JSON.stringify({ name: 'synthetic' }), {
+    Cookie: await signIn(),
+  });
+  const { id, code } = v.parse(NewHomeResponse, await added.json());
+  const secret = readEnrolmentCode(code)?.secret;
+  const { credential } = v.parse(EnrolResponse, await send('/link/enrol', { secret }));
+
+  const open = async (path: string, hello: unknown) => {
+    const socket = new WebSocket(origin.replace('http', 'ws') + path, {
+      headers: { Origin: appOrigin },
+    });
+    socket.binaryType = 'arraybuffer';
+    const heard: Uint8Array[] = [];
+    await new Promise<void>((resolve, reject) => {
+      socket.onopen = () => socket.send(JSON.stringify(hello));
+      socket.onclose = ({ code }) => reject(new Error(`${path} was closed with ${code}`));
+      socket.onmessage = ({ data }) => {
+        if (data === relayReady) resolve();
+        else if (typeof data !== 'string') heard.push(new Uint8Array(data));
+      };
+    });
+    return { socket, heard };
+  };
+  const home = await open('/link/connect', { credential });
+  const app = await open('/api/v1/link/connect', { token: await connectApp('link'), home: id });
+  // Longer than the pause between two signs of life, so that one has passed.
+  await Bun.sleep(27_000);
+
+  const said = new Uint8Array(randomBytes(65_000));
+  app.socket.send(said);
+  while (home.heard.length < 2) await Bun.sleep(20);
+  const arrived = home.heard[1] ?? new Uint8Array();
+  if (!Buffer.from(arrived.subarray(relayHeaderBytes)).equals(said)) throw new Error('changed');
+  home.socket.send(new Uint8Array(packRelay(Relay.DATA, 1, said)));
+  while (app.heard.length < 1) await Bun.sleep(20);
+  if (!Buffer.from(app.heard[0] ?? []).equals(said)) throw new Error('changed on the way back');
+  process.exit(0); // The lines would stay open.
+}
+
+/** Through everything in front, but never to a stranger: this check must not depend on the internet. */
+async function callThroughProxy() {
+  const token = await connectApp('proxy');
+  const target = 'https://core.internal.example';
+  const call = (to: string, body?: Uint8Array<ArrayBuffer>) =>
+    fetch(`${origin}/api/v1/proxy`, {
+      method: 'POST',
+      headers: {
+        Origin: appOrigin,
+        [proxyHeaders.authorization]: `Bearer ${token}`,
+        [proxyHeaders.target]: to,
+      },
+      ...(body && { body }),
+    });
+  const expectCode = async (response: Response, expected: string) => {
+    const { code } = v.parse(ErrorBody, await response.json()).error;
+    if (code !== expected) throw new Error(`${expected} expected, got ${code}`);
+    // Or an app could not read it.
+    const allowed = response.headers.get('Access-Control-Allow-Origin');
+    if (allowed !== appOrigin) throw new Error(`open to ${allowed}`);
+  };
+  await expectCode(await call(target), 'target_not_approved');
+
+  const headers = { Authorization: `Bearer ${token}`, Origin: appOrigin };
+  const Cookie = await signIn();
+  for (const to of [target, 'https://core']) {
+    await post('/api/v1/proxy/targets', JSON.stringify({ origin: to }), headers);
+    const { apps } = v.parse(
+      Targets,
+      await (await fetch(`${origin}/auth/targets`, { headers: { Cookie } })).json(),
+    );
+    const domain = apps.find(({ targets }) => targets.some((known) => known.origin === to))?.domain;
+    await post('/auth/targets/approve', JSON.stringify({ domain, origin: to }), { Cookie });
+  }
+  // Nobody has this name.
+  await expectCode(await call(target), 'target_unreachable');
+  // More than anything else may take. It is Hestia's neighbour, in the network of the containers.
+  await expectCode(await call('https://core', new Uint8Array(20 * 1024 * 1024)), 'target_blocked');
+}
+
+/** For sidecar-check.sh: a code for the program at home. */
+async function addHome() {
+  const added = await post('/auth/homes', JSON.stringify({ name: 'synthetic' }), {
+    Cookie: await signIn(),
+  });
+  console.log(v.parse(NewHomeResponse, await added.json()).code);
+}
+/** The same, for the app. */
+const appToken = async () => console.log(await connectApp('records link'));
+
 /** Someone who invents an address for every attempt is still counted as one. */
 async function forgeAddresses() {
   for (let attempt = 1; attempt <= 11; attempt++) {
@@ -209,6 +310,10 @@ const actions: Record<string, () => Promise<unknown>> = {
   sendPart,
   pauseWhileSending,
   hearOfChange,
+  reachHome,
+  callThroughProxy,
+  addHome,
+  appToken,
   forgeAddresses,
 };
 const run = actions[action ?? ''];

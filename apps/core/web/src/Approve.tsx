@@ -1,17 +1,28 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type { ApprovalDetails, Scope } from 'hestia-protocol';
+import {
+  Address,
+  asFailure,
+  Button,
+  type Failure,
+  FormError,
+  labelClass,
+  Page,
+  useSettled,
+} from 'hestia-ui';
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { asFailure, Failure, readRequest, sendDecision } from './api.ts';
-import { Address, Button, FormError, labelClass, Page } from './components.tsx';
-import { useSettled } from './useSettled.ts';
+import { readRequest, sendDecision } from './api.ts';
 
-/** What a right means. One that is missing here cannot be given: nobody should allow what they were not told. */
-const scopeTexts: Partial<Record<Scope, string>> = {
+/** What each right means: nobody should allow what they were not told. */
+const scopeTexts: Record<Scope, string> = {
   records:
     "Store and read its data here. This server can't read the content if the app encrypts it.",
   blobs:
     "Store and read files here. The same goes for them: this server can't read what is encrypted.",
+  proxy:
+    'Call addresses on the internet through this server, each only once you have allowed it. This server sees what passes there, but keeps nothing.',
+  link: "See the names of your home links and connect to them. What it may use there, you decide on that computer. This server can't read what passes.",
 };
 
 type View =
@@ -42,12 +53,6 @@ export function Approve({ onDone }: { onDone: () => Promise<unknown> }) {
     async (notice?: string) => {
       try {
         const details = await readRequest(query);
-        if (details.scopes.some((scope) => !scopeTexts[scope])) {
-          throw new Failure(
-            'scope_not_allowed',
-            'The app asks for a right this version does not offer.',
-          );
-        }
         setView(notice ? { details, notice } : { details });
       } catch (error) {
         await giveUp(asFailure(error));

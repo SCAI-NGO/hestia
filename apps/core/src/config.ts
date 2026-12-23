@@ -10,6 +10,12 @@ export interface Config {
   readonly behindProxy: boolean;
   /** The largest blob an app may store. */
   readonly maxBlobBytes: number;
+  readonly homeLink: boolean;
+  readonly proxy: boolean;
+  /** Whether several people share this server: invitations, and a page for its admins. */
+  readonly group: boolean;
+  /** Where people go from Hestia's page, if the operator has named an app. */
+  readonly appUrl: string | undefined;
   readonly version: string;
   /** Where to answer with metrics, if anywhere. */
   readonly metricsAt: { readonly hostname: string; readonly port: number } | undefined;
@@ -39,6 +45,21 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     throw new Error('HESTIA_MAX_BLOB_BYTES must be a number of bytes, such as 1073741824');
   }
 
+  const homeLink = read('HESTIA_HOME_LINK') ?? 'on';
+  if (homeLink !== 'on' && homeLink !== 'off') {
+    throw new Error('HESTIA_HOME_LINK must be "on" or "off"');
+  }
+
+  const proxy = read('HESTIA_PROXY') ?? 'on';
+  if (proxy !== 'on' && proxy !== 'off') {
+    throw new Error('HESTIA_PROXY must be "on" or "off"');
+  }
+
+  const group = read('HESTIA_GROUP') ?? 'off';
+  if (group !== 'on' && group !== 'off') {
+    throw new Error('HESTIA_GROUP must be "on" or "off"');
+  }
+
   return {
     dataDir: read('HESTIA_DATA_DIR') ?? '/data',
     publicUrl: publicUrl(read('HESTIA_PUBLIC_URL'), httpsOnly === 'true'),
@@ -46,6 +67,10 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     brandName: read('HESTIA_BRAND_NAME') ?? 'Hestia',
     behindProxy: behindProxy === 'true',
     maxBlobBytes: Number(maxBlobBytes),
+    homeLink: homeLink === 'on',
+    proxy: proxy === 'on',
+    group: group === 'on',
+    appUrl: appUrl(read('HESTIA_APP_URL')),
     version: read('HESTIA_VERSION') ?? `${versionTxt.trim()}-source`,
     metricsAt: metricsAt(read('HESTIA_METRICS_LISTEN'), Number(port)),
   };
@@ -62,6 +87,16 @@ function metricsAt(value: string | undefined, ownPort: number): Config['metricsA
   }
   if (port === ownPort) throw new Error('HESTIA_METRICS_LISTEN needs a port of its own');
   return { hostname, port };
+}
+
+// It becomes a link, so nothing that a browser would run.
+function appUrl(value: string | undefined): string | undefined {
+  if (value === undefined) return undefined;
+  const url = URL.parse(value);
+  if (!url || !/^https?:$/.test(url.protocol) || url.username || url.password) {
+    throw new Error('HESTIA_APP_URL must be the address of an app, starting with https://');
+  }
+  return url.href;
 }
 
 // The messages never repeat the value: a URL can carry a password. Its origin cannot.

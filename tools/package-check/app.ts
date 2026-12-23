@@ -63,6 +63,14 @@ export async function everything(store: TokenStore, file: Blob): Promise<unknown
   const days = (await blobs.list()).blobs.map(({ day }) => day);
   await blobs.delete(id);
 
+  const home = await hestia.link.add('hestia-link:1.synthetic');
+  const models = await hestia.services(['llm::ollama']);
+  const answered = await models[0]?.fetch(`${models[0].url}/api/tags`);
+  const socket = models[0] && new models[0].WebSocket(`${models[0].url}/socket`);
+  socket?.close();
+  await hestia.link.remove(home.id);
+  const online = (await hestia.link.homes()).filter((home) => home.online).length;
+
   hestia.onChange(() => {})();
   vault.lock();
   await hestia.signOut().catch((error) => {
@@ -71,7 +79,20 @@ export async function everything(store: TokenStore, file: Blob): Promise<unknown
   });
   await vault.forget();
   const sizes = [largestValue, limits.batchItems];
-  return [state, draft, met, got, values, known, part?.size, days, sizes, readDeviceCode(code)];
+  return [
+    state,
+    draft,
+    met,
+    got,
+    values,
+    known,
+    part?.size,
+    days,
+    sizes,
+    readDeviceCode(code),
+    answered?.status,
+    online,
+  ];
 }
 
 // @ts-expect-error The types are there: this method is not.

@@ -15,3 +15,5 @@ data/
 **/*.test.tsx
 **/testing.ts
 apps/core/src/compose-check.ts
+apps/sidecar/src/check.ts
+apps/sidecar/compile.ts

@@ -40,11 +40,15 @@ export class FakeHestia implements Hestia {
     return this.completed;
   };
   readonly signedIn = async () => this.connected;
+  readonly space = async () => (this.connected ? 'synthetic' : undefined);
   readonly signOut = async () => {
     this.connected = false;
   };
   readonly onChange = unused;
   readonly blobs = { upload: unused, download: unused, list: unused, delete: unused };
+  readonly link = { add: unused, homes: unused, remove: unused };
+  readonly services = unused;
+  readonly proxy = { routes: unused, use: unused, ask: unused, fetch: unused };
 
   readonly vault: Hestia['vault'] = {
     state: async () => this.vaultState,

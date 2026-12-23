@@ -10,6 +10,10 @@ export { expect };
 interface Fixtures {
   /** The domain of the second app; `test.use` changes it. */
   secondDomain: string | undefined;
+  /** Whether the home link's relay runs as well; `test.use` changes it. */
+  relay: boolean;
+  /** Whether several people share the server; `test.use` changes it. */
+  group: boolean;
   stack: Stack;
   /** Everything the browser has sent to Hestia, each request as its address and body. */
   sent: string[];
@@ -19,8 +23,10 @@ interface Fixtures {
 
 export const test = base.extend<Fixtures>({
   secondDomain: [undefined, { option: true }],
-  stack: async ({ context, secondDomain }, use, { parallelIndex }) => {
-    const stack = await Stack.start(parallelIndex, secondDomain);
+  relay: [false, { option: true }],
+  group: [false, { option: true }],
+  stack: async ({ context, secondDomain, relay, group }, use, { parallelIndex }) => {
+    const stack = await Stack.start(parallelIndex, secondDomain, relay, group);
     await use(stack);
     // First, or a page with an open line reports the end of the server as a problem of its own.
     for (const page of context.pages()) await page.close();

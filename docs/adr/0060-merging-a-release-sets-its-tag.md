@@ -1,4 +1,4 @@
-# 0039. Merging a release sets its tag
+# 0060. Merging a release sets its tag
 
 - **Date:** 2026-12-23
 - **Status:** Accepted

@@ -11,23 +11,30 @@ import {
   SetupStartRequest,
   type SetupStartResponse,
 } from 'hestia-protocol';
-import { type Context, Hono } from 'hono';
+import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
-import { deleteCookie, setCookie } from 'hono/cookie';
 import type { AppDeps, AppEnv } from '../app.ts';
 import { newId } from '../db/migrate.ts';
 import { ApiError, readBody } from '../http/errors.ts';
 import { Limiter } from '../http/limiter.ts';
 import { connectedApps, endApp } from './apps.ts';
-import { attempt, decoyIdentity, Flows, isUsableRecord, opaqueKeys } from './opaque.ts';
+import {
+  attempt,
+  badMessage,
+  decoyIdentity,
+  Flows,
+  flowGone,
+  isUsableRecord,
+  opaqueKeys,
+} from './opaque.ts';
+import { addPerson, graceSeconds, normaliseUsername, recordOf } from './people.ts';
 import {
   createSession,
-  endSession,
   endSessions,
   readSession,
   requireSession,
-  sessionCookie,
-  sessionSeconds,
+  signInHere,
+  signOutHere,
 } from './sessions.ts';
 import { checkSetupToken, hasAccount } from './setup-token.ts';
 
@@ -43,19 +50,6 @@ interface User {
   readonly status: string;
 }
 
-/** One spelling for all the ways to type a username. Throws `bad_username` if it is none. */
-export function normaliseUsername(raw: string): string {
-  const username = raw.normalize('NFKC').trim().toLowerCase();
-  if (!/^[\p{L}\p{Nd}._-]{1,64}$/u.test(username)) {
-    throw new ApiError(
-      400,
-      'bad_username',
-      'A username has 1 to 64 letters, digits, dots, underscores or hyphens.',
-    );
-  }
-  return username;
-}
-
 /** Setting up, signing in and out, under `/auth`. */
 export function authRoutes(
   {
@@ -68,32 +62,17 @@ export function authRoutes(
 ): Hono<AppEnv> {
   const keys = opaqueKeys(control);
   const setups = new Flows<{ readonly userId: string; readonly username: string }>(now);
-  const logins = new Flows<{ readonly userId: string; readonly serverLoginState: string }>(now);
+  const logins = new Flows<{
+    readonly userId: string;
+    readonly record: string | null;
+    readonly serverLoginState: string;
+  }>(now);
 
   // Apart from the addresses, so that neither can fill up the other.
   const usernames = new Limiter(now);
 
-  const limit = (counter: Limiter, key: string, perMinute = attemptsPerMinute) => {
-    if (counter.allow(key, perMinute)) return;
-    throw new ApiError(429, 'too_many_requests', 'Too many attempts. Wait a minute.', {
-      'Retry-After': '60',
-    });
-  };
-  const flowGone = () => new ApiError(410, 'flow_gone', 'This took too long. Start again.');
   const alreadySetUp = () =>
     new ApiError(409, 'already_set_up', 'This server already has its account.');
-  const badMessage = () =>
-    new ApiError(400, 'bad_request', 'The request does not have the expected form.');
-
-  const secure = config.publicUrl.protocol === 'https:';
-  const signIn = (c: Context, token: string) =>
-    setCookie(c, sessionCookie(config), token, {
-      httpOnly: true,
-      sameSite: 'Lax',
-      path: '/',
-      secure,
-      maxAge: sessionSeconds,
-    });
 
   const app = new Hono<AppEnv>();
   app.use(async (c, next) => {
@@ -120,13 +99,19 @@ export function authRoutes(
       needsSetup: !hasAccount(control),
       signedIn: user !== null,
       ...(user && { username: user.username }),
+      ...(config.group &&
+        session?.role === 'admin' &&
+        session.removedAt === null && { managesPeople: true }),
+      ...(session &&
+        session.removedAt !== null && { deletedFrom: session.removedAt + graceSeconds }),
+      ...(session && config.appUrl && { appUrl: config.appUrl }),
       brand: { name: config.brandName },
     };
     return c.json(state);
   });
 
   app.post('/setup/start', async (c) => {
-    limit(limiter, `setup:${c.var.address}`);
+    limiter.require(`setup:${c.var.address}`, attemptsPerMinute);
     const body = await readBody(c, SetupStartRequest);
     if (hasAccount(control)) throw alreadySetUp();
     if (!checkSetupToken(control, body.setupToken)) {
@@ -156,7 +141,7 @@ export function authRoutes(
     if (!flow) throw flowGone();
     // Stored unread, a broken one would claim the server for an account nobody can sign in to.
     if (!isUsableRecord(keys, registrationRecord)) throw badMessage();
-    signIn(c, createAccount(flow.userId, flow.username, registrationRecord));
+    signInHere(c, control, config, createAccount(flow.userId, flow.username, registrationRecord));
     return c.body(null, 204);
   });
 
@@ -172,15 +157,7 @@ export function authRoutes(
             "INSERT INTO organisations (id, name, status, created_at) VALUES (?, ?, 'active', ?)",
           )
           .run(orgId, username, seconds);
-        control
-          .query(
-            `INSERT INTO users (id, org_id, username, opaque_record, role, status, created_at)
-             VALUES (?, ?, ?, ?, 'admin', 'active', ?)`,
-          )
-          .run(userId, orgId, username, record, seconds);
-        control
-          .query('INSERT INTO spaces (id, org_id, owner_user_id) VALUES (?, ?, ?)')
-          .run(newId(), orgId, userId);
+        addPerson(control, { id: userId, orgId, username, record, role: 'admin', seconds });
         control.run("DELETE FROM settings WHERE key = 'setup_token'");
         // Creates the organisation's database; if that fails, there is no account either. If the commit fails after it,
         // an unused folder stays under orgs/: harmless, since the next attempt has a new ID.
@@ -191,10 +168,10 @@ export function authRoutes(
 
   app.post('/login/start', async (c) => {
     // First, so that an address over its limit uses up nothing of a username.
-    limit(limiter, `login:${c.var.address}`);
+    limiter.require(`login:${c.var.address}`, attemptsPerMinute);
     const body = await readBody(c, LoginStartRequest);
     const username = normaliseUsername(body.username);
-    limit(usernames, username, attemptsPerName);
+    usernames.require(username, attemptsPerName);
     const user = control
       .query<User, [string]>('SELECT id, opaque_record, status FROM users WHERE username = ?')
       .get(username);
@@ -202,19 +179,20 @@ export function authRoutes(
     // microseconds longer.
     const decoy = decoyIdentity(keys, username);
     const userId = user?.id ?? decoy;
+    // Without a record the library answers just as plausibly, and no finish can succeed.
+    const record = user && user.status !== 'suspended' ? user.opaque_record : null;
     const started = attempt(() =>
       server.startLogin({
         serverSetup: keys.serverSetup,
         userIdentifier: userId,
-        // Without a record the library answers just as plausibly, and no finish can succeed.
-        registrationRecord: user?.status === 'active' ? user.opaque_record : null,
+        registrationRecord: record,
         startLoginRequest: body.startLoginRequest,
       }),
     );
     if (!started) throw badMessage();
     const { serverLoginState, loginResponse } = started;
     const response: LoginStartResponse = {
-      flowId: logins.add({ userId, serverLoginState }),
+      flowId: logins.add({ userId, record, serverLoginState }),
       loginResponse,
     };
     return c.json(response);
@@ -224,23 +202,25 @@ export function authRoutes(
     const { flowId, finishLoginRequest } = await readBody(c, LoginFinishRequest);
     const flow = logins.take(flowId);
     if (!flow) throw flowGone();
-    const { userId, serverLoginState } = flow;
-    if (!attempt(() => server.finishLogin({ serverLoginState, finishLoginRequest }))) {
+    const { userId, record, serverLoginState } = flow;
+    const finished = attempt(() => server.finishLogin({ serverLoginState, finishLoginRequest }));
+    // The password may have been replaced since the start, and then the old one must not get in any more.
+    if (!finished || recordOf(control, userId) !== record) {
       throw new ApiError(401, 'login_failed', 'Username or password is wrong.');
     }
-    signIn(c, createSession(control, userId, now));
+    signInHere(c, control, config, createSession(control, userId, now));
     return c.body(null, 204);
   });
 
   app.get('/apps', (c) => {
-    const { userId } = requireSession(control, config, c.req.raw, now);
+    const { userId } = requireSession(control, config, c.req.raw, now, { removed: true });
     const answer: ConnectedApps = { apps: connectedApps(control, userId) };
     return c.json(answer);
   });
 
   app.post('/apps/end', async (c) => {
-    const { userId } = requireSession(control, config, c.req.raw, now);
     const app = await readBody(c, AppRef);
+    const { userId } = requireSession(control, config, c.req.raw, now, { removed: true });
     control
       .transaction(() => {
         endApp(control, userId, app, Math.floor(now() / 1000));
@@ -251,8 +231,7 @@ export function authRoutes(
   });
 
   app.post('/logout', (c) => {
-    endSession(control, config, c.req.raw);
-    deleteCookie(c, sessionCookie(config), { path: '/', secure });
+    signOutHere(c, control, config);
     return c.body(null, 204);
   });
 

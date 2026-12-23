@@ -7,51 +7,18 @@ import {
   AuthorizationRequest,
   AuthState,
   ConnectedApps,
-  ErrorBody,
+  Homes,
+  InvitationLink,
+  JoinDetails,
+  NewHomeResponse,
+  type NewInvitation,
+  People,
+  type PersonChange,
+  type TargetRef,
+  Targets,
 } from 'hestia-protocol';
+import { post, request } from 'hestia-ui';
 import * as v from 'valibot';
-
-/** Why something did not work: `code` for the page, `message` for the person. */
-export class Failure extends Error {
-  readonly code: string;
-
-  constructor(code: string, message: string) {
-    super(message);
-    this.code = code;
-  }
-}
-
-/** What to tell the person. An error nobody expected goes to the console, as its message is not for them. */
-export function asFailure(error: unknown): Failure {
-  if (error instanceof Failure) return error;
-  console.error(error);
-  return new Failure('internal', 'Something went wrong. Reload the page and try again.');
-}
-
-async function request(path: string, init?: RequestInit): Promise<Response> {
-  let response: Response;
-  try {
-    const answer = await fetch(path, init);
-    // Read here, since the connection can still break in the middle, or the person leave the page.
-    const body = await answer.arrayBuffer();
-    response = new Response(body.byteLength > 0 ? body : null, answer);
-  } catch {
-    throw new Failure('unreachable', 'The server cannot be reached. Try again in a moment.');
-  }
-  if (response.ok) return response;
-  // A proxy in front answers in its own words when the server is down.
-  const body = v.safeParse(ErrorBody, await response.json().catch(() => undefined));
-  if (body.success) throw new Failure(body.output.error.code, body.output.error.message);
-  throw new Failure('unreachable', 'The server did not answer as expected. Try again in a moment.');
-}
-
-export function post(path: string, body: object = {}): Promise<Response> {
-  return request(path, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-}
 
 export async function readState(): Promise<AuthState> {
   return v.parse(AuthState, await (await request('/auth/state')).json());
@@ -84,4 +51,58 @@ export async function readApps(): Promise<ConnectedApps['apps']> {
 
 export async function removeApp({ origin, domain }: AppRef): Promise<void> {
   await post('/auth/apps/end', { origin, domain });
+}
+
+/** The person's home links. */
+export async function readHomes(): Promise<Homes['homes']> {
+  return v.parse(Homes, await (await request('/auth/homes')).json()).homes;
+}
+
+export async function addHome(name: string) {
+  return v.parse(NewHomeResponse, await (await post('/auth/homes', { name })).json());
+}
+
+export async function removeHome(id: string): Promise<void> {
+  await post('/auth/homes/end', { id });
+}
+
+/** Which addresses the person's apps may call through the proxy, and which they ask for. */
+export async function readTargets(): Promise<Targets> {
+  return v.parse(Targets, await (await request('/auth/targets')).json());
+}
+
+export async function approveTarget(target: TargetRef): Promise<void> {
+  await post('/auth/targets/approve', target);
+}
+
+/** Refuses what an app asks for, or takes back what it was allowed. */
+export async function endTarget(target: TargetRef): Promise<void> {
+  await post('/auth/targets/end', target);
+}
+
+/** What a link from an admin is for. */
+export async function readInvitation(secret: string): Promise<JoinDetails> {
+  return v.parse(JoinDetails, await (await post('/auth/join/look', { secret })).json());
+}
+
+/** Who shares this server. For admins. */
+export async function readPeople(): Promise<People> {
+  return v.parse(People, await (await request('/auth/people')).json());
+}
+
+export async function invite(invitation: NewInvitation): Promise<InvitationLink> {
+  return v.parse(InvitationLink, await (await post('/auth/people/invite', invitation)).json());
+}
+
+export async function withdrawInvitation(id: string): Promise<void> {
+  await post('/auth/people/withdraw', { id });
+}
+
+export async function changePerson(change: PersonChange): Promise<void> {
+  await post('/auth/people/change', change);
+}
+
+/** A link with which this person sets a new password. */
+export async function makeLink(proof: string, id: string): Promise<InvitationLink> {
+  return v.parse(InvitationLink, await (await post('/auth/people/link', { proof, id })).json());
 }

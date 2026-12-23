@@ -1,0 +1,22 @@
+{
+  "name": "hestia-noise",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The encryption of Hestia's home link: snow, compiled for browsers and Bun.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "src",
+    "!src/**/*.test.ts",
+    "!src/vectors.json",
+    "LICENSE",
+    "README.md"
+  ],
+  "scripts": {
+    "typecheck": "tsc",
+    "test": "bun test"
+  }
+}

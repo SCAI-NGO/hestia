@@ -2,15 +2,23 @@
   "name": "hestia-e2e",
   "version": "0.0.0",
   "private": true,
-  "description": "Browser tests that walk the whole way: set up, connect an app, save and load.",
+  "description": "Browser tests that walk the whole way: set up, connect an app, save and load, use a service at home.",
   "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": {
-    "typecheck": "tsc",
+    "typecheck": "tsc && tsc -p home",
+    "build": "bun build home/app.ts --target browser --splitting --outdir home/dist",
     "e2e": "playwright test"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "2.6.0",
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "@modelcontextprotocol/server": "2.6.0",
     "@playwright/test": "1.66.1",
-    "@types/node": "26.6.12"
+    "@types/node": "26.6.12",
+    "hestia-client": "workspace:*",
+    "ollama": "0.6.4",
+    "openai": "7.82.1",
+    "zod": "4.6.7"
   }
 }

@@ -84,7 +84,57 @@ const repeatedRenewals = `
   DELETE FROM settings WHERE key = 'signing_key';
 `;
 
+// `enrol_*` until the program at home has fetched its credential, `credential_hash` from then on.
+const homes = `
+  CREATE TABLE homes (
+    id TEXT PRIMARY KEY,
+    owner_user_id TEXT NOT NULL REFERENCES users,
+    name TEXT NOT NULL,
+    enrol_hash BLOB UNIQUE,
+    enrol_expires_at INTEGER,
+    credential_hash BLOB UNIQUE,
+    created_at INTEGER NOT NULL
+  ) STRICT;
+  CREATE INDEX homes_owner ON homes (owner_user_id);
+`;
+
+// One row for each address, as an app has asked for it. `*` stands for every public one.
+const proxyTargets = `
+  CREATE TABLE proxy_targets (
+    user_id TEXT NOT NULL REFERENCES users,
+    domain TEXT NOT NULL,
+    origin TEXT NOT NULL,
+    asked_at INTEGER NOT NULL,
+    approved_at INTEGER,
+    PRIMARY KEY (user_id, domain, origin)
+  ) STRICT, WITHOUT ROWID;
+`;
+
+// `user_id` where the link is for an account there is. `created_by` is null from the command line. What the log is about
+// comes as an ID, so that no name outlives its account.
+const people = `
+  ALTER TABLE users ADD COLUMN removed_at INTEGER;
+  ALTER TABLE audit_log ADD COLUMN subject_user_id TEXT;
+  CREATE TABLE invitations (
+    id TEXT PRIMARY KEY,
+    org_id TEXT NOT NULL REFERENCES organisations,
+    secret_hash BLOB NOT NULL UNIQUE,
+    username TEXT,
+    role TEXT NOT NULL CHECK (role IN ('member', 'admin')),
+    user_id TEXT REFERENCES users,
+    created_by TEXT REFERENCES users,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL
+  ) STRICT;
+`;
+
 /** The database of the installation: who exists, which apps may do what. */
 export function openControl(dataDir: string): Database {
-  return openDatabase(dataDir, 'control.sqlite', [schema, repeatedRenewals]);
+  return openDatabase(dataDir, 'control.sqlite', [
+    schema,
+    repeatedRenewals,
+    homes,
+    proxyTargets,
+    people,
+  ]);
 }

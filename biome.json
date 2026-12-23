@@ -1,7 +1,18 @@
 {
   "$schema": "https://biomejs.dev/schemas/2.6.11/schema.json",
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
-  "files": { "includes": ["**", "!spikes", "!docs", "!pnpm-lock.yaml", "!**/*.md"] },
+  "files": {
+    "includes": [
+      "**",
+      "!spikes",
+      "!docs",
+      "!pnpm-lock.yaml",
+      "!**/*.md",
+      "!packages/noise/src/module.ts",
+      "!packages/noise/src/bindings.js",
+      "!packages/noise/src/bindings.d.ts"
+    ]
+  },
   "formatter": {
     "indentStyle": "space",
     "indentWidth": 2,

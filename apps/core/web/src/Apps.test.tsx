@@ -72,18 +72,6 @@ test('a failure leaves everything as it was, to try again', async () => {
   await vi.waitFor(() => expect(items()).toHaveLength(1));
 });
 
-test('an answer that breaks off counts as no answer', async () => {
-  const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
-  const broken = new ReadableStream({ start: (c) => c.error(new TypeError('broken off')) });
-  vi.stubGlobal('fetch', async (path: string, init?: RequestInit) =>
-    path === '/auth/apps' ? new Response(broken) : server.fetch(path, init),
-  );
-  render(<App />);
-  expect((await screen.findByRole('alert')).textContent).toContain('cannot be reached');
-  expect(logged).not.toHaveBeenCalled();
-  logged.mockRestore();
-});
-
 test('whoever is signed out by now lands on the sign-in page', async () => {
   render(<App />);
   await user.click(await button('Remove https://notes.example'));

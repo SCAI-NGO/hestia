@@ -39,6 +39,8 @@ const Tokens = v.object({
   expiresAt: v.number(),
   /** The same as long as the access lives, another one after signing in anew. */
   session: v.optional(v.string(), ''),
+  /** Whose data it is. Empty in what an earlier version has stored. */
+  space: v.optional(v.string(), ''),
 });
 export type Tokens = v.InferOutput<typeof Tokens>;
 
@@ -55,6 +57,7 @@ export interface OAuthOptions {
 /** What the server says about itself. */
 interface Server {
   readonly api: string;
+  readonly features: readonly string[];
   readonly metadata: oauth.AuthorizationServer;
 }
 
@@ -109,7 +112,7 @@ export class OAuth {
     }
     const { revocation_endpoint } = metadata;
     if (revocation_endpoint !== undefined) ownAddress(server, revocation_endpoint);
-    return { api, metadata };
+    return { api, features: discovery.output.features, metadata };
   }
 
   async signIn(): Promise<void> {
@@ -262,6 +265,12 @@ export class OAuth {
 
   tokens(): Promise<Tokens | undefined> {
     return this.#get('tokens', Tokens);
+  }
+
+  async space(): Promise<string | undefined> {
+    const tokens = await this.tokens();
+    if (!tokens) return undefined;
+    return tokens.space || (await this.renew(tokens)).space;
   }
 
   async signOut(): Promise<void> {
@@ -419,11 +428,13 @@ function tokensFrom(
   session: string,
   answer: oauth.TokenEndpointResponse,
 ): Tokens {
-  const { access_token, refresh_token, expires_in } = answer;
-  if (!refresh_token || expires_in === undefined) throw new Error('Tokens are missing.');
+  const { access_token, refresh_token, expires_in, space } = answer;
+  if (!refresh_token || expires_in === undefined || typeof space !== 'string' || !space)
+    throw new Error('Tokens are missing.');
   return {
     clientId: client.client_id,
     session,
+    space,
     accessToken: access_token,
     refreshToken: refresh_token,
     expiresAt: Date.now() + expires_in * 1000,

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 #
 # Sets the version tag if the commit checked out is a release, and says so on stdout as `tag=vX.Y.Z`; says nothing if it
-# is none. .github/workflows/release-tag.yml runs it on master (docs/adr/0039). It pushes: don't run it to try it out.
+# is none. .github/workflows/release-tag.yml runs it on master (docs/adr/0060). It pushes: don't run it to try it out.
 #
 # A release is a version in version.txt that has no tag yet and is either a pre-release (X.Y.Z-pre.N) or has a dated
 # entry in CHANGELOG.md. The date is what tells a release from the version being built, which version.txt names as well.

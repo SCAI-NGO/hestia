@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
+# For Linux without Docker. docs/home-link.md says where the files go.
+[Unit]
+Description=Hestia's program at home
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/hestia-sidecar
+Environment=HESTIA_SIDECAR_DATA=/var/lib/hestia-sidecar
+# Your own settings, if you need any.
+EnvironmentFile=-/etc/hestia-sidecar.env
+Restart=on-failure
+RestartSec=5
+
+# A user that exists only while it runs, and may change nothing but its own folder.
+DynamicUser=yes
+StateDirectory=hestia-sidecar
+StateDirectoryMode=0700
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

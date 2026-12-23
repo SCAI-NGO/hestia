@@ -1,0 +1,13 @@
+{
+  "name": "hestia-net",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The rules both of Hestia's proxies keep to: where a call may go, and what goes with it.",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "typecheck": "tsc",
+    "test": "bun test ./src/"
+  }
+}

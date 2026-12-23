@@ -21,8 +21,9 @@ Elsewhere than on `localhost` it needs `https://`: browsers offer encryption, pa
 3. **Open device 2 in a new tab.** Connect there as well, choose "Another device has it", and bring the code over from "Manage the vault", "Add a device" in the first tab.
 4. **Change the same note on both** without saving in between, then save both: the second is asked.
 5. **Send a file,** break it off, and go on.
-6. **Lock the vault,** or reload the page: the passphrase is needed again, and what you had begun to write is still there.
-7. **Remove all other devices** in the first tab, and see device 2 lose its access.
+6. **Call an address on the internet** that refuses browsers, under "Home and internet", and see that Hestia can read this one. With the [program at home](../../docs/home-link.md), link it with a code, ask Ollama, and call again: now it cannot.
+7. **Lock the vault,** or reload the page: the passphrase is needed again, and what you had begun to write is still there.
+8. **Remove all other devices** in the first tab, and see device 2 lose its access.
 
 ## Where to read
 
@@ -36,6 +37,7 @@ Elsewhere than on `localhost` it needs `https://`: browsers offer encryption, pa
 | [`sync.ts`](src/sdk/sync.ts) | Keeping a device up to date: the signal, the cursor, a restored server, comparing without content |
 | [`drafts.ts`](src/sdk/drafts.ts) | Keeping something on the device, sealed with the vault's key |
 | [`files.ts`](src/sdk/files.ts) | Files: going on after a break, fetching a part, cleaning up |
+| [`elsewhere.ts`](src/sdk/elsewhere.ts) | Services at home, and calls to addresses that refuse browsers |
 | [`errors.ts`](src/sdk/errors.ts) | What each error means for the person |
 
 `src/panels/` is the page. Three files are there only because this is a playground: `activity.ts` watches the requests, `device.ts` and `storage.ts` let one browser play several devices.

@@ -86,8 +86,12 @@ class Line {
       try {
         await this.#listen();
       } catch (error) {
-        // Whoever connects again calls onChange again, too.
-        if (error instanceof HestiaError && error.code === 'signed_out') return this.stop();
+        if (error instanceof HestiaError && error.code === 'signed_out') {
+          // An app that only listens would never learn of it.
+          this.#call();
+          // Whoever connects again calls onChange again, too.
+          return this.stop();
+        }
       }
       if (this.#stopped) return;
       // Usually the token has ended, after ten minutes. A server that hangs up at once is left alone for longer.

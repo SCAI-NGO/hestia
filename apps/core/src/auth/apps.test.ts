@@ -91,7 +91,7 @@ test('a removed app cannot be let in again from a browser that is still signed i
 test('nobody sees or ends the apps of another person', async () => {
   const { access_token } = await (await TestApp.register(server)).connect(cookie);
   server.control.run(`
-    INSERT INTO users SELECT 'other', org_id, 'other', opaque_record, 'member', 'active', 0 FROM users;
+    INSERT INTO users (id, org_id, username, opaque_record, role, status, created_at) SELECT 'other', org_id, 'other', opaque_record, 'member', 'active', 0 FROM users;
     INSERT INTO spaces SELECT 'other', org_id, 'other' FROM users WHERE id = 'other';
   `);
   const session = createSession(server.control, 'other', () => server.time);

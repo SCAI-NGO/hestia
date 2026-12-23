@@ -4,6 +4,7 @@
 packages:
   - apps/*
   - apps/core/web
+  - apps/sidecar/web
   - packages/*
   - examples/*
   - e2e

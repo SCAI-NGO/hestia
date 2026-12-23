@@ -43,6 +43,30 @@ jobs:
           - name: core
             image: ghcr.io/scai-ngo/hestia-core
             file: apps/core/Dockerfile
+            others: caddy example playground link proxy
+            checks: compose-check.sh traefik-check.sh
+            components: hono jose react
+          - name: link
+            image: ghcr.io/scai-ngo/hestia-link
+            file: apps/link/Dockerfile
+            others: caddy example playground core proxy
+            checks: compose-check.sh traefik-check.sh
+            components: valibot
+          - name: proxy
+            image: ghcr.io/scai-ngo/hestia-proxy
+            file: apps/proxy/Dockerfile
+            # The check with the most of it runs with core.
+            others: caddy core link example playground
+            checks: compose-check.sh
+            components: valibot
+          - name: sidecar
+            image: ghcr.io/scai-ngo/hestia-sidecar
+            file: apps/sidecar/Dockerfile
+            others: caddy core link proxy
+            checks: sidecar-check.sh
+            components: hono qr react
+            # Many small computers at home have another processor than a server. That image is built, but not tried.
+            platforms: linux/amd64,linux/arm64
 
     steps:
       - name: Checkout repository
@@ -98,6 +122,9 @@ jobs:
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ${{ matrix.image }}
+          # Left to itself, the action adds :latest to every stable version, so a patch of an older line would take
+          # it back. Only the line below decides.
+          flavor: latest=false
           # A pre-release tag (v0.2.0-pre.1: anything with a '-') gets its own tag only, so a server can be pinned to
           # it while :latest stays put. A push to master gets :master and :sha-…, never :latest.
           tags: |
@@ -127,12 +154,28 @@ jobs:
       # As the README has people do it, with the image just built.
       - name: The whole stack starts and does its work
         env:
-          VERSION: ${{ steps.version.outputs.version }}
+          # Only core says its version, and here only its own job gave it one.
+          VERSION: ${{ matrix.name == 'core' && steps.version.outputs.version || '' }}
         run: |
-          docker tag hestia-${{ matrix.name }}:try hestia-core
-          docker compose --profile example build caddy example playground
-          tools/compose-check.sh --no-build
-          tools/traefik-check.sh
+          docker tag hestia-${{ matrix.name }}:try hestia-${{ matrix.name }}
+          docker compose --profile example build ${{ matrix.others }}
+          for check in ${{ matrix.checks }}; do tools/$check --no-build; done
+
+      # The same steps as above, from the cache, and those for the second processor.
+      - name: Build for all processors${{ env.PUBLISH == 'true' && ' and push' || '' }}
+        id: all
+        if: matrix.platforms
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ${{ matrix.file }}
+          platforms: ${{ matrix.platforms }}
+          push: ${{ env.PUBLISH == 'true' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: VERSION=${{ steps.version.outputs.version }}
+          cache-from: type=gha,scope=hestia-${{ matrix.name }}
+          provenance: false
 
       # The very image that was tried above, not a second build of it.
       - name: Push
@@ -141,9 +184,13 @@ jobs:
         env:
           TAGS: ${{ steps.meta.outputs.tags }}
           IMAGE: ${{ matrix.image }}
+          # Pushed already, if there is more than one processor.
+          DIGEST: ${{ steps.all.outputs.digest }}
         run: |
-          for tag in $TAGS; do docker push "$tag"; done
-          DIGEST=$(docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' hestia-${{ matrix.name }}:try | grep "^$IMAGE@" | cut -d@ -f2)
+          if [ -z "$DIGEST" ]; then
+            for tag in $TAGS; do docker push "$tag"; done
+            DIGEST=$(docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' hestia-${{ matrix.name }}:try | grep "^$IMAGE@" | cut -d@ -f2)
+          fi
           test -n "$DIGEST"
           echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
 
@@ -157,12 +204,10 @@ jobs:
             anchore/syft:v1.46.0@sha256:473a60e3a58e29aca3aedb3e99e787bb4ef273917e44d10fcbea4330a07320bb \
             "docker:$IMAGE" -q -o spdx-json > sbom.spdx.json
           # Of the server, and of the pages inside it.
-          for name in hono jose react; do grep -q "\"name\":\"$name\"" sbom.spdx.json; done
+          for name in ${{ matrix.components }}; do grep -q "\"name\":\"$name\"" sbom.spdx.json; done
 
-      # Signing writes the names of the repository and of this workflow into Rekor, a public log nobody can delete from.
-      # A private repository therefore publishes unsigned; making it public turns this on.
       - name: Sign the published image
-        if: env.PUBLISH == 'true' && !github.event.repository.private
+        if: env.PUBLISH == 'true'
         env:
           TAGS: ${{ steps.meta.outputs.tags }}
           DIGEST: ${{ steps.push.outputs.digest }}
@@ -170,7 +215,7 @@ jobs:
 
       # `cosign verify-attestation --type spdxjson` checks and shows it; the README has the whole command.
       - name: Attach the signed list of components
-        if: env.PUBLISH == 'true' && !github.event.repository.private
+        if: env.PUBLISH == 'true'
         env:
           IMAGE: ${{ matrix.image }}
           DIGEST: ${{ steps.push.outputs.digest }}

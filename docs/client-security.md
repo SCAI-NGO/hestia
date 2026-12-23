@@ -61,9 +61,22 @@ The exact bytes are in the [format of `hestia-vault`](../packages/vault/README.m
 - [ ] A new device never creates a second key silently: `vault` on the server says that there is one.
 - [ ] Codes go from screen to camera. Don't send them by mail or chat, and don't log what the camera reads. They are deleted on the server once used.
 - [ ] After every unlock *and every new sign-in* you check whether the key has changed, before you write, and stop if it has. In between it cannot: changing the key ends every other access first.
+- [ ] The name of the space, `space` in the answer that brings the tokens, is kept with the data on the device. If it differs after a sign-in, somebody else has signed in: nothing on the device goes to them.
 - [ ] The same check comes before anything that others depend on: a device code, a recovery key, signing out others. Otherwise a removed device replaces a good recovery key with one that opens nothing.
 - [ ] After changing the key the old recovery key is gone. Say so, and offer a new one at once. If making one fails half way, the old one may be gone as well: say that too.
 - [ ] Say honestly what cannot be undone: a removed device keeps what it has read.
+
+**Services at home**
+
+- [ ] The link's key is stored encrypted and never shown again. Without the unlocked app there is no connection.
+- [ ] The connection is never replaced by another way without the person's say, least of all by one the server can read.
+- [ ] After a lost device you suggest a new link.
+
+**Calls to the internet**
+
+- [ ] You call a provider directly where it lets you, and tell people when Hestia's proxy will read along.
+- [ ] Once the person's own computer makes the calls, they never go to Hestia's proxy without the person's say, not even while it is away. The choice is stored encrypted, and a device refuses an older one than it has seen.
+- [ ] A redirect to another origin takes no keys along, neither the provider's nor Hestia's.
 
 **The app around it**
 

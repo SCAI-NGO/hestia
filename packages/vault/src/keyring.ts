@@ -4,7 +4,7 @@ import { readDeviceCode, readRecoveryKey, writeDeviceCode, writeRecoveryKey } fr
 import { VaultError } from './errors.ts';
 import { Format } from './format.ts';
 import { browserPasskeys, type Passkeys } from './passkey.ts';
-import { checkStrength, stretch, stretching } from './passphrase.ts';
+import { checkStrength, type Stretch, stretch, stretching } from './passphrase.ts';
 import {
   keysIn,
   newKey,
@@ -78,6 +78,10 @@ export interface KeyringOptions {
   readonly backend: Backend;
   readonly locks: Pick<LockManager, 'request'>;
   readonly passkeys?: Passkeys;
+  /** Default: here, in WebAssembly. */
+  readonly stretch?: Stretch;
+  /** Whenever the key is forgotten or replaced: what was opened with it has to go, too. */
+  readonly onLock?: () => void;
 }
 
 const markerLabel = 'vault';
@@ -154,11 +158,16 @@ export class Keyring {
         throw vaultExists();
       }
       const vaultId = random(16);
-      const kept = await lockedBy(passphrase, vaultId, [await newKey(['encrypt'])]);
+      const kept = await lockedBy(
+        passphrase,
+        vaultId,
+        [await newKey(['encrypt'])],
+        this.#options.stretch,
+      );
       // Kept before the backend hears of it: the other way round, a crash in between would leave a vault that nobody
       // can open. A vault the backend does not know yet is announced later (#check).
       await store.set(this.#place, kept);
-      const format = await openWith(kept, await lockKey(kept, { passphrase }, this.#passkeys));
+      const format = await openWith(kept, await this.#lockKey(kept, { passphrase }));
       try {
         if (!(await backend.put(markerLabel, 0, await format.marker()))) {
           await store.delete(this.#place);
@@ -181,7 +190,7 @@ export class Keyring {
           'It has been a week: type the passphrase once, so that you still know it.',
         );
       }
-      const format = await openWith(kept, await lockKey(kept, proof, this.#passkeys));
+      const format = await openWith(kept, await this.#lockKey(kept, proof));
       if ('passphrase' in proof) {
         await this.#options.store.set(this.#place, { ...kept, typedAt: Date.now() });
       }
@@ -193,13 +202,14 @@ export class Keyring {
   lock(): void {
     this.#format = undefined;
     this.#checked = undefined;
+    this.#options.onLock?.();
   }
 
   async changePassphrase(proof: Proof, passphrase: string): Promise<void> {
     checkStrength(passphrase);
     await this.#alone(async () => {
       const { kept, lock, vaultId } = await this.#opened(proof);
-      const wrapped = await wrapByPassphrase(lock, passphrase, vaultId);
+      const wrapped = await wrapByPassphrase(lock, passphrase, vaultId, this.#options.stretch);
       await this.#options.store.set(this.#place, {
         ...kept,
         passphrase: wrapped,
@@ -376,8 +386,8 @@ export class Keyring {
       });
       const before = await this.#kept();
       if (before && toHex(vaultIdOf(before)) !== toHex(vaultId)) throw vaultExists();
-      const kept = await lockedBy(passphrase, vaultId, keys);
-      const format = await openWith(kept, await lockKey(kept, { passphrase }, this.#passkeys));
+      const kept = await lockedBy(passphrase, vaultId, keys, this.#options.stretch);
+      const format = await openWith(kept, await this.#lockKey(kept, { passphrase }));
       // An envelope from before a change of the key would bring this device nothing.
       await this.#check(format);
       await this.#options.store.set(this.#place, kept);
@@ -388,6 +398,10 @@ export class Keyring {
   #use(format: Format): void {
     this.lock();
     this.#format = format;
+  }
+
+  #lockKey(kept: Kept, proof: Proof): Promise<CryptoKey> {
+    return lockKey(kept, proof, this.#passkeys, this.#options.stretch);
   }
 
   async #kept(): Promise<Kept | undefined> {
@@ -404,7 +418,7 @@ export class Keyring {
   /** The lock key in a form that can be wrapped anew. */
   async #opened(proof: Proof): Promise<{ kept: Kept; lock: CryptoKey; vaultId: Bytes }> {
     const kept = await this.#needed();
-    const lock = await lockKey(kept, proof, this.#passkeys);
+    const lock = await this.#lockKey(kept, proof);
     return { kept, lock, vaultId: vaultIdOf(kept) };
   }
 
@@ -443,12 +457,13 @@ async function lockedBy(
   passphrase: string,
   vaultId: Bytes,
   keys: readonly CryptoKey[],
+  by: Stretch | undefined,
 ): Promise<Kept> {
   const lock = await newKey(['wrapKey', 'unwrapKey']);
   return {
     format: 'hestia-key-v1',
     keys: toBase64url(await wrapKeys(vaultId, keys, lock, 'device')),
-    passphrase: await wrapByPassphrase(lock, passphrase, vaultId),
+    passphrase: await wrapByPassphrase(lock, passphrase, vaultId, by),
     typedAt: Date.now(),
   };
 }
@@ -456,22 +471,32 @@ async function lockedBy(
 const parameters = (salt: Bytes, memory: number, passes: number) =>
   [salt, uint32(memory), uint32(passes)] as const;
 
-async function wrapByPassphrase(lock: CryptoKey, passphrase: string, vaultId: Bytes) {
+async function wrapByPassphrase(
+  lock: CryptoKey,
+  passphrase: string,
+  vaultId: Bytes,
+  stretchedBy: Stretch | undefined,
+) {
   const { memory, passes } = stretching;
   const salt = random(16);
-  const by = await stretch(passphrase, { salt, memory, passes });
+  const by = await stretch(passphrase, { salt, memory, passes }, stretchedBy);
   const bound = parameters(salt, memory, passes);
   const wrapped = await wrapOne(lock, by, 'passphrase', vaultId, ...bound);
   return { salt: toBase64url(salt), memory, passes, wrapped: toBase64url(wrapped) };
 }
 
 /** The lock key, if the proof is good. */
-async function lockKey(kept: Kept, proof: Proof, passkeys: Passkeys): Promise<CryptoKey> {
+async function lockKey(
+  kept: Kept,
+  proof: Proof,
+  passkeys: Passkeys,
+  stretchedBy: Stretch | undefined,
+): Promise<CryptoKey> {
   const vaultId = vaultIdOf(kept);
   if ('passphrase' in proof) {
     const { memory, passes, wrapped } = kept.passphrase;
     const salt = fromBase64url(kept.passphrase.salt);
-    const by = await stretch(proof.passphrase, { salt, memory, passes });
+    const by = await stretch(proof.passphrase, { salt, memory, passes }, stretchedBy);
     const bound = parameters(salt, memory, passes);
     return unwrapOne(fromBase64url(wrapped), by, 'lock', 'passphrase', vaultId, ...bound).catch(
       () => {

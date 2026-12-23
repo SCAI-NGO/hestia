@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { afterEach, beforeEach, describe, expect, setSystemTime, spyOn, test } from 'bun:test';
-import { type Format, Keyring, type VaultErrorCode } from '../src/index.ts';
-import { stretching } from '../src/passphrase.ts';
+import { type Format, Keyring, type Stretch, type VaultErrorCode } from '../src/index.ts';
+import { argon2, stretching } from '../src/passphrase.ts';
 import { Authenticator, MemoryBackend, MemoryStore } from './fakes.ts';
 
 const passphrase = 'synthetic correct horse';
@@ -50,6 +50,53 @@ async function shares(from: Keyring, to: Keyring): Promise<void> {
   const opened = await reader.open('notes', id, 1, false, await seal(writer));
   expect(opened).toEqual({ key: 'one', value: 'synthetic' });
 }
+
+describe('the passphrase stretched elsewhere', () => {
+  const keyring = (stretch?: Stretch, store = new MemoryStore()) =>
+    new Keyring({
+      name: 'example.notes',
+      appName: 'Notes',
+      store,
+      backend,
+      locks: { request: (async (_: string, work: () => unknown) => work()) as never },
+      ...(stretch && { stretch }),
+    });
+
+  test('gets the bytes to stretch and how, and gives the same key', async () => {
+    const store = new MemoryStore();
+    await keyring(undefined, store).create('Zwo\u0308lf\u00a0synthetische');
+    const asked: string[] = [];
+    const elsewhere = keyring(async (bytes, how) => {
+      asked.push(new TextDecoder().decode(bytes));
+      expect(how).toMatchObject({ memory: 256, passes: 2 });
+      expect(how.salt).toHaveLength(16);
+      return argon2(bytes, how);
+    }, store);
+    await elsewhere.unlock({ passphrase: 'Zwo\u0308lf\u00a0synthetische' });
+    expect(await elsewhere.state()).toBe('unlocked');
+    expect(asked).toEqual(['Zwölf synthetische']);
+  });
+
+  test('is asked for each passphrase, also a new one', async () => {
+    let asked = 0;
+    const elsewhere = keyring((bytes, how) => {
+      asked++;
+      return argon2(bytes, how);
+    });
+    await elsewhere.create(passphrase);
+    await elsewhere.changePassphrase({ passphrase }, other);
+    expect(asked).toBe(4);
+    await fails(elsewhere.unlock({ passphrase }), 'wrong_passphrase');
+  });
+
+  test('is refused if it does not give 32 bytes', async () => {
+    const store = new MemoryStore();
+    await expect(keyring(async () => new Uint8Array(16), store).create(passphrase)).rejects.toThrow(
+      '32 bytes',
+    );
+    expect(store.entries.size).toBe(0);
+  });
+});
 
 describe('a new vault', () => {
   test('is locked after a reload, and opens with the passphrase only', async () => {

@@ -26,7 +26,7 @@ import {
   registerClient,
 } from './clients.ts';
 import { approve, redeemCode } from './codes.ts';
-import { tokenKey } from './keys.ts';
+import { spaceNames, tokenKey } from './keys.ts';
 import {
   accessTokenSeconds,
   revokeRefreshToken,
@@ -37,17 +37,24 @@ import {
 const registrationsPerMinute = 10;
 
 /** What an app reads to find its way, under `/.well-known`. */
-export function discoveryRoutes({ version, publicUrl, maxBlobBytes }: Config): Hono<AppEnv> {
+export function discoveryRoutes({
+  version,
+  publicUrl,
+  maxBlobBytes,
+  homeLink,
+  proxy,
+  group,
+}: Config): Hono<AppEnv> {
   const issuer = publicUrl.origin;
   const app = new Hono<AppEnv>();
   app.get('/hestia', (c) => {
     const discovery: Discovery = {
       service: 'hestia',
       version,
-      mode: 'easy',
+      mode: group ? 'pro' : 'easy',
       api: '/api/v1',
       limits: { ...limits, blobBytes: maxBlobBytes, blobPartBytes },
-      features: ['records', 'blobs'],
+      features: ['records', 'blobs', ...(proxy ? ['proxy'] : []), ...(homeLink ? ['link'] : [])],
     };
     return c.json(discovery);
   });
@@ -78,8 +85,10 @@ export function oauthRoutes(
 ): Hono<AppEnv> {
   const issuer = config.publicUrl.origin;
   const key = tokenKey(control);
+  const spaceName = spaceNames(control);
 
-  const signedIn = (c: Context) => requireSession(control, config, c.req.raw, now);
+  const signedIn = (c: Context) =>
+    requireSession(control, config, c.req.raw, now, { removed: true });
 
   // Its errors are for the person, on our own page. Never a redirect: the address might be an attacker's.
   const checkRequest = (request: AuthorizationRequest) => {
@@ -162,8 +171,10 @@ export function oauthRoutes(
   });
 
   app.post('/approve', async (c) => {
-    const session = signedIn(c);
+    signedIn(c);
     const request = await readBody(c, ApproveRequest);
+    // Again, since a body can take its time, and the sign-in may have been ended meanwhile.
+    const session = signedIn(c);
     const { client, scopes } = checkRequest(request);
     const redirect = new URL(client.redirectUri);
     if (request.approve) {
@@ -211,6 +222,7 @@ export function oauthRoutes(
       expires_in: accessTokenSeconds,
       refresh_token: refreshToken,
       scope: grant.scopes,
+      space: spaceName(grant),
     };
     return c.json(response);
   });

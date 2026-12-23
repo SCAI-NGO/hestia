@@ -244,12 +244,3 @@ test('without a connection nothing is lost', async () => {
   // The same page all along: a notice that comes or goes must not move the focus.
   expect(await heading('Let this app in?')).toBe(title);
 });
-
-test('a right this page cannot explain cannot be given', async () => {
-  change({ scopes: ['records', 'proxy'] });
-  render(<App />);
-  expect((await screen.findByRole('alert')).textContent).toBe(
-    'The app asks for a right this version does not offer.',
-  );
-  expect(screen.queryAllByRole('button')).toEqual([]);
-});

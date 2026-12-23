@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { OAuthErrorBody } from 'hestia-protocol';
 import * as v from 'valibot';
 import { TestServer } from '../testing.ts';
+import { spaceNames } from './keys.ts';
 import { decode, signedIn, TestApp, tokensOf } from './testing.ts';
 
 let server: TestServer;
@@ -41,6 +42,35 @@ test('an access token names audience and grant, nothing else, and lasts 600 s', 
     iat,
     exp: iat + 600,
   });
+});
+
+test('the answer names the space: the same for each of its devices and after a restart, another for each app', async () => {
+  const { space, refresh_token } = await app.connect(cookie);
+  expect(space).toMatch(/^[\w-]{22}$/);
+  const ids = server.control.query<{ id: string }, []>('SELECT id FROM spaces').all();
+  expect(ids.map(({ id }) => id)).not.toContain(space);
+  expect((await app.connect(cookie)).space).toBe(space);
+
+  const elsewhere = await TestApp.register(server, 'https://elsewhere.example');
+  expect((await elsewhere.connect(cookie)).space).toBe(space);
+  const tasks = await TestApp.register(server, 'https://tasks.example', 'example.tasks');
+  expect((await tasks.connect(cookie)).space).not.toBe(space);
+
+  server.restart();
+  expect((await tokensOf(await app.refresh(refresh_token))).space).toBe(space);
+});
+
+test('two people have two spaces, and another server names them differently', async () => {
+  const { space } = await app.connect(cookie);
+  const grant = { spaceId: 'one', domain: 'example.notes' };
+  const name = spaceNames(server.control);
+  expect(name(grant)).not.toBe(name({ ...grant, spaceId: 'two' }));
+  // No two pairs run together into one text.
+  expect(name({ spaceId: 'a', domain: 'b.c' })).not.toBe(name({ spaceId: 'a.b', domain: 'c' }));
+  const other = new TestServer();
+  expect(spaceNames(other.control)(grant)).not.toBe(name(grant));
+  other.stop();
+  expect(space).not.toBe(name(grant));
 });
 
 test('a refresh token is replaced at each use, with the same rights', async () => {

@@ -45,6 +45,7 @@ More checks, not part of `pnpm check`:
 - `pnpm e2e` builds, then walks the whole way in Chromium, Firefox and WebKit (`e2e/`, a job of its own in `ci.yml`). It needs Playwright's browsers; the README says how to get them. Run it after changes to the pages, the SDK, the example app or OAuth. `@playwright/test` and the image in `ci.yml` move together.
 - `pnpm -s probe all --throwaway --json` tries every function of the server and measures it, in about a minute (`tools/probe/README.md`). Run it after a change to `apps/core`; a new endpoint gets its check in `tools/probe/src/checks.ts`.
 - `tools/compose-check.sh` starts the whole stack in Docker and checks it, as `docker.yml` does; `tools/traefik-check.sh` does it for `compose.traefik.yaml`. After changes to the Dockerfile, the compose files or the server's limits.
+- `tools/sidecar-check.sh` runs Hestia and the program at home together, from the images as they are. After changes to `apps/sidecar`, `apps/link` or their Dockerfiles.
 - `tools/package-check.sh` packs `hestia-client` and uses it in an empty project.
 
 A new route under `/api/v1` needs a line in `apps/core/src/isolation.test.ts`, which tries it as a stranger.
@@ -55,4 +56,4 @@ Bun is pinned exactly (`mise.toml`, the Dockerfiles, `@types/bun`, `ci.yml`); mo
 
 - A branch per change, a pull request, squash merge. Commit messages imperative and free-form, no Conventional Commits prefix.
 - Until 1.0.0 pull requests target `master`. From 1.0.0 on, the branch model of `docs/adr/0015` applies.
-- Releasing, only when asked: a pull request "Release vX.Y.Z" sets `version.txt` and dates the entry in `CHANGELOG.md` (`## X.Y.Z (YYYY-MM-DD)`); a pre-release only sets `version.txt` to `X.Y.Z-pre.N`. **Merging it is the release:** `release-tag.yml` sets the tag and has the images built (`docs/adr/0039`), so it needs the maintainer's yes to the release, not only to the merge. Its title must not contain `[skip ci]`.
+- Releasing, only when asked: a pull request "Release vX.Y.Z" sets `version.txt` and dates the entry in `CHANGELOG.md` (`## X.Y.Z (YYYY-MM-DD)`); a pre-release only sets `version.txt` to `X.Y.Z-pre.N`. **Merging it is the release:** `release-tag.yml` sets the tag and has the images built (`docs/adr/0060`), so it needs the maintainer's yes to the release, not only to the merge. Its title must not contain `[skip ci]`.

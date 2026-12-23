@@ -62,9 +62,31 @@ describe('the rest', () => {
       brandName: 'Hestia',
       behindProxy: false,
       maxBlobBytes: 1_073_741_824,
+      homeLink: true,
+      proxy: true,
+      group: false,
+      appUrl: undefined,
       metricsAt: undefined,
       version: `${versionTxt.trim()}-source`,
     });
+  });
+
+  test('refuses a word it does not know for the home link', () =>
+    expect(() => loadConfig({ ...url, HESTIA_HOME_LINK: 'false' })).toThrow('"on" or "off"'));
+  test('nor whether it has the proxy', () =>
+    expect(() => loadConfig({ ...url, HESTIA_PROXY: 'false' })).toThrow('"on" or "off"'));
+
+  test('nor whether it has a group', () =>
+    expect(() => loadConfig({ ...url, HESTIA_GROUP: 'yes' })).toThrow('"on" or "off"'));
+
+  test('takes the address of an app, which becomes a link', () => {
+    const at = (value: string) => loadConfig({ ...url, HESTIA_APP_URL: value }).appUrl;
+    expect(at('https://app.example/?hestia=https://hestia.example')).toBe(
+      'https://app.example/?hestia=https://hestia.example',
+    );
+    for (const value of ['javascript:alert(1)', 'app.example', 'https://a:b@app.example']) {
+      expect(() => at(value)).toThrow('HESTIA_APP_URL');
+    }
   });
 
   test('takes what the environment says', () => {

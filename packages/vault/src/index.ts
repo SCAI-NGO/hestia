@@ -23,4 +23,4 @@ export {
   type VaultState,
 } from './keyring.ts';
 export { browserPasskeys, type Passkeys } from './passkey.ts';
-export { shortestPassphrase } from './passphrase.ts';
+export { type Stretch, type Stretching, shortestPassphrase } from './passphrase.ts';

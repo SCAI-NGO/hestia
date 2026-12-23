@@ -6,11 +6,20 @@ import {
   BlobsResponse,
   ChangesResponse,
   Discovery,
+  EnrolResponse,
   EnvelopeResult,
   EnvelopesResponse,
   HeadsResponse,
+  InvitationLink,
   KeyEnvelope,
+  LinkAccess,
   limits,
+  NewHomeResponse,
+  People,
+  ProxyAccess,
+  readEnrolmentCode,
+  TargetAnswer,
+  Targets,
 } from 'hestia-protocol';
 import { Account, type Credentials } from './account.ts';
 import { App, origin } from './app.ts';
@@ -392,6 +401,111 @@ export const checks: readonly Check[] = [
       expect(status === 401, `its token still gets ${status}`);
       const renewed = await refusal(other.renew());
       expect(renewed === 400, `its renewal gets ${renewed}`);
+      return undefined;
+    },
+  },
+  {
+    name: 'an app calls only what the person allows',
+    needs: 'password',
+    run: async (subject) => {
+      const { connection } = subject;
+      const { features } = await connection.read(Discovery, '/.well-known/hestia');
+      if (!features.includes('proxy')) return 'the proxy is switched off here';
+      const account = accountOf(subject);
+      const target = { domain: secondDomain, origin: 'https://probe.invalid' };
+      const app = await App.connect(connection, account, secondDomain, undefined, ['proxy']);
+      const known = async () =>
+        (await parse(ProxyAccess, await app.ask('/proxy/targets'), 'the targets')).targets;
+      try {
+        const body = { origin: target.origin };
+        const asked = await app.ask('/proxy/targets', { method: 'POST', body });
+        const { status } = await parse(TargetAnswer, asked, 'asking');
+        expect(status === 'waiting', `asking alone makes it "${status}"`);
+        const { apps } = await parse(Targets, await account.ask('/auth/targets'), 'the page');
+        expect(
+          apps.some(({ targets }) => targets.some(({ origin }) => origin === target.origin)),
+          'the person is not asked',
+        );
+        await account.ask('/auth/targets/approve', target);
+        expect((await known())[0]?.approved, 'the approval does not count');
+        await account.ask('/auth/targets/end', target);
+        expect((await known()).length === 0, 'it can be reached after its removal');
+        const home = { method: 'POST', body: { origin: 'https://192.168.1.1' } } as const;
+        expect((await refusal(app.ask('/proxy/targets', home))) === 400, 'it may ask for a home');
+      } finally {
+        await account.removeApp({ origin, domain: secondDomain });
+      }
+      return undefined;
+    },
+  },
+  {
+    name: 'a computer at home gets its credential once, and loses it when removed',
+    needs: 'password',
+    run: async (subject) => {
+      const { connection } = subject;
+      const { features } = await connection.read(Discovery, '/.well-known/hestia');
+      if (!features.includes('link')) return 'home links are switched off here';
+      const account = accountOf(subject);
+      const { id, code } = await parse(
+        NewHomeResponse,
+        await account.ask('/auth/homes', { name: 'hestia-probe' }),
+        'adding a home link',
+      );
+      let app: App | undefined;
+      try {
+        const body = { secret: readEnrolmentCode(code)?.secret };
+        const enrol = { method: 'POST', body } as const;
+        const { credential } = await connection.read(EnrolResponse, '/link/enrol', enrol);
+        expect((await refusal(connection.ask('/link/enrol', enrol))) === 410, 'it works twice');
+        const ask = { headers: { Authorization: `Bearer ${credential}` } };
+        await connection.ask('/link/home', ask);
+        app = await App.connect(connection, account, secondDomain, undefined, ['link']);
+        const access = await parse(LinkAccess, await app.ask('/link/homes'), 'the home links');
+        expect(access.homes.find((home) => home.id === id)?.online, 'the app does not see it');
+        await account.ask('/auth/homes/end', { id });
+        expect((await refusal(connection.ask('/link/home', ask))) === 401, 'it still works');
+      } finally {
+        await account.ask('/auth/homes/end', { id });
+        await app?.disconnect();
+      }
+      return undefined;
+    },
+  },
+  {
+    // Nobody joins: that account would stay for 30 days.
+    name: 'an invitation needs the password, and is good until it is withdrawn',
+    needs: 'password',
+    run: async (subject) => {
+      const { connection, credentials } = subject;
+      const { mode } = await connection.read(Discovery, '/.well-known/hestia');
+      if (mode !== 'pro') return 'this server is for one person';
+      expect(credentials, 'this check needs the password');
+      const account = accountOf(subject);
+      const { managesPeople } = await parse(AuthState, await account.ask('/auth/state'), 'state');
+      if (!managesPeople) return 'this account is no admin';
+      const wanted = { role: 'member', days: 1, username: 'hestia-probe' };
+      const unconfirmed = account.ask('/auth/people/invite', { ...wanted, proof: 'none' });
+      expect((await refusal(unconfirmed)) === 403, 'it goes without the password');
+      const proof = await account.confirm(credentials);
+      const { link } = await parse(
+        InvitationLink,
+        await account.ask('/auth/people/invite', { ...wanted, proof }),
+        'inviting',
+      );
+      const listed = async () =>
+        (await parse(People, await account.ask('/auth/people'), 'people')).invitations.filter(
+          ({ username }) => username === wanted.username,
+        );
+      const headers = { Origin: connection.origin };
+      const body = { secret: link.split('#')[1] };
+      const look = () => connection.ask('/auth/join/look', { method: 'POST', headers, body });
+      try {
+        await look();
+        await look();
+      } finally {
+        for (const { id } of await listed()) await account.ask('/auth/people/withdraw', { id });
+      }
+      expect((await refusal(look())) === 410, 'it works after its withdrawal');
       return undefined;
     },
   },

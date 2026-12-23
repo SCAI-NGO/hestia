@@ -1,0 +1,45 @@
+# Playground: try Hestia, and read how an app uses it
+
+One page with everything the SDK offers, and for each part one short file that shows how it is done. The [notes example](../notes/README.md) is the smallest useful app; this one shows the rest.
+
+> **Made-up data only.** Nobody has audited Hestia yet.
+
+## Try it
+
+The [main README](../../README.md#try-it-on-your-own-computer) starts it together with a server, with nothing but Docker: <http://localhost:5174>. To work on it, with a server on `http://localhost:8080`:
+
+```sh
+pnpm --filter playground-example dev      # http://localhost:5174
+pnpm --filter playground-example build    # static files in dist/, for any folder of any web server
+pnpm --filter playground-example test
+```
+
+Elsewhere than on `localhost` it needs `https://`: browsers offer encryption, passkeys and the camera only there.
+
+1. **Connect,** and create the vault with a passphrase of at least 12 characters.
+2. **Write a note.** Under "Activity" you see what the server got: ciphertext.
+3. **Open device 2 in a new tab.** Connect there as well, choose "Another device has it", and bring the code over from "Manage the vault", "Add a device" in the first tab.
+4. **Change the same note on both** without saving in between, then save both: the second is asked.
+5. **Send a file,** break it off, and go on.
+6. **Lock the vault,** or reload the page: the passphrase is needed again.
+
+## Where to read
+
+`src/sdk/` is plain TypeScript without React. The page shows each file under "How this works".
+
+| File | Shows |
+|---|---|
+| [`connect.ts`](src/sdk/connect.ts) | Introducing the app, going to Hestia and coming back |
+| [`vault.ts`](src/sdk/vault.ts) | The key: create, unlock, recover, add another device |
+| [`notes.ts`](src/sdk/notes.ts) | Writing and deleting records, conflicts, many at once |
+| [`sync.ts`](src/sdk/sync.ts) | Keeping a device up to date: the signal, the cursor, a restored server |
+| [`files.ts`](src/sdk/files.ts) | Files: going on after a break, fetching a part, cleaning up |
+| [`errors.ts`](src/sdk/errors.ts) | What each error means for the person |
+
+`src/panels/` is the page. Three files are there only because this is a playground: `activity.ts` watches the requests, `device.ts` and `storage.ts` let one browser play several devices.
+
+## What it does not show
+
+- **Working offline.** Everything read lives in memory and is fetched anew after a reload. An app that keeps data on the device has to encrypt it there, and keeps the cursor beside it.
+- **Merging.** It asks which version to keep. What an app can do better depends on its data.
+- **Devices apart from each other.** Several tabs of one browser are separate to Hestia, not to someone with access to that browser.

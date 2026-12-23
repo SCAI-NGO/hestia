@@ -38,10 +38,11 @@ You need [Docker](https://docs.docker.com/get-started/get-docker/) with Compose 
 3. Open <http://localhost:8080>, enter the token and choose a username and a password of at least 12 characters.
 4. Open <http://localhost:5173>, the example app. Leave the server's address as it is and connect. Hestia asks whether you want to let the app in: allow it.
 5. Write something made up and save it. The example app has encrypted it in your browser, so Hestia keeps what it cannot read. After a reload the note is there again.
+6. To see more, open <http://localhost:5174>, the playground: several devices, files, conflicts and every request that leaves the browser. [Its README](examples/playground/README.md) has a tour.
 
 Both answer this computer only, not your network.
 
-If port 8080 is taken, copy `.env.example` to `.env` and choose another with `HESTIA_LOCAL_PORT`. The example app always needs port 5173.
+If port 8080 is taken, copy `.env.example` to `.env` and choose another with `HESTIA_LOCAL_PORT`. The example apps always need ports 5173 and 5174.
 
 ## On a server with a domain
 
@@ -102,6 +103,7 @@ After that you can delete the folder.
 | `packages/protocol` | The list of service classes and the wire format, as far as it exists | Apache-2.0 |
 | `packages/client` | The client library for web apps, `hestia-client`: signing in and records so far ([how to use it](packages/client/README.md)) | Apache-2.0 |
 | `examples/notes` | An example app on an origin of its own: one note, encrypted in the browser ([how it works](examples/notes/README.md)) | Apache-2.0 |
+| `examples/playground` | The reference client: everything the client library offers, to try out and to read ([how it works](examples/playground/README.md)) | Apache-2.0 |
 | `compose.yaml`, `compose.server.yaml`, `caddy` | Starting it all: Hestia behind [Caddy](https://caddyserver.com), which does https | AGPL-3.0-only |
 | `e2e` | Browser tests of the whole way, from setting up to a saved note | AGPL-3.0-only |
 | `tools` | Checks for the build | AGPL-3.0-only |
@@ -124,7 +126,7 @@ HESTIA_PUBLIC_URL=http://localhost:8080 HESTIA_DATA_DIR="$PWD/data" pnpm --filte
 
 The server prints a **setup token** when it starts, until someone has created the account with it. Each start makes a new one. Open `http://localhost:8080` and enter it there. Without a build the server still runs, but answers its pages with an error.
 
-To see an app use it, run `pnpm --filter notes-example dev` beside it and open `http://localhost:5173`.
+To see an app use it, run `pnpm --filter notes-example dev` beside it and open `http://localhost:5173`, or `pnpm --filter playground-example dev` and `http://localhost:5174`.
 
 `pnpm e2e` builds everything and walks the whole way in Chromium, Firefox and WebKit, each test with a server of its own. It is not part of `pnpm check`, since it needs [Playwright's](https://playwright.dev) browsers. Get them once with `pnpm --filter hestia-e2e exec playwright install --with-deps` (`--with-deps` is for Linux and asks for root). `HESTIA_E2E_CHROMIUM` takes the path of a Chromium you have already, and `pnpm e2e --project chromium` runs that one alone.
 

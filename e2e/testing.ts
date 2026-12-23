@@ -36,7 +36,10 @@ export const test = base.extend<Fixtures>({
     async ({ context }, use) => {
       const problems: string[] = [];
       context.on('console', (message) => {
-        if (message.type() === 'error') problems.push(message.text());
+        if (message.type() !== 'error') return;
+        // Without the query, which can carry a code.
+        const [from] = message.location().url.split('?');
+        problems.push(`${message.text()} at ${from}`);
       });
       context.on('weberror', (error) => problems.push(String(error.error())));
       // Not every browser reports a violation as an error in the console.

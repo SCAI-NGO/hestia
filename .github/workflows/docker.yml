@@ -59,7 +59,7 @@ jobs:
           - name: sidecar
             image: ghcr.io/scai-ngo/hestia-sidecar
             file: apps/sidecar/Dockerfile
-            others: caddy core link
+            others: caddy core link proxy
             checks: sidecar-check.sh
             components: hono qr react
             # Many small computers at home have another processor than a server. That image is built, but not tried.

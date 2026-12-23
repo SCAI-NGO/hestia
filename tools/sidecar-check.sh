@@ -2,14 +2,14 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 
 # Starts Hestia and the program at home, both from their Compose files, and lets an app use a service through the two.
-# It takes the images hestia-core, hestia-link, hestia-caddy and hestia-sidecar as they are.
+# It takes the images hestia-core, hestia-link, hestia-proxy, hestia-caddy and hestia-sidecar as they are.
 #
 # Hestia has no certificate here, so the program must see it at `localhost`: for that part it runs in the host's network,
 # which is also one of the ways the guide describes.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 unset COMPOSE_FILE COMPOSE_PROFILES COMPOSE_PROJECT_NAME
-unset HESTIA_PUBLIC_URL HESTIA_LOCAL_PORT HESTIA_BRAND_NAME HESTIA_HOME_LINK
+unset HESTIA_PUBLIC_URL HESTIA_LOCAL_PORT HESTIA_BRAND_NAME HESTIA_HOME_LINK HESTIA_PROXY
 unset HESTIA_SIDECAR_ADDRESS HESTIA_SIDECAR_NAMES HESTIA_SIDECAR_PLAIN_HTTP
 
 free_port() {

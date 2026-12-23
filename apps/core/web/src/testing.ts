@@ -11,6 +11,8 @@ import {
   type JoinDetails,
   keyStretching,
   type People,
+  type ServerState,
+  type Storage,
   type Targets,
 } from 'hestia-protocol';
 
@@ -34,6 +36,9 @@ export class FakeServer {
   homes: Homes['homes'] | null = [];
   /** Null for a server without the proxy. */
   targets: Targets | null = { apps: [], hasHome: false };
+  /** Null for a server that knows nothing of these. */
+  storage: Storage | null = null;
+  server: ServerState | null = null;
   /** Null for a server without a group, or for someone who is no admin. */
   people: People | null = null;
   /** What the link `secret` is for; null once it is used up. */
@@ -58,6 +63,10 @@ export class FakeServer {
     if (path === '/auth/apps') {
       if (!this.signedIn) return refuse(401, 'not_signed_in', 'Sign in first.');
       return Response.json({ apps: this.apps });
+    }
+    if (path === '/auth/storage' || path === '/auth/server') {
+      const answer = path === '/auth/storage' ? this.storage : this.server;
+      return answer ? Response.json(answer) : refuse(404, 'not_found', 'There is nothing here.');
     }
     if (path.startsWith('/auth/homes')) return this.#homes(path, init);
     if (path.startsWith('/auth/people')) return this.#people(path, init);
@@ -130,7 +139,7 @@ export class FakeServer {
     }
     this.#proof = null;
     this.acts.push({ act: path.replace('/auth/people/', ''), ...body });
-    if (path.endsWith('/withdraw') || path.endsWith('/change')) {
+    if (/\/(withdraw|change|limit)$/.test(path)) {
       return new Response(null, { status: 204 });
     }
     return Response.json({ link: `https://hestia.example/join#${this.secret}`, expiresAt: 0 });
@@ -160,6 +169,7 @@ export class FakeServer {
       signedIn: this.signedIn,
       ...(this.signedIn && this.account && { username: this.account.username }),
       ...(this.signedIn && this.people && { managesPeople: true }),
+      ...(this.signedIn && this.server && { isAdmin: true }),
       ...(this.signedIn && this.more),
       brand: { name: this.brand },
     };
@@ -213,6 +223,27 @@ export class FakeServer {
       case '/auth/setup/finish':
         this.account = { username: this.#username, record: body.registrationRecord ?? '' };
         this.signedIn = this.keepsCookies;
+        return new Response(null, { status: 204 });
+      case '/auth/password/start':
+        return Response.json({
+          flowId: 'flow',
+          ...server.createRegistrationResponse({
+            serverSetup,
+            userIdentifier,
+            registrationRequest,
+          }),
+        });
+      case '/auth/password/finish':
+      case '/auth/storage/delete':
+        if (body.proof !== this.#proof) return refuse(403, 'not_confirmed', 'Type it again.');
+        this.#proof = null;
+        if (path === '/auth/password/finish') {
+          this.account = { username: 'chris', record: body.registrationRecord ?? '' };
+        } else if (this.storage) {
+          const apps = this.storage.apps.filter(({ domain }) => domain !== body.domain);
+          this.storage = { ...this.storage, apps };
+          this.apps = this.apps.filter(({ domain }) => domain !== body.domain);
+        }
         return new Response(null, { status: 204 });
       case '/auth/confirm/start':
       case '/auth/login/start': {

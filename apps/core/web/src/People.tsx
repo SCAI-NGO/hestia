@@ -10,19 +10,27 @@ import {
   asFailure,
   Button,
   dayOf,
+  Failure,
   Field,
   Filled,
   FormError,
   labelClass,
   Page,
   QrCode,
-  useForm,
 } from 'hestia-ui';
 import type { TFunction } from 'i18next';
-import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { changePerson, invite, makeLink, readPeople, withdrawInvitation } from './api.ts';
-import { confirm, loadOpaque } from './opaque.ts';
+import {
+  changePerson,
+  invite,
+  limitPerson,
+  makeLink,
+  readPeople,
+  withdrawInvitation,
+} from './api.ts';
+import { Confirmed, cardClass, Section, stored } from './Confirmed.tsx';
+import { loadOpaque } from './opaque.ts';
 
 type Person = PeopleAnswer['people'][number];
 type Invitation = PeopleAnswer['invitations'][number];
@@ -30,15 +38,13 @@ type Invitation = PeopleAnswer['invitations'][number];
 /** A link that was just made, and for whom. */
 type Fresh = InvitationLink & { readonly renews: string | null };
 
-const cardClass = 'flex flex-col gap-3 rounded-[10px] border border-line bg-surface px-3 py-3';
-
 /** The admins' page: who shares this server, and who may come. */
 export function People({ onSignedOut }: { onSignedOut: () => Promise<unknown> }) {
   const { t } = useTranslation();
   const [all, setAll] = useState<PeopleAnswer | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  /** Whose form is open: a person's ID, or `invite`. */
+  /** Which form is open: a person's ID, the same with `limit:` before it, or `invite`. */
   const [open, setOpen] = useState<string | null>(null);
   const [fresh, setFresh] = useState<Fresh | null>(null);
   const status = useRef<HTMLParagraphElement>(null);
@@ -154,23 +160,40 @@ export function People({ onSignedOut }: { onSignedOut: () => Promise<unknown> })
                     <p className="text-sm">
                       {t('people.since', {
                         day: dayOf(person.since),
-                        amount: amountOf(person.bytes),
+                        amount: stored(person.bytes, person.limit ?? all.defaultLimit, t),
                       })}
                     </p>
                   </div>
                   {open === person.id ? (
                     <ChangeForm person={person} onCancel={() => setOpen(null)} onDone={finish} />
+                  ) : open === `limit:${person.id}` ? (
+                    <LimitForm
+                      person={person}
+                      usual={all.defaultLimit}
+                      onCancel={() => setOpen(null)}
+                      onDone={finish}
+                    />
                   ) : (
-                    !person.you && (
+                    <div className="flex flex-wrap gap-3 *:flex-1">
                       <Button
                         look="secondary"
                         disabled={busy}
-                        aria-label={t('people.changeOne', { name: person.username })}
-                        onClick={() => setOpen(person.id)}
+                        aria-label={t('people.limitOne', { name: person.username })}
+                        onClick={() => setOpen(`limit:${person.id}`)}
                       >
-                        {t('people.change')}
+                        {t('people.limit')}
                       </Button>
-                    )
+                      {!person.you && (
+                        <Button
+                          look="secondary"
+                          disabled={busy}
+                          aria-label={t('people.changeOne', { name: person.username })}
+                          onClick={() => setOpen(person.id)}
+                        >
+                          {t('people.change')}
+                        </Button>
+                      )}
+                    </div>
                   )}
                 </li>
               ))}
@@ -197,15 +220,6 @@ export function People({ onSignedOut }: { onSignedOut: () => Promise<unknown> })
         </>
       )}
     </Page>
-  );
-}
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="flex flex-col gap-3">
-      <h2 className="font-bold text-text">{title}</h2>
-      {children}
-    </section>
   );
 }
 
@@ -258,46 +272,6 @@ function FreshLink({ link: { link, renews }, onDone }: { link: Fresh; onDone: ()
 interface FormProps {
   onCancel: () => void;
   onDone: (said: string, link?: Fresh) => Promise<void>;
-}
-
-/** Some choices, the password, and the two ways out. */
-function Confirmed({
-  send,
-  onCancel,
-  submit,
-  children,
-}: {
-  send: (proof: string, value: (name: string) => string) => Promise<void>;
-  onCancel: () => void;
-  submit: string;
-  children: ReactNode;
-}) {
-  const { t } = useTranslation();
-  const { form, busy, errorAt, failure } = useForm(async (value) =>
-    send(await confirm(value('password')), value),
-  );
-  return (
-    <form {...form} className="flex flex-col gap-4">
-      {children}
-      <Field
-        label={t('password.own')}
-        name="password"
-        type="password"
-        autoComplete="current-password"
-        hint={t('password.ownHint')}
-        error={errorAt('password')}
-      />
-      {failure && <FormError>{failure.message}</FormError>}
-      <div className="grid grid-cols-2 gap-3">
-        <Button look="secondary" disabled={busy} onClick={onCancel}>
-          {t('ui.cancel')}
-        </Button>
-        <Button type="submit" disabled={busy}>
-          {busy ? t('ui.oneMoment') : submit}
-        </Button>
-      </div>
-    </form>
-  );
 }
 
 /** One of several. The first is chosen unless `initial` says otherwise. */
@@ -359,11 +333,16 @@ function InviteForm({ onCancel, onDone }: FormProps) {
       <Confirmed
         submit={t('people.makeLink')}
         onCancel={onCancel}
-        send={async (proof, value) => {
+        send={async (askProof, value) => {
           const role = value('role') === 'admin' ? 'admin' : 'member';
           const days = invitationDays.find((days) => String(days) === value('days')) ?? 7;
           const username = value('username').trim();
-          const link = await invite({ proof, role, days, ...(username && { username }) });
+          const link = await invite({
+            proof: await askProof(),
+            role,
+            days,
+            ...(username && { username }),
+          });
           await onDone(t('people.linkReady'), { ...link, renews: null });
         }}
       >
@@ -437,10 +416,11 @@ function ChangeForm({ person, onCancel, onDone }: FormProps & { person: Person }
     <Confirmed
       submit={t('people.confirm')}
       onCancel={onCancel}
-      send={async (proof, value) => {
+      send={async (askProof, value) => {
         const action = actions.find(({ value: name }) => name === value('action'))?.value;
         if (action === undefined) return;
         const { id, username } = person;
+        const proof = await askProof();
         if (action === 'link') {
           const made = await makeLink(proof, id);
           return onDone(t('people.linkReady'), { ...made, renews: username });
@@ -457,4 +437,56 @@ function ChangeForm({ person, onCancel, onDone }: FormProps & { person: Person }
       />
     </Confirmed>
   );
+}
+
+/** How much this person may store. In gigabytes, as nobody counts bytes. */
+function LimitForm({
+  person,
+  usual,
+  onCancel,
+  onDone,
+}: FormProps & { person: Person; usual: number | null }) {
+  const { t } = useTranslation();
+  return (
+    <Confirmed
+      submit={t('ui.save')}
+      onCancel={onCancel}
+      fields={limitFields}
+      send={async (askProof, value) => {
+        const bytes = bytesOf(value('limit'));
+        if (bytes === undefined) throw new Failure('bad_limit', '');
+        await limitPerson({ proof: await askProof(), id: person.id, bytes });
+        await onDone(t('people.limited', { name: person.username }));
+      }}
+    >
+      {(errorAt) => (
+        <Field
+          label={t('people.limitIn')}
+          name="limit"
+          inputMode="decimal"
+          autoComplete="off"
+          required={false}
+          autoFocus
+          defaultValue={person.limit === null ? '' : String(person.limit / gigabyte)}
+          hint={
+            usual === null
+              ? t('people.limitHint')
+              : t('people.limitHintUsual', { amount: amountOf(usual) })
+          }
+          error={errorAt('limit')}
+        />
+      )}
+    </Confirmed>
+  );
+}
+
+const gigabyte = 1e9;
+const limitFields = { bad_limit: 'limit', password_wrong: 'password' };
+
+/** Null for an empty field, undefined for what is no size. */
+function bytesOf(typed: string): number | null | undefined {
+  if (typed.trim() === '') return null;
+  // Half the world writes a comma.
+  const bytes = Math.round(Number(typed.trim().replace(',', '.')) * gigabyte);
+  return Number.isSafeInteger(bytes) && bytes > 0 ? bytes : undefined;
 }

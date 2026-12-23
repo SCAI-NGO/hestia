@@ -19,12 +19,21 @@ export async function loadOpaque() {
   return client;
 }
 
+/**
+ * The password as OpaqueString (RFC 8265) maps it, so that it is the same from every keyboard: accents composed, and
+ * every kind of space a plain one. Changing this would lock people out: see docs/adr/0018.
+ */
+export function normalised(password: string): string {
+  return password.replace(/\p{Zs}/gu, ' ').normalize('NFC');
+}
+
 /** Claims the server and signs in. */
 export async function createAccount(
   setupToken: string,
   username: string,
-  password: string,
+  typed: string,
 ): Promise<void> {
+  const password = normalised(typed);
   const client = await loadOpaque();
   const { registrationRequest, clientRegistrationState } = client.startRegistration({ password });
   const start: SetupStartRequest = { setupToken, username, registrationRequest };
@@ -39,7 +48,8 @@ export async function createAccount(
   await post('/auth/setup/finish', finish);
 }
 
-export async function signIn(username: string, password: string): Promise<void> {
+export async function signIn(username: string, typed: string): Promise<void> {
+  const password = normalised(typed);
   const client = await loadOpaque();
   const { startLoginRequest, clientLoginState } = client.startLogin({ password });
   const start: LoginStartRequest = { username, startLoginRequest };

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { type FormEvent, useEffect, useRef, useState } from 'react';
-import { Failure } from './api.ts';
+import { asFailure, type Failure } from './api.ts';
 
 /** The field to look at again, by the error's code. */
 const fieldOf: Record<string, string> = {
@@ -13,12 +13,15 @@ const fieldOf: Record<string, string> = {
 
 /**
  * Sending a form: once at a time, and after an error the focus goes to the field it is about, or else to the button,
- * to try again. The inputs keep their values themselves, so whatever a password manager puts in is sent.
+ * to try again. `initial` is an error from before the form appeared. The inputs keep their values themselves, so whatever a password manager puts in is sent.
  */
-export function useForm(send: (value: (name: string) => string) => Promise<void>) {
+export function useForm(
+  send: (value: (name: string) => string) => Promise<void>,
+  initial: Failure | null = null,
+) {
   const ref = useRef<HTMLFormElement>(null);
   const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<Failure | null>(null);
+  const [failure, setFailure] = useState(initial);
   const field = failure && fieldOf[failure.code];
 
   useEffect(() => {
@@ -40,12 +43,7 @@ export function useForm(send: (value: (name: string) => string) => Promise<void>
     try {
       await send((name) => String(values.get(name) ?? ''));
     } catch (error) {
-      if (!(error instanceof Failure)) console.error(error);
-      setFailure(
-        error instanceof Failure
-          ? error
-          : new Failure('internal', 'Something went wrong. Reload the page and try again.'),
-      );
+      setFailure(asFailure(error));
     }
     setBusy(false);
   };

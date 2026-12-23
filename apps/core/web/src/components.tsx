@@ -14,7 +14,8 @@ import {
 /** The name people see, as the server gives it. */
 export const BrandName = createContext('');
 
-const labelClass = 'font-mono text-[0.6875rem] uppercase tracking-[0.08em]';
+/** Small capitals above a field or a fact. */
+export const labelClass = 'font-mono text-[0.6875rem] uppercase tracking-[0.08em]';
 
 /** The frame of every page. It takes the focus when it appears, so that a screen reader reads where one is now. */
 export function Page({ title, children }: { title: string; children: ReactNode }) {

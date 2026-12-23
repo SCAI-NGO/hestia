@@ -2,7 +2,7 @@
 import { useEffect } from 'react';
 import { Failure } from './api.ts';
 import { Button, Field, FormError, Page } from './components.tsx';
-import { createAccount, loadOpaque } from './opaque.ts';
+import { createAccount, loadOpaque, normalised } from './opaque.ts';
 import { useForm } from './useForm.ts';
 
 const minimumLength = 12;
@@ -14,10 +14,10 @@ const notForManagers = {
   'data-lpignore': 'true',
 };
 
-export function Setup({ onDone }: { onDone: () => Promise<void> }) {
+export function Setup({ onDone }: { onDone: () => Promise<unknown> }) {
   useEffect(() => void loadOpaque().catch(() => {}), []);
   const { form, busy, errorAt, failure } = useForm(async (value) => {
-    const password = value('password');
+    const password = normalised(value('password'));
     // Only here: the server never sees the password, so it cannot check its length.
     if ([...password].length < minimumLength) {
       throw new Failure(
@@ -25,7 +25,7 @@ export function Setup({ onDone }: { onDone: () => Promise<void> }) {
         `The password needs at least ${minimumLength} characters.`,
       );
     }
-    if (password !== value('passwordAgain')) {
+    if (password !== normalised(value('passwordAgain'))) {
       throw new Failure('password_mismatch', 'The two passwords are different.');
     }
     await createAccount(value('setupToken').trim(), value('username'), password);

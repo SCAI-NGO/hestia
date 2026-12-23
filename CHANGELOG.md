@@ -12,4 +12,7 @@ Nothing released yet. The first version is the walking skeleton: one server, one
 - **Claim a new server:** it prints a setup token at its start, and whoever has it creates the one account. The page says where to find the token.
 - **Sign in without showing the server your password** (OPAQUE), for 30 days. Unknown usernames get answers like known ones, and ten attempts a minute are the limit.
 - **`HESTIA_PUBLIC_URL` is now required;** the server refuses to start without it. The README lists all settings.
-- **Apps connect through OAuth:** with PKCE, and without anyone copying an ID or a secret. An app registers itself, has no rights until you approve it, and is forgotten after 15 minutes if you don't. Its access tokens last ten minutes and reach only its own domain; if a code or a refresh token is used twice, that connection ends. The page to approve an app is still to come.
+- **You decide which app gets in:** a page shows its exact address, where its data goes and what it may do, and says that nobody has checked its name. If another address already stores data there, it warns that the new one will be able to read and change it. Declining is as easy as allowing.
+- **Passwords with accents work from every system,** however it writes them.
+- **A browser that refuses cookies** gets told that signing in needs them.
+- **Apps connect through OAuth:** with PKCE, and without anyone copying an ID or a secret. An app registers itself, has no rights until you approve it, and is forgotten after 15 minutes if you don't. Its access tokens last ten minutes and reach only its own domain; if a code or a refresh token is used twice, that connection ends.

@@ -2,8 +2,8 @@
 
 // For tests only: the core's /auth endpoints as the pages see them, with the real OPAQUE library behind them, so that
 // a wrong password is wrong for the reason it would be.
-import { ready, server } from '@serenity-kit/opaque';
-import type { AuthState } from 'hestia-protocol';
+import { client, ready, server } from '@serenity-kit/opaque';
+import type { ApprovalDetails, AuthState } from 'hestia-protocol';
 
 await ready;
 
@@ -13,6 +13,13 @@ export class FakeServer {
   account: { readonly username: string; readonly record: string } | null = null;
   signedIn = false;
   reachable = true;
+  /** Off: the browser refuses cookies, so nobody stays signed in. */
+  keepsCookies = true;
+  /** What an app asks for; null once its registration has expired. */
+  request: ApprovalDetails | null = null;
+  /** The query the approval page has asked with, and the decisions it has sent. */
+  asked = '';
+  readonly decisions: Record<string, unknown>[] = [];
   brand = 'Synthetic Brand';
   readonly setupToken = 'synthetic-token';
   /** The paths of what was sent, in order; reading the state is not in it. */
@@ -24,9 +31,49 @@ export class FakeServer {
   readonly fetch = async (path: string, init?: RequestInit): Promise<Response> => {
     if (!this.reachable) throw new TypeError('Failed to fetch');
     if (path === '/auth/state') return Response.json(this.#state());
+    if (path.startsWith('/oauth/')) return this.#approval(path, String(init?.body));
     this.sent.push(path);
     return this.#answer(path, JSON.parse(String(init?.body ?? '{}')));
   };
+
+  /** An account made without the pages. */
+  async haveAccount(password: string, username = 'chris'): Promise<void> {
+    const { setupToken } = this;
+    const post = async (path: string, body: object) =>
+      this.fetch(path, { method: 'POST', body: JSON.stringify(body) });
+    const { registrationRequest, clientRegistrationState } = client.startRegistration({ password });
+    const started = await post('/auth/setup/start', { setupToken, username, registrationRequest });
+    const { registrationResponse } = (await started.json()) as { registrationResponse: string };
+    const { registrationRecord } = client.finishRegistration({
+      password,
+      clientRegistrationState,
+      registrationResponse,
+    });
+    await post('/auth/setup/finish', { flowId: 'flow', registrationRecord });
+    this.signedIn = false;
+    this.sent.length = 0;
+  }
+
+  #approval(path: string, body: string): Response {
+    const [endpoint, query = ''] = path.split('?');
+    if (endpoint === '/oauth/request') this.asked = query;
+    if (!this.signedIn) return refuse(401, 'not_signed_in', 'Sign in first.');
+    if (!this.request) {
+      return refuse(
+        404,
+        'unknown_client',
+        'This request has expired. Go back to the app and connect again.',
+      );
+    }
+    if (endpoint === '/oauth/request') return Response.json(this.request);
+    const decision = JSON.parse(body);
+    this.decisions.push(decision);
+    if (decision.approve && String(decision.otherOrigins) !== String(this.request.otherOrigins)) {
+      return refuse(409, 'request_changed', 'Something has changed since this page was opened.');
+    }
+    const answer = decision.approve ? 'code=synthetic' : 'error=access_denied';
+    return Response.json({ redirect: `${this.request.origin}/?${answer}` });
+  }
 
   #state(): AuthState {
     return {
@@ -57,7 +104,7 @@ export class FakeServer {
         });
       case '/auth/setup/finish':
         this.account = { username: this.#username, record: body.registrationRecord ?? '' };
-        this.signedIn = true;
+        this.signedIn = this.keepsCookies;
         return new Response(null, { status: 204 });
       case '/auth/login/start': {
         if (!body.username?.trim()) return refuse(400, 'bad_username', 'A username has letters.');
@@ -72,7 +119,7 @@ export class FakeServer {
       }
       case '/auth/login/finish':
         server.finishLogin({ serverLoginState: this.#loginState, finishLoginRequest });
-        this.signedIn = true;
+        this.signedIn = this.keepsCookies;
         return new Response(null, { status: 204 });
       case '/auth/logout':
         this.signedIn = false;

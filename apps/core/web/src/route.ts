@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type { AuthState } from 'hestia-protocol';
 
-const approvalPage = '/oauth/authorize?';
+const approvalPath = '/oauth/authorize';
+
+export function isApprovalPage({ pathname }: Location): boolean {
+  return pathname === approvalPath;
+}
 
 /** Where to go after signing in. Everything after the `?` is only a query, so the start decides alone. */
 export function safeNext(next: string | null): string {
-  return next?.startsWith(approvalPage) ? next : '/';
+  return next?.startsWith(`${approvalPath}?`) ? next : '/';
 }
 
 /** The address this visit belongs at. The approval page someone came for goes along as `next`. */

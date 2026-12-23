@@ -245,6 +245,17 @@ describe('the recovery key', () => {
     await open().restore(second, other);
   });
 
+  test('is shown even if only the answer was lost, since it has replaced the old one', async () => {
+    const device = await created();
+    await device.createRecoveryKey({ passphrase });
+    backend.fails = { on: 'put', when: 'after' };
+    const recovery = await device.createRecoveryKey({ passphrase });
+    backend.fails = undefined;
+    const restored = open();
+    await restored.restore(recovery, other);
+    await shares(device, restored);
+  });
+
   test('a changed envelope is refused', async () => {
     const device = await created();
     const key = await device.createRecoveryKey({ passphrase });
@@ -293,6 +304,15 @@ describe('a device code', () => {
     setSystemTime(Date.now() + 601_000);
     await fails(open().join(late.code, other), 'bad_code');
     expect(await late.used()).toBe(false);
+  });
+
+  test('a device that has joined stays in, even if the used code could not be removed', async () => {
+    const [device, joining] = [await created(), open()];
+    const { code } = await device.createDeviceCode({ passphrase });
+    backend.fails = { on: 'delete', when: 'before' };
+    await joining.join(code, other);
+    backend.fails = undefined;
+    await shares(device, joining);
   });
 
   test('its label says nothing about the secret, and another backend is named', async () => {
@@ -351,6 +371,43 @@ describe('after removing all other devices', () => {
     await shares(device, restored);
   });
 
+  test('a recovery key made after it broke off half way is good', async () => {
+    const device = await created();
+    backend.fails = { on: 'put', when: 'before' };
+    await expect(device.removeOtherDevices({ passphrase })).rejects.toThrow('unreachable');
+    backend.fails = undefined;
+    const recovery = await device.createRecoveryKey({ passphrase });
+    await device.format();
+    const restored = open();
+    await restored.restore(recovery, other);
+    await shares(device, restored);
+  });
+
+  test('a removed device that has signed in again can neither let in, nor remove, nor recover', async () => {
+    const [device, lost] = [await created(), open()];
+    await lost.join((await device.createDeviceCode({ passphrase })).code, other);
+    await device.removeOtherDevices({ passphrase });
+    const recovery = await device.createRecoveryKey({ passphrase });
+    backend.othersEnded = 0;
+    const proof = { passphrase: other };
+    await fails(lost.createRecoveryKey(proof), 'key_changed');
+    await fails(lost.createDeviceCode(proof), 'key_changed');
+    await fails(lost.removeOtherDevices(proof), 'key_changed');
+    expect(backend.othersEnded).toBe(0);
+    const restored = open();
+    await restored.restore(recovery, other);
+    await shares(device, restored);
+  });
+
+  test('a tab of a removed device that is still open is told once the device has signed in again', async () => {
+    const [device, lost] = [await created(), open()];
+    await lost.join((await device.createDeviceCode({ passphrase })).code, other);
+    await lost.format();
+    await device.removeOtherDevices({ passphrase });
+    backend.signedIn = 'again';
+    await fails(lost.format(), 'key_changed');
+  });
+
   test('another tab has to unlock again before it writes', async () => {
     const device = await created();
     const tab = open(device.store);
@@ -381,11 +438,10 @@ describe('after removing all other devices', () => {
       const reloaded = open(device.store);
       await reloaded.unlock({ passphrase });
       const { generation } = await reloaded.format();
-      expect(generation).toBe(on === 'endOthers' ? 1 : 2);
-      expect(await backend.labels()).toEqual(
-        on === 'endOthers' ? ['vault', 'recovery'] : ['vault'],
-      );
-      if (on === 'endOthers') await open().restore(recovery, other);
+      const before = on === 'endOthers' || on === 'get';
+      expect(generation).toBe(before ? 1 : 2);
+      expect(await backend.labels()).toEqual(before ? ['vault', 'recovery'] : ['vault']);
+      if (before) await open().restore(recovery, other);
       else await fails(open().restore(recovery, other), 'bad_code');
     },
   );

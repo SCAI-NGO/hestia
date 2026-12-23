@@ -35,6 +35,8 @@ export interface Backend {
   labels(): Promise<string[]>;
   /** Whether the app has stored anything there. */
   hasData(): Promise<boolean>;
+  /** Another text each time this device was let in anew. Asks nobody. */
+  session(): Promise<string>;
   /** Ends the access of every other device. */
   endOthers(): Promise<void>;
 }
@@ -96,8 +98,11 @@ export class Keyring {
   readonly #passkeys: Passkeys;
   readonly #place: string;
   #format: Format | undefined;
-  /** Whether the backend's data is this vault's, asked once per unlocking. */
-  #checked: Promise<void> | undefined;
+  /**
+   * Whether the backend's data is this vault's and its key the present one. Asked once per unlocking and session: whoever
+   * changes the key ends all other accesses first, so no device can miss it without being let in anew.
+   */
+  #checked: { readonly session: string; readonly result: Promise<void> } | undefined;
 
   constructor(options: KeyringOptions) {
     this.#options = options;
@@ -126,11 +131,19 @@ export class Keyring {
   /** The same for what the backend keeps: makes sure first that its data belongs to this vault. */
   async format(): Promise<Format> {
     const format = await this.localFormat();
-    this.#checked ??= this.#check(format).catch((error) => {
-      this.#checked = undefined;
-      throw error;
-    });
-    await this.#checked;
+    const session = await this.#options.backend.session();
+    if (this.#checked?.session !== session) {
+      const result = this.#compare(format).then(async ({ says }) => {
+        // Not beside a tab that is just making a recovery key: what has to be repaired is removed (#check).
+        if (says === 'outdated') await this.#alone(() => this.#check(format));
+      });
+      const checked = { session, result };
+      this.#checked = checked;
+      result.catch(() => {
+        if (this.#checked === checked) this.#checked = undefined;
+      });
+    }
+    await this.#checked?.result;
     return format;
   }
 
@@ -228,7 +241,10 @@ export class Keyring {
     });
   }
 
-  /** The way back in once every device is lost. Shown once; it replaces the one before. */
+  /**
+   * The way back in once every device is lost. Shown once; it replaces the one before. If it throws because the backend
+   * did not answer, the one before may have ended all the same: make another as soon as it answers.
+   */
   createRecoveryKey(proof: Proof): Promise<string> {
     return this.#alone(async () => {
       const { vaultId, keys } = await this.#carried(proof);
@@ -237,7 +253,15 @@ export class Keyring {
       const body = await wrapKeys(vaultId, keys, by, 'recovery');
       const { backend } = this.#options;
       const before = await backend.get(recoveryLabel);
-      if (!(await backend.put(recoveryLabel, before?.rev ?? 0, body))) {
+      const arrived = await backend
+        .put(recoveryLabel, before?.rev ?? 0, body)
+        .catch(async (error) => {
+          // Perhaps only the answer was lost. Then the old key has ended, and this one must be shown.
+          const now = await backend.get(recoveryLabel).catch(() => null);
+          if (now && toHex(now.body) === toHex(body)) return true;
+          throw error;
+        });
+      if (!arrived) {
         throw new VaultError('bad_code', 'Another device has just made a recovery key. Try again.');
       }
       return writeRecoveryKey(secret);
@@ -281,7 +305,8 @@ export class Keyring {
     }
     const label = await deviceLabelOf(secret);
     await this.#receive(secret, label, 'device-code', passphrase);
-    await this.#options.backend.delete(label);
+    // The vault is here, and the code ends by itself.
+    await this.#options.backend.delete(label).catch(() => {});
   }
 
   /**
@@ -310,20 +335,26 @@ export class Keyring {
     this.lock();
   }
 
-  /** Whether the backend's data is this vault's, and its key still the present one. */
+  /** Throws unless the backend's data is this vault's, and its key still the present one or an older one. */
+  async #compare(format: Format) {
+    const marker = await this.#options.backend.get(markerLabel);
+    const says = marker ? await format.readMarker(marker.body) : 'outdated';
+    if (says === 'key_changed') {
+      throw new VaultError('key_changed', 'Another device has changed the key. Join again.');
+    }
+    if (says === 'other_vault') {
+      throw new VaultError('other_vault', 'The data there belongs to another vault.');
+    }
+    return { marker, says };
+  }
+
+  /** The same, and tells the backend if it does not know the vault or its present key yet. Within `#alone` only. */
   async #check(format: Format): Promise<void> {
     const { backend } = this.#options;
-    // Again if another tab or device was faster.
+    // Again if another device was faster.
     for (let attempt = 0; attempt < 3; attempt++) {
-      const marker = await backend.get(markerLabel);
-      const says = marker ? await format.readMarker(marker.body) : 'outdated';
+      const { marker, says } = await this.#compare(format);
       if (says === 'same') return;
-      if (says === 'key_changed') {
-        throw new VaultError('key_changed', 'Another device has changed the key. Join again.');
-      }
-      if (says === 'other_vault') {
-        throw new VaultError('other_vault', 'The data there belongs to another vault.');
-      }
       // The backend does not know the vault, or not its new key yet: a request got lost, or the backend is new.
       if (marker) {
         // What was wrapped for others holds the old key. First, or a lost request would leave it there for good.
@@ -380,9 +411,13 @@ export class Keyring {
     return { kept, lock, vaultId: vaultIdOf(kept) };
   }
 
-  /** The vault's keys in a form that can be wrapped anew. */
+  /**
+   * The vault's keys in a form that can be wrapped anew, for others. Only if they are the present ones: a device that was
+   * removed must not replace a good recovery key with one that opens nothing, nor end the access of those that have it.
+   */
   async #carried(proof: Proof) {
     const opened = await this.#opened(proof);
+    await this.#check(await openWith(opened.kept, opened.lock));
     const { keys } = await unwrapKeys(
       fromBase64url(opened.kept.keys),
       opened.lock,

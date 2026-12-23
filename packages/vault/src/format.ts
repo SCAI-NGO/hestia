@@ -39,6 +39,14 @@ export interface Ref {
 /** Says which vault a backend's data belongs to, and which of its keys is the present one. */
 export const markerBytes = 16 + 4 + 32;
 
+/** A file that has been read once. */
+export interface FileToSeal {
+  readonly id: Bytes;
+  readonly content: Blob;
+  /** The SHA-256 of each piece. */
+  readonly prints: readonly string[];
+}
+
 /**
  * Encrypts and decrypts with the keys of one vault. The newest key, the last one, encrypts; the older ones are for what
  * was encrypted before the key was changed.
@@ -186,33 +194,35 @@ export class Format {
   }
 
   /**
-   * The ID a file gets: from the app's name for it and its content, so that a broken upload finds its beginning again,
-   * and no key ever encrypts two different contents.
+   * Reads a file and gives it its ID: from the app's name for it and its content, so that a broken upload finds its
+   * beginning again, and no key ever encrypts two different contents.
    */
-  async fileId(name: string, content: Blob): Promise<Bytes> {
+  async readFile(name: string, content: Blob): Promise<FileToSeal> {
     const hasher = await createSHA256();
-    for (let at = 0; at < content.size; at += chunkBytes) {
-      hasher.update(await bytesOf(content.slice(at, at + chunkBytes)));
+    const prints: string[] = [];
+    for (let at = 0; at < content.size || at === 0; at += chunkBytes) {
+      const piece = await bytesOf(content.slice(at, at + chunkBytes));
+      hasher.update(piece);
+      prints.push(await printOf(piece));
     }
     const nameHash = new Uint8Array(await crypto.subtle.digest('SHA-256', utf8(name)));
-    return this.#name(
-      Uint8Array.of(3),
-      uint32(this.generation),
-      nameHash,
-      hasher.digest('binary') as Bytes,
-    );
+    const hash = hasher.digest('binary') as Bytes;
+    const id = await this.#name(Uint8Array.of(3), uint32(this.generation), nameHash, hash);
+    return { id, content, prints };
   }
 
   /** The file as it leaves the device, piece by piece. The same every time. */
-  async *sealFile(id: Bytes, content: Blob): AsyncGenerator<Bytes> {
-    const count = Math.max(1, Math.ceil(content.size / chunkBytes));
+  async *sealFile({ id, content, prints }: FileToSeal): AsyncGenerator<Bytes> {
+    const count = prints.length;
     const secret = await this.#derive(this.generation, `blob/${toHex(id)}`, 'AES-GCM');
     for (let n = 0; n < count; n++) {
-      const sealed = await crypto.subtle.encrypt(
-        this.#chunk(id, n, n === count - 1),
-        secret,
-        await bytesOf(content.slice(n * chunkBytes, (n + 1) * chunkBytes)),
-      );
+      const piece = await bytesOf(content.slice(n * chunkBytes, (n + 1) * chunkBytes));
+      // It may have changed on the disk since it got its ID. Then the same nonce would encrypt something else.
+      if ((await printOf(piece)) !== prints[n]) {
+        throw new VaultError('unreadable', 'The file has changed while it was read. Try again.');
+      }
+      const params = this.#chunk(id, n, n === count - 1);
+      const sealed = await crypto.subtle.encrypt(params, secret, piece);
       const header = n === 0 ? uint32(this.generation) : new Uint8Array();
       yield joined(header, new Uint8Array(sealed));
     }
@@ -272,6 +282,9 @@ export class Format {
 
 const unreadable = () =>
   new VaultError('unreadable', 'This cannot be opened with the key on this device.');
+
+const printOf = async (piece: Bytes) =>
+  toHex(new Uint8Array(await crypto.subtle.digest('SHA-256', piece)));
 
 const bytesOf = async (blob: Blob): Promise<Bytes> => new Uint8Array(await blob.arrayBuffer());
 

@@ -186,8 +186,9 @@ describe('a file', () => {
     }
     return new Uint8Array(await new Blob(parts).arrayBuffer());
   };
-  const seal = async (format: Format, id: Bytes, content: Uint8Array<ArrayBuffer>) => {
-    const pieces = await Array.fromAsync(format.sealFile(id, new Blob([content])));
+  const seal = async (format: Format, content: Uint8Array<ArrayBuffer>) => {
+    const file = await format.readFile('a', new Blob([content]));
+    const pieces = await Array.fromAsync(format.sealFile(file));
     return new Uint8Array(await new Blob(pieces).arrayBuffer());
   };
 
@@ -196,8 +197,8 @@ describe('a file', () => {
     async (length) => {
       const format = await vault();
       const content = new Uint8Array(length).fill(5);
-      const id = await format.fileId('a', new Blob([content]));
-      const sealed = await seal(format, id, content);
+      const { id } = await format.readFile('a', new Blob([content]));
+      const sealed = await seal(format, content);
       expect(sealed.length).toBe(sealedSize(length));
       expect(contentSize(sealed.length)).toBe(length);
       expect((await read(format, id, sealed)).length).toBe(length);
@@ -206,30 +207,41 @@ describe('a file', () => {
 
   test('is encrypted the same every time, or an upload could not go on', async () => {
     const format = await vault();
-    const id = await format.fileId('a', new Blob([big]));
-    expect(await format.fileId('a', new Blob([big.slice()]))).toEqual(id);
-    expect(toHex(await seal(format, id, big))).toBe(toHex(await seal(await vault(), id, big)));
-    expect(
-      (await read(format, id, await seal(format, id, big))).every((b, i) => b === big[i]),
-    ).toBe(true);
+    const { id } = await format.readFile('a', new Blob([big]));
+    expect((await format.readFile('a', new Blob([big.slice()]))).id).toEqual(id);
+    expect(toHex(await seal(format, big))).toBe(toHex(await seal(await vault(), big)));
+    expect((await read(format, id, await seal(format, big))).every((b, i) => b === big[i])).toBe(
+      true,
+    );
+  });
+
+  test('that has changed since it was read is not encrypted: its nonces are used up', async () => {
+    const format = await vault();
+    const file = await format.readFile('a', new Blob([big]));
+    const other = big.slice();
+    other[big.length - 1] = 9;
+    const sealing = format.sealFile({ ...file, content: new Blob([other]) });
+    // The piece that is still the same goes; the changed one doesn't.
+    expect((await sealing.next()).done).toBe(false);
+    await expect(sealing.next()).rejects.toMatchObject(unreadable);
   });
 
   test('has an ID of its own for each name, content and key', async () => {
     const format = await vault();
     const changed = await vault(filled(16, 3), filled(32, 7), filled(32, 8));
     const ids = [
-      await format.fileId('a', new Blob(['x'])),
-      await format.fileId('b', new Blob(['x'])),
-      await format.fileId('a', new Blob(['y'])),
-      await changed.fileId('a', new Blob(['x'])),
+      (await format.readFile('a', new Blob(['x']))).id,
+      (await format.readFile('b', new Blob(['x']))).id,
+      (await format.readFile('a', new Blob(['y']))).id,
+      (await changed.readFile('a', new Blob(['x']))).id,
     ];
     expect(new Set(ids.map(toHex)).size).toBe(4);
   });
 
   test('cut off, turned round, mixed up or changed it does not open', async () => {
     const format = await vault();
-    const id = await format.fileId('a', new Blob([big]));
-    const sealed = await seal(format, id, big);
+    const { id } = await format.readFile('a', new Blob([big]));
+    const sealed = await seal(format, big);
     const { start, end } = chunkPlace(1);
     const [first, second] = [sealed.slice(4, start), sealed.slice(start, end)];
     const header = sealed.slice(0, 4);
@@ -362,9 +374,9 @@ describe('the published vectors hold', () => {
     for (const { generation, name, content, repeat, id, sha256, startsWith } of vectors.files) {
       const format = await upTo(generation);
       const blob = new Blob(Array(repeat).fill(hex(content)));
-      const found = await format.fileId(name, blob);
-      expect(toHex(found)).toBe(id);
-      const sealed = Buffer.concat(await Array.fromAsync(format.sealFile(found, blob)));
+      const file = await format.readFile(name, blob);
+      expect(toHex(file.id)).toBe(id);
+      const sealed = Buffer.concat(await Array.fromAsync(format.sealFile(file)));
       expect(toHex(sealed).startsWith(startsWith)).toBe(true);
       expect(new Bun.CryptoHasher('sha256').update(sealed).digest('hex')).toBe(sha256);
     }

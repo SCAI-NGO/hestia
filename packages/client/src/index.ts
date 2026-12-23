@@ -13,7 +13,6 @@ export {
   largestValue,
   type Passkeys,
   type Proof,
-  readDeviceCode,
   shortestPassphrase,
   type VaultState,
 } from 'hestia-vault';
@@ -25,4 +24,4 @@ export type { Home, Link, Service } from './link/links.ts';
 export type { SignInResult } from './oauth.ts';
 export type { Changes, Head, OpenedRecord, RecordRef, Records, Write, Written } from './records.ts';
 export type { TokenStore } from './store.ts';
-export type { Vault } from './vault.ts';
+export { readDeviceCode, type Vault } from './vault.ts';

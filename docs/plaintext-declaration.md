@@ -22,7 +22,11 @@ It holds for apps that use [`hestia-client`](../packages/client/README.md) or do
 | Username, when the account was made, a record to check the password against | Until the account is deleted |
 | Name, address and domain of each app that was let in, and when | Until the data is deleted; the access itself until it ends |
 | For each record: a number for it and for its collection, its revision, its encrypted size, and which collection numbers belong together | Until it is replaced or deleted; a deleted one leaves a marker with the **day** |
+| Part of that: how far a revision is from the one before. It says roughly how often that device has written in this app so far, and so may tell devices apart. | Likewise |
 | For each file: a number, its size to the byte, a checksum of the encrypted file, the day it was stored | Until it is deleted |
+| That a file is the same as one stored before, under the same name. The number is made from both, so that a broken upload can go on. | Likewise |
+| In front of each record and file: which of the vault's keys it was encrypted with, counted from 1. So also what was written before devices were signed out, and what after. | Likewise |
+| A random number for the vault, how many keys it has, and so how often other devices were signed out | Until the data is deleted |
 | That a recovery key exists, and that a device was let in within the last ten minutes | Until deleted, or run out |
 | When a person let an app in | No limit yet |
 | Sign-ins to Hestia's page that are still good, and when they began | 30 days at most |

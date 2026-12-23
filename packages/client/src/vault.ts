@@ -7,6 +7,7 @@ import {
   Keyring,
   type KeyringOptions,
   type Proof,
+  readDeviceCode as readCode,
   toBase64url,
   VaultError,
   type VaultState,
@@ -39,7 +40,10 @@ export interface Vault {
   addPasskey(proof: Proof, userName: string): Promise<void>;
   removePasskey(): Promise<void>;
 
-  /** The way back in when every device is lost. Show it once, to be written down; it ends the one before. */
+  /**
+   * The way back in when every device is lost. Show it once, to be written down; it ends the one before. After an
+   * `unreachable` the one before may have ended as well: tell the person, and make another once the server answers.
+   */
   createRecoveryKey(proof: Proof): Promise<string>;
   restore(recoveryKey: string, passphrase: string): Promise<void>;
 
@@ -61,6 +65,15 @@ export interface Vault {
   open(name: string, sealed: Uint8Array<ArrayBuffer>): Promise<unknown>;
 }
 
+/** Which server a device code belongs to, so that a new device can sign in there. Null if the text is no such code. */
+export function readDeviceCode(text: string): { readonly address: string } | null {
+  try {
+    return { address: readCode(text).address };
+  } catch {
+    return null;
+  }
+}
+
 /** Turns the vault's errors into the SDK's own, so that an app has to know one kind only. */
 export async function translated<T>(work: () => Promise<T> | T): Promise<T> {
   try {
@@ -78,6 +91,7 @@ export function backendOf(
   envelopes: Envelopes,
   records: RawRecords,
   blobs: RawBlobs | undefined,
+  session: () => Promise<string>,
 ): Backend {
   return {
     address,
@@ -96,6 +110,7 @@ export function backendOf(
     hasData: async () =>
       (await records.changes({ since: 0, bodies: false })).records.length > 0 ||
       ((await blobs?.list())?.blobs.length ?? 0) > 0,
+    session,
     async endOthers() {
       await api('/connections/end-others', { method: 'POST' }, [204]);
     },

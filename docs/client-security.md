@@ -2,7 +2,7 @@
 
 How a client protects what people store on a Hestia server, why it is done this way, and what a client of your own should do.
 
-Hestia's server cannot tell whether a client encrypts, or how it guards its key. **All of the protection is the client's work.** Our own library, [`hestia-client`](../packages/client/README.md), does what is described here and offers no way around it. You are free to write another one, in any language: the server treats all clients alike, and everything you need is public.
+Hestia's server cannot tell whether a client encrypts, or how it guards its key. **All of the protection is the client's work.** Our own library, [`hestia-client`](../packages/client/README.md), encrypts everything and guards the key, and offers no way around that. Two things it cannot do for an app, and leaves to it: **locking when nobody has used it for a while,** and **remembering the highest `rev`** of each record. The example app does the second, not the first. You are free to write another one, in any language: the server treats all clients alike, and everything you need is public.
 
 > **Not audited yet.** This page describes what we have built, and promises nothing until an independent review has taken place. Until then: made-up data only.
 
@@ -48,7 +48,7 @@ The exact bytes are in the [format of `hestia-vault`](../packages/vault/README.m
 **Data**
 
 - [ ] The server gets ciphertext only: no names, types, titles or tags beside it, not in labels or in IDs either.
-- [ ] Every encryption has a new random nonce. The exceptions are the pieces of a file, whose key belongs to that content alone.
+- [ ] Every encryption has a new random nonce. The exceptions are the pieces of a file, whose key belongs to that content alone. So check while encrypting that the file is still the one the ID was made from.
 - [ ] Whatever does not open is shown as unreadable. It is never taken for deleted, empty or "from before encryption".
 - [ ] A deletion counts only if it opens too: the server's mark alone may be made up.
 - [ ] `rev` grows with everything this device has *sent*, whether or not an answer came. The number is stored before sending.
@@ -59,8 +59,9 @@ The exact bytes are in the [format of `hestia-vault`](../packages/vault/README.m
 
 - [ ] A new device never creates a second key silently: `vault` on the server says that there is one.
 - [ ] Codes go from screen to camera. Don't send them by mail or chat, and don't log what the camera reads. They are deleted on the server once used.
-- [ ] Before writing you check whether the key has changed, and stop if it has.
-- [ ] After changing the key the old recovery key is gone. Say so, and offer a new one at once.
+- [ ] After every unlock *and every new sign-in* you check whether the key has changed, before you write, and stop if it has. In between it cannot: changing the key ends every other access first.
+- [ ] The same check comes before anything that others depend on: a device code, a recovery key, signing out others. Otherwise a removed device replaces a good recovery key with one that opens nothing.
+- [ ] After changing the key the old recovery key is gone. Say so, and offer a new one at once. If making one fails half way, the old one may be gone as well: say that too.
 - [ ] Say honestly what cannot be undone: a removed device keeps what it has read.
 
 **Services at home**

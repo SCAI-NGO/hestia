@@ -86,7 +86,11 @@ test('what was deleted, replaced or has run out leaves the disk, not only the li
 });
 
 test('a home whose code nobody has used is forgotten', async () => {
-  await server.post('/auth/homes', { name: 'attic' }, { Cookie: cookieFrom(await server.signIn()) });
+  await server.post(
+    '/auth/homes',
+    { name: 'attic' },
+    { Cookie: cookieFrom(await server.signIn()) },
+  );
   const homes = () => server.control.query('SELECT name FROM homes').all();
   tidy(server.control, server.tenants, () => server.time);
   expect(homes()).toEqual([{ name: 'attic' }]);

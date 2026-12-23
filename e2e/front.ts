@@ -47,6 +47,8 @@ export function serveFront(corePort: number, relayPort: number): Front {
       [relay, client],
     ] as const) {
       sockets.add(socket);
+      // As Caddy does. Otherwise each small message waits 40 ms for company.
+      socket.setNoDelay(true);
       socket.on('error', () => other.destroy());
       socket.on('close', () => {
         sockets.delete(socket);

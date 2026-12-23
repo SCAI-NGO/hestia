@@ -163,4 +163,6 @@ cd apps/sidecar && HESTIA_SIDECAR_IMAGE=hestia-sidecar docker compose up -d --pu
 
 Tried automatically: Docker on x86-64, both ways of reaching the computer, restarts of either side, and that no log holds what was said. Tried once by hand: rootless Podman 4.9 with this `compose.yaml`, up to its pages and a service on the computer; the single file without Docker, started on x86-64.
 
+**How fast it is,** measured once on one machine that ran everything, with real Ollama 0.40 and `smollm2:135m`, in Chromium: the first word came after 29 ms instead of 23, then 60 tokens a second instead of 69 while model, browser and Hestia shared four processors. A small request took 2.5 ms instead of 0.6, and a large answer came with 45 MB a second. Over the internet your line at home sets the pace.
+
 Not tried: ARM (the image and the file are built, never started), Podman 5 and its other network, the systemd unit beyond a check of its syntax, certificates from Tailscale, real phones and Safari.

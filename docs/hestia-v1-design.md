@@ -115,7 +115,7 @@ Base path `/api/v1`. All endpoints except login and discovery need a token.
 ### 5.1 Writes
 
 - Each item carries `base`, the revision it builds on, and its new `rev`. The server accepts it only if `base` is the current revision and `rev` is higher. For a record the server does not have, `base` is 0.
-- The client chooses `rev` as one more than the highest revision it has **ever seen** for that record. Gaps are therefore allowed. They occur after a restore: the server may be back at revision 3 while a device has already seen 5, so the next write is 6. Without this rule, other devices would mistake a legitimate recovery for a rollback.
+- The client chooses `rev` as one more than the highest revision it has **ever seen or sent** for that record. What it sent counts even if the answer was lost, or two different bodies could share one revision. Gaps are therefore allowed. They occur after a restore: the server may be back at revision 3 while a device has already seen 5, so the next write is 6. Without this rule, other devices would mistake a legitimate recovery for a rollback.
 - `mode: all` (default): the entire batch succeeds or fails. `mode: each`: items are judged separately, for bulk uploads **(call)**.
 - A conflict returns the current record.
 - A write whose answer was lost is sent again unchanged. If the first attempt had arrived, the answer is a conflict whose current record has the very revision and body that were sent, which the app takes for success. The server remembers no requests (ADR 0023).

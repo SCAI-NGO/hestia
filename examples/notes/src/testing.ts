@@ -5,6 +5,10 @@
 import { type Hestia, HestiaError, type StoredRecord, type WriteItem } from 'hestia-client';
 import type { Keeper, Kept } from './keeper.ts';
 
+const unused = () => {
+  throw new Error('This app does not use it.');
+};
+
 export class FakeHestia implements Hestia {
   /** The one record there is. Whoever asks for another ID gets nothing. */
   stored: StoredRecord | null = null;
@@ -31,6 +35,7 @@ export class FakeHestia implements Hestia {
     this.connected = false;
   };
   readonly records: Hestia['records'] = {
+    changes: unused,
     get: async (refs) => {
       this.#answer(true);
       return { epoch: 'synthetic', records: refs.map((ref) => this.#find(ref)) };

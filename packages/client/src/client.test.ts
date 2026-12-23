@@ -244,6 +244,48 @@ test('a conflict is an answer, not an exception', async () => {
   ]);
 });
 
+test('with mode each a bulk upload goes on past a conflict', async () => {
+  const hestia = await connect();
+  await hestia.records.write([item(1)]);
+  const { results } = await hestia.records.write([item(1), item(2)], { mode: 'each' });
+  expect(results.map(({ status }) => status)).toEqual(['conflict', 'ok']);
+});
+
+describe('the change feed', () => {
+  test('gives what has changed, with or without the bodies', async () => {
+    const hestia = await connect();
+    const { epoch } = await hestia.records.write([item(1), item(2)]);
+    const { base: _, ...sent } = item(2);
+    expect(await hestia.records.changes({ since: 1 })).toEqual({
+      epoch,
+      records: [{ ...sent, seq: 2 }],
+      next: 2,
+      more: false,
+      oldest: 0,
+    });
+    const { records } = await hestia.records.changes({ since: 1, bodies: false });
+    expect(records).toEqual([{ ...ref(2), rev: 1, seq: 2, deleted: false }]);
+  });
+
+  test('an answer that could make a device skip something or never end is refused', async () => {
+    const hestia = await connect();
+    const page = { epoch: 'e', records: [], next: 5, more: false, oldest: 0 };
+    const record = (seq: number) => ({ ...item(1), seq });
+    for (const wrong of [
+      { ...page, next: 6 },
+      { ...page, next: 4 },
+      { ...page, more: true },
+      { ...page, records: [record(5)] },
+      { ...page, records: [record(8), record(7)], next: 7 },
+      { ...page, records: [record(6), record(7)], next: 8 },
+    ]) {
+      intercept = ({ path }) => (path.endsWith('/changes') ? Response.json(wrong) : undefined);
+      const error = await failure(hestia.records.changes({ since: 5 }));
+      expect(error.code).toBe('refused');
+    }
+  });
+});
+
 describe('coming back from Hestia', () => {
   test('completeSignIn removes code and state from the address', async () => {
     const hestia = open();

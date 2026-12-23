@@ -15,7 +15,7 @@ import * as v from 'valibot';
 import type { AppDeps, AppEnv } from '../app.ts';
 import type { AccessEnv } from '../http/bearer.ts';
 import { ApiError } from '../http/errors.ts';
-import { applyBatch, getRecords } from './store.ts';
+import { applyBatch, getRecords, readChanges } from './store.ts';
 
 const dayMs = 24 * 60 * 60 * 1000;
 
@@ -59,7 +59,13 @@ function checkBatch(items: readonly WriteItem[]): void {
   }
 }
 
-const epochOf = (db: Database) =>
+/** Asked for in the address, so all of it is text. Each at most once, and nothing we do not know. */
+const ChangesQuery = v.strictObject({
+  since: v.pipe(v.string(), v.regex(/^\d{1,16}$/), v.transform(Number), v.safeInteger()),
+  bodies: v.optional(v.picklist(['true', 'false']), 'true'),
+});
+
+export const epochOf = (db: Database) =>
   db.query<{ epoch: string }, []>('SELECT epoch FROM meta').get()?.epoch as string;
 
 /** Writing and reading records, under `/api/v1/records`. */
@@ -80,7 +86,7 @@ export function recordRoutes(
   );
 
   app.post('/batch', async (c) => {
-    const { items } = await readRequest(c, BatchRequest);
+    const { items, mode } = await readRequest(c, BatchRequest);
     checkBatch(items);
     const { orgId, spaceId, domain } = c.var.access;
     const today = Math.floor(now() / dayMs);
@@ -88,10 +94,11 @@ export function recordRoutes(
       orgId,
       (db): BatchResponse => ({
         epoch: epochOf(db),
-        results: applyBatch(db, { space: spaceId, domain }, items, today),
+        results: applyBatch(db, { space: spaceId, domain }, items, today, mode),
       }),
     );
-    return c.json(answer, answer.results.every(({ status }) => status === 'ok') ? 200 : 409);
+    const refused = mode === 'all' && answer.results.some(({ status }) => status !== 'ok');
+    return c.json(answer, refused ? 409 : 200);
   });
 
   app.post('/get', async (c) => {
@@ -103,6 +110,24 @@ export function recordRoutes(
         epoch: epochOf(db),
         records: getRecords(db, { space: spaceId, domain }, records),
       }),
+    );
+    return c.json(answer);
+  });
+
+  app.get('/changes', (c) => {
+    const params = [...new URL(c.req.url).searchParams];
+    const query = v.safeParse(ChangesQuery, Object.fromEntries(params));
+    if (!query.success || new Set(params.map(([name]) => name)).size < params.length) {
+      throw new ApiError(400, 'bad_request', 'The request does not have the expected form.');
+    }
+    const { since, bodies } = query.output;
+    const { orgId, spaceId, domain } = c.var.access;
+    const answer = tenants.use(orgId, (db) =>
+      // Both from one state: a restore may not come in between.
+      db.transaction(() => ({
+        epoch: epochOf(db),
+        ...readChanges(db, { space: spaceId, domain }, since, bodies === 'true'),
+      }))(),
     );
     return c.json(answer);
   });

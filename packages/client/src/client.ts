@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { Scope } from 'hestia-protocol';
+import { apiOf } from './api.ts';
 import { HestiaError, sender } from './http.ts';
 import { OAuth, type SignInResult } from './oauth.ts';
 import { type Records, recordsOf } from './records.ts';
@@ -44,12 +45,13 @@ export function createHestia(options: HestiaOptions): Hestia {
     locks: options.locks ?? globalThis.navigator?.locks ?? pageLocks(),
     send,
   });
+  const api = apiOf(oauth, send);
   return {
     signIn: () => oauth.signIn(),
     completeSignIn: () => oauth.completeSignIn(),
     signedIn: async () => (await oauth.tokens()) !== undefined,
     signOut: () => oauth.signOut(),
-    records: recordsOf(oauth, send),
+    records: recordsOf(api),
   };
 }
 

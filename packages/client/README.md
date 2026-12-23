@@ -43,6 +43,32 @@ if (!(await hestia.signedIn())) {
 
 **Choosing `rev`:** `base` is the revision you build on, 0 for a new record. `rev` is one more than the highest revision this device has ever seen *or sent* for that record, stored before you send it. `base + 1` is not enough: after a restored backup, or a write whose answer was lost, two different bodies could end up under one revision, and nobody would notice if they were swapped. The example app explains it under [Choosing a revision](../../examples/notes/README.md#the-format).
 
+## Several devices
+
+`changes` says what other devices have written, a page at a time:
+
+```ts
+let { epoch, cursor } = await loadSyncState(); // yours to keep; cursor 0 at the start
+for (let more = true; more; ) {
+  const page = await hestia.records.changes({ since: cursor });
+  if (page.epoch !== epoch) {
+    // The server was restored or set up anew: its numbers start again, so begin at 0 and compare everything.
+    ({ epoch } = page);
+    cursor = 0;
+    continue;
+  }
+  await take(page.records); // deletions are among them, with `deleted: true`
+  ({ next: cursor, more } = page);
+  await saveSyncState({ epoch, cursor }); // only now: a page that was not dealt with comes again
+}
+```
+
+- A record appears once, in its latest state. One that is rewritten while you page moves to the end, so nothing is missed.
+- `changes({ since, bodies: false })` gives up to 1,000 records per page without `envelope` and `body`. Fetch those the device lacks with `get`. Good for a first sync that shows a list early, and for skipping your own writes.
+- If your cursor is above 0 and below `oldest`, deletions may be missing: start at 0 and drop what no longer appears. It is 0 for now, as the server keeps every deletion marker.
+- For the first upload of a device, `write(items, { mode: 'each' })` writes everything that is not in conflict and reports the rest. The default, `all`, is for changes that belong together.
+- **Repeating a write is safe.** If the first attempt did arrive, you get a conflict whose `current` is exactly what you sent.
+
 ## Limits
 
 `limits`, `requestBytes` and `answerBytes` are exported, so that an app can split its work before it writes:
@@ -52,6 +78,7 @@ if (!(await hestia.signedIn())) {
 | `limits.batchItems` | 100 records in one `write` or `get` |
 | `limits.recordBytes` | 2 MiB in one body, before base64url |
 | `limits.batchBytes` | 4 MiB in all bodies of one `write`, before base64url |
+| `limits.pageRecords`, `limits.pageHeads` | 200 records with, 1,000 without bodies in one page of `changes` |
 | `requestBytes` | 6 MiB in the whole request as JSON |
 | `answerBytes` | 16 MiB in all bodies of one answer, before base64url |
 

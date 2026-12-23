@@ -4,13 +4,15 @@
 // - A revoked token is a revoked grant here: http/bearer.test.ts.
 // - Of several items, one could succeed and another conflict. Here a batch is written whole or not at all.
 // - Its collections with files are ordinary ones here: the server knows no collections.
-// - Step 2: the live signal and limits on the number of requests.
+// - `since` above the newest was an error. Here it is an empty page: after a restore the epoch tells the device.
+// - Later: limits on the number of requests.
 import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import {
   answerBytes,
   BatchResponse,
   ErrorBody,
   GetResponse,
+  HeadsResponse,
   type WriteItem,
 } from 'hestia-protocol';
 import { SignJWT } from 'jose';
@@ -179,6 +181,56 @@ describe('whose data it is comes from the token', () => {
       expect(await get(1)).toBeNull();
     },
   );
+});
+
+describe('the change feed', () => {
+  const changes = (query: string, withToken = token) =>
+    server.get(`/api/v1/records/changes${query}`, {
+      Authorization: `Bearer ${withToken}`,
+      Origin: appOrigin,
+    });
+
+  test('gives what has changed, with the epoch, with or without the bodies', async () => {
+    const { epoch } = v.parse(BatchResponse, await (await batch([item(1), item(2)])).json());
+    const { base: _, ...sent } = item(2);
+    const response = await changes('?since=1');
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      epoch,
+      records: [{ ...sent, seq: 2 }],
+      next: 2,
+      more: false,
+      oldest: 0,
+    });
+    const heads = v.parse(HeadsResponse, await (await changes('?since=1&bodies=false')).json());
+    expect(heads.records).toEqual([{ ...ref(2), rev: 1, seq: 2, deleted: false }]);
+  });
+
+  test('refuses anything else in the address', async () => {
+    for (const query of [
+      '',
+      '?since=',
+      '?since=-1',
+      '?since=1.5',
+      '?since=9007199254740993',
+      '?since=0&since=1',
+      '?since=0&bodies=no',
+      '?since=0&space=other',
+    ]) {
+      await refused(await changes(query), 400, 'bad_request');
+    }
+  });
+});
+
+test('mode each answers 200, whatever happens to the single items', async () => {
+  await batch([item(1)]);
+  const response = await post('batch', { items: [item(1), item(2)], mode: 'each' });
+  expect(response.status).toBe(200);
+  expect(await resultsOf(response)).toMatchObject([
+    { status: 'conflict' },
+    { status: 'ok', seq: 2 },
+  ]);
+  await refused(await post('batch', { items: [item(3)], mode: 'some' }), 400, 'bad_request');
 });
 
 describe('what is refused', () => {

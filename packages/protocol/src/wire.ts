@@ -173,8 +173,14 @@ export const WriteItem = v.strictObject({
 });
 export type WriteItem = v.InferOutput<typeof WriteItem>;
 
-/** `POST /api/v1/records/batch`: all of it is written, or nothing. */
-export const BatchRequest = v.strictObject({ items: requestList(WriteItem) });
+/**
+ * `POST /api/v1/records/batch`. `all`, the default, writes everything or nothing; `each` writes what is not in conflict,
+ * for bulk uploads.
+ */
+export const BatchRequest = v.strictObject({
+  items: requestList(WriteItem),
+  mode: v.optional(v.picklist(['all', 'each']), 'all'),
+});
 export type BatchRequest = v.InferOutput<typeof BatchRequest>;
 
 export const StoredRecord = v.object({
@@ -196,7 +202,7 @@ export const WriteResult = v.variant('status', [
 ]);
 export type WriteResult = v.InferOutput<typeof WriteResult>;
 
-/** One result per item, in their order: status 200 if all are `ok`, else 409 and none is. */
+/** One result per item, in their order. With `mode: all` the status is 200 if all are `ok`, else 409 and none is. */
 export const BatchResponse = v.object({ epoch: v.string(), results: v.array(WriteResult) });
 export type BatchResponse = v.InferOutput<typeof BatchResponse>;
 
@@ -212,3 +218,39 @@ export const GetResponse = v.object({
   records: v.array(v.nullable(StoredRecord)),
 });
 export type GetResponse = v.InferOutput<typeof GetResponse>;
+
+/** What the change feed says about a record without its content. */
+export const RecordHead = v.object({
+  collection: recordId,
+  id: recordId,
+  rev: revision,
+  seq: revision,
+  deleted: v.boolean(),
+});
+export type RecordHead = v.InferOutput<typeof RecordHead>;
+
+const changesOf = <const S extends v.GenericSchema>(record: S) =>
+  v.object({
+    epoch: v.string(),
+    records: v.array(record),
+    /** What to send as `since` next time. */
+    next: revisionOrNone,
+    /** Whether there is another page. */
+    more: v.boolean(),
+    /** Whoever comes with a lower `since`, 0 excepted, may have missed deletions and has to compare everything. */
+    oldest: revisionOrNone,
+  });
+
+/** `GET /api/v1/records/changes?since=…`: every record with a higher `seq`, once, in its latest state. */
+export const ChangesResponse = changesOf(StoredRecord);
+export type ChangesResponse = v.InferOutput<typeof ChangesResponse>;
+
+/** The same with `bodies=false`. */
+export const HeadsResponse = changesOf(RecordHead);
+export type HeadsResponse = v.InferOutput<typeof HeadsResponse>;
+
+/** The most records on one page of the change feed. */
+export const pageRecords = 200;
+export const pageHeads = 1000;
+/** The most bytes of record bodies on one page, unless a single record is larger. */
+export const pageBytes = 8 * 1024 * 1024;

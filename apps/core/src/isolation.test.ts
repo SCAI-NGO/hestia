@@ -20,7 +20,11 @@ const secret = bytes(3, 100);
  * the route forgot to ask whose it is. And what a stranger gets, beside the epoch: the answer to someone who is the
  * first ever to name this record, whole, so that not even its existence or its revision shows.
  */
-const attempts: Record<string, { body: unknown; stranger: object }> = {
+const attempts: Record<string, { body?: unknown; query?: string; stranger: object }> = {
+  'GET /api/v1/records/changes': {
+    query: '?since=0',
+    stranger: { records: [], next: 0, more: false, oldest: 0 },
+  },
   'POST /api/v1/records/get': { body: { records: [names] }, stranger: { records: [null] } },
   // The record exists, so its owner gets a conflict with it.
   'POST /api/v1/records/batch': {
@@ -60,14 +64,15 @@ beforeEach(async () => {
 });
 afterEach(() => server.stop());
 
-async function send(route: string, body: unknown, withToken?: string) {
+async function send(route: string, body?: unknown, withToken?: string, query = '') {
   const [method = '', path = ''] = route.split(' ');
   const headers = {
     'Content-Type': 'application/json',
     Origin: appOrigin,
     ...(withToken && { Authorization: `Bearer ${withToken}` }),
   };
-  const response = await server.request(path, { method, headers, body: JSON.stringify(body) });
+  const init = body === undefined ? {} : { body: JSON.stringify(body) };
+  const response = await server.request(path + query, { method, headers, ...init });
   return { status: response.status, text: await response.text() };
 }
 
@@ -110,18 +115,18 @@ test('a new route would be noticed, however it is added', () => {
   ]);
 });
 
-for (const [route, { body, stranger }] of Object.entries(attempts)) {
+for (const [route, { body, query, stranger }] of Object.entries(attempts)) {
   test.each(Object.keys(strangers))(`${route} shows and changes nothing for %s`, async (who) => {
     await send('POST /api/v1/records/batch', { items: [{ ...item, body: secret }] }, token);
-    expect((await send(route, body, token)).text).toContain(secret);
+    expect((await send(route, body, token, query)).text).toContain(secret);
     const owned = await send('POST /api/v1/records/get', { records: [names] }, token);
 
-    const answer = await send(route, body, await strangers[who]?.());
+    const answer = await send(route, body, await strangers[who]?.(), query);
     expect(answer.status).toBe(200);
     expect(JSON.parse(answer.text)).toEqual({ epoch: expect.any(String), ...stranger });
     expect(await send('POST /api/v1/records/get', { records: [names] }, token)).toEqual(owned);
   });
 
   test(`${route} answers nobody without a token`, async () =>
-    expect((await send(route, body)).status).toBe(401));
+    expect((await send(route, body, undefined, query)).status).toBe(401));
 }

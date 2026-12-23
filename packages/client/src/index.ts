@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 export type {
   BatchResponse,
+  ChangesResponse,
   GetRequest,
   GetResponse,
+  HeadsResponse,
+  RecordHead,
   Scope,
   StoredRecord,
   WriteItem,

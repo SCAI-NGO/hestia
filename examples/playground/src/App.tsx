@@ -57,8 +57,8 @@ export function App({ device, connection, create, activity, storage }: AppProps)
           <p className="label">Device {device}</p>
           <h1>Hestia Playground</h1>
           <p>
-            Try what Hestia can do, and read how an app does it. Write only made-up things: nobody
-            has audited Hestia yet.
+            Try what Hestia can do, and read how an app does it. Write only made-up things: no
+            independent audit of Hestia has taken place.
           </p>
           {device < mostDevices && (
             <p>

@@ -35,3 +35,4 @@ To add one: copy [`template.md`](template.md) to `NNNN-short-title.md` with the 
 | [0027](0027-one-vault-with-numbered-keys.md) | Number the keys of a vault, and change them when devices are signed out | Accepted |
 | [0030](0030-metrics-on-a-port-of-their-own.md) | Answer with metrics on a port of their own, and test through the front door | Accepted |
 | [0033](0033-ending-access-also-signs-out-of-hestia.md) | End every sign-in to Hestia when access is ended | Accepted |
+| [0034](0034-unused-accesses-end-after-half-a-year.md) | End an access nobody has used for half a year | Accepted |

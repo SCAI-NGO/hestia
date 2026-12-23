@@ -2,7 +2,7 @@
 
 One page with everything the SDK offers, and for each part one short file that shows how it is done. The [notes example](../notes/README.md) is the smallest useful app; this one shows the rest.
 
-> **Made-up data only.** Nobody has audited Hestia yet.
+> **Made-up data only.** No independent audit of Hestia has taken place.
 
 ## Try it
 

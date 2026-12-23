@@ -1,6 +1,6 @@
 # Security policy
 
-**Hestia is not ready for real data.** No release exists and no security audit has taken place. Use synthetic data only.
+**Hestia is not ready for real data.** There is no stable release, and no independent security audit has taken place, only [our own](docs/audits/2026-12-23-before-0.1.0-pre.1.md). Use synthetic data only.
 
 ## Reporting a vulnerability
 

@@ -23,6 +23,7 @@ import { attempt, decoyIdentity, Flows, isUsableRecord, opaqueKeys } from './opa
 import {
   createSession,
   endSession,
+  endSessions,
   readSession,
   requireSession,
   sessionCookie,
@@ -239,7 +240,13 @@ export function authRoutes(
 
   app.post('/apps/end', async (c) => {
     const { userId } = requireSession(control, config, c.req.raw, now);
-    endApp(control, userId, await readBody(c, AppRef), Math.floor(now() / 1000));
+    const app = await readBody(c, AppRef);
+    control
+      .transaction(() => {
+        endApp(control, userId, app, Math.floor(now() / 1000));
+        endSessions(control, userId, { config, request: c.req.raw });
+      })
+      .immediate();
     return c.body(null, 204);
   });
 

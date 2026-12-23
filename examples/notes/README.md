@@ -20,7 +20,7 @@ Elsewhere than on `localhost` the app needs `https://`: browsers offer encryptio
 
 - **On the first device you choose a passphrase.** It opens the key in this browser after every page load. A passkey can do that too; the passphrase is then asked for once a week.
 - **Another device joins with a code** from one that has the key already, or with the recovery key. Look under "Your devices and keys".
-- **If a device gets lost,** "Sign out all other devices" ends their access and changes the key. You then get a new recovery key; the others can join again.
+- **If a device gets lost,** "Sign out all other devices" ends their access and changes the key. To connect again, Hestia asks for your password. You then get a new recovery key; the others can join again.
 - **It loads the note once it is unlocked** and asks before replacing text you haven't saved.
 - **If the server has another version,** it shows both and lets you pick. Nothing is overwritten before that. If only the answer to your own save was lost, it notices and says "Saved".
 - **If the server has an older note than this browser has seen, or none any more,** it says so and does not apply it. You can save on top of it. What this browser has seen counts for every server, so connecting to a different one looks the same.

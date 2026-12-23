@@ -5,18 +5,23 @@ import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
 import type { Stack } from './stack.ts';
-import { expect, expectPage, expectStatus, marked, setUp, test } from './testing.ts';
+import { expect, expectPage, expectStatus, marked, setUp, signIn, test } from './testing.ts';
 
+const password = 'synthetic password of the playground';
 const passphrase = 'synthetic correct horse';
 const panel = (page: Page, name: string) => page.getByRole('region', { name, exact: true });
 const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click();
 const text = (page: Page, words: string) =>
   panel(page, 'Notes').getByRole('paragraph').filter({ hasText: words });
 
-/** From the playground to Hestia and back. */
-async function connect(page: Page, stack: Stack) {
+/** From the playground to Hestia and back. `signedOut`: Hestia asks for the password first. */
+async function connect(page: Page, stack: Stack, signedOut = false) {
   await page.getByLabel('Your server').fill(stack.url);
   await press(page, 'Connect');
+  if (signedOut) {
+    await expectPage(page, 'Sign in');
+    await signIn(page, password);
+  }
   await expectPage(page, 'Let this app in?');
   await press(page, 'Allow');
   await expect(page.getByText(`Connected to ${stack.url}`)).toBeVisible();
@@ -31,7 +36,7 @@ async function enter(page: Page, button: string, code?: string) {
 }
 
 async function firstDevice(page: Page, stack: Stack) {
-  await setUp(page, stack);
+  await setUp(page, stack, password);
   await page.goto(stack.playground);
   await connect(page, stack);
   await enter(page, 'Create the vault');
@@ -188,7 +193,7 @@ test('removing the other devices shuts them out, and the new recovery key lets t
     // The live signal has ended as well, so the page may have noticed by itself.
   });
   await expect(second.getByRole('button', { name: 'Connect' })).toBeVisible();
-  await connect(second, stack);
+  await connect(second, stack, true);
   await second.getByLabel('Passphrase of this device').fill(passphrase);
   await press(second, 'Unlock');
   await expect(second.getByRole('alert')).toContainText('has changed the key');

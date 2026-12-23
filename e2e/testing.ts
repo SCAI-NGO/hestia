@@ -90,6 +90,13 @@ export async function setUp(page: Page, stack: Stack, password = marked('synthet
   await expectPage(page, 'You are signed in');
 }
 
+/** On Hestia's page, wherever it was asked for. */
+export async function signIn(page: Page, password: string) {
+  await page.getByLabel('Username').fill(username);
+  await page.getByLabel('Password').fill(password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+}
+
 /** Opens the app at `app` and goes from there to Hestia's question. */
 export async function askToConnect(page: Page, stack: Stack, app = stack.app) {
   await page.goto(app);

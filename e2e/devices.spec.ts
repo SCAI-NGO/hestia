@@ -17,10 +17,10 @@ import {
   manage,
   save,
   setUp,
+  signIn,
   status,
   test,
   unlock,
-  username,
 } from './testing.ts';
 
 const password = 'synthetic password of two devices';
@@ -29,9 +29,7 @@ const password = 'synthetic password of two devices';
 async function secondDevice(browser: Browser, stack: Stack): Promise<Page> {
   const page = await (await browser.newContext()).newPage();
   await page.goto(stack.url);
-  await page.getByLabel('Username').fill(username);
-  await page.getByLabel('Password').fill(password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  await signIn(page, password);
   await expectPage(page, 'You are signed in');
   await askToConnect(page, stack);
   await allow(page, stack);
@@ -66,8 +64,10 @@ test('a second device joins by code, is signed out, and comes back with the reco
   await load(second);
   await expect(second.getByRole('alert')).toContainText('Your access has ended.');
 
-  // It may connect again, but the key it has is the old one.
+  // Whoever has the device needs the password to connect it again. And the key on it is the old one.
   await second.getByRole('button', { name: 'Connect', exact: true }).click();
+  await expectPage(second, 'Sign in');
+  await signIn(second, password);
   await allow(second, stack);
   await unlock(second);
   await expect(second.getByRole('alert')).toContainText('Another device has changed the key.');

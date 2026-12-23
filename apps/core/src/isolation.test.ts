@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { Hono } from 'hono';
 import { createSession, sessionCookie } from './auth/sessions.ts';
 import { appOrigin, signedIn, TestApp } from './oauth/testing.ts';
-import { TestServer } from './testing.ts';
+import { cookieFrom, TestServer } from './testing.ts';
 
 const bytes = (fill: number, length = 16) => Buffer.alloc(length, fill).toString('base64url');
 const names = { collection: bytes(1), id: bytes(2) };
@@ -165,7 +165,9 @@ const strangers: Record<string, () => Promise<string>> = {
   'another space of the same organisation': () => otherPerson('org_id'),
   'another domain of the same person': async () => {
     const app = await register('https://other.example', 'example.other');
-    return (await app.connect(cookie)).access_token;
+    // A sign-in of its own: one of the attempts ends all there are.
+    const again = cookieFrom(await server.signIn());
+    return (await app.connect(again)).access_token;
   },
 };
 

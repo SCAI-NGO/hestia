@@ -7,7 +7,7 @@ import { readLinkCode, writeEnrolmentCode } from 'hestia-protocol';
 import { askForTarget } from './links.ts';
 import { Store } from './store.ts';
 import { Pages } from './ui.ts';
-import type { NewLinkCode, Overview, State } from './wire.ts';
+import { type NewLinkCode, type Overview, passHeader, type SignedIn, type State } from './wire.ts';
 
 const password = 'synthetic correct horse';
 const secretValue = 'Bearer synthetic-service-key';
@@ -29,9 +29,10 @@ const make = (plainHttp = false) =>
     folder: join(folder, 'pages'),
   });
 
-/** Keeps cookies, and names the origin as browsers do. */
+/** Keeps cookies and what the page keeps, and names the origin as browsers do. */
 class Browser {
   cookie = '';
+  pass = '';
   readonly #host: string;
   readonly #secure: boolean;
   readonly #address: string;
@@ -49,6 +50,7 @@ class Browser {
         headers: {
           Host: this.#host,
           ...(this.cookie && { Cookie: this.cookie }),
+          ...(this.pass && { [passHeader]: this.pass }),
           ...(body !== undefined && { Origin: origin, 'Content-Type': 'application/json' }),
           ...headers,
         },
@@ -58,6 +60,9 @@ class Browser {
     );
     const set = response.headers.get('Set-Cookie');
     if (set) this.cookie = /Max-Age=0/.test(set) ? '' : (set.split(';')[0] ?? '');
+    if (response.ok && /sign-in|setup|password/.test(path)) {
+      this.pass = ((await response.clone().json()) as SignedIn).pass;
+    }
     return response;
   }
 
@@ -95,13 +100,13 @@ describe('the first start', () => {
       'setup_code_wrong',
     );
     expect(store.hasPassword).toBe(false);
-    expect((await setUp()).status).toBe(204);
+    expect((await setUp()).status).toBe(200);
     expect(await browser.state()).toEqual({ needsSetup: false, signedIn: true, locked: false });
   });
 
   test('the code may be typed in small letters and without its dashes', async () => {
     const code = pages.setupCode?.toLowerCase().replaceAll('-', ' ');
-    expect(await browser.code('/api/setup', { code, password })).toBe(204);
+    expect(await browser.code('/api/setup', { code, password })).toBe(200);
   });
 
   test('a short password is refused', async () => {
@@ -138,6 +143,25 @@ describe('signing in', () => {
     }
   });
 
+  // Browsers send a cookie to every port of a computer, so other programs there get to see it.
+  test('the cookie alone opens nothing, nor does what the page keeps', async () => {
+    const { cookie, pass } = browser;
+    expect(pass.length).toBeGreaterThan(40);
+    expect(cookie).not.toContain(pass);
+    const other = new Browser();
+    for (const [Cookie, itsPass] of [
+      [cookie, ''],
+      ['', pass],
+      [cookie, 'x'.repeat(43)],
+    ] as const) {
+      other.cookie = Cookie;
+      other.pass = itsPass;
+      expect((await other.state()).signedIn).toBe(false);
+      expect(await other.code('/api/services', models)).toBe('not_signed_in');
+    }
+    expect((await browser.state()).signedIn).toBe(true);
+  });
+
   test('nothing but the state is told to strangers', async () => {
     const stranger = new Browser();
     expect(await stranger.code('/api/overview')).toBe('not_signed_in');
@@ -168,9 +192,9 @@ describe('signing in', () => {
     expect(codes.filter((code) => code === 'too_many')).toHaveLength(2);
     expect(await stranger.code('/api/sign-in', { password })).toBe('too_many');
     const other = new Browser(undefined, true, '192.168.1.10');
-    expect(await other.code('/api/sign-in', { password })).toBe(204);
+    expect(await other.code('/api/sign-in', { password })).toBe(200);
     setSystemTime(Date.now() + 61_000);
-    expect(await stranger.code('/api/sign-in', { password })).toBe(204);
+    expect(await stranger.code('/api/sign-in', { password })).toBe(200);
   });
 
   test('ends by signing out, and after twelve hours without a visit', async () => {
@@ -195,7 +219,7 @@ describe('signing in', () => {
     await other.ask('/api/sign-in', { password });
     const change = { password: 'wrong', newPassword: 'another synthetic one' };
     expect(await browser.code('/api/password', change)).toBe('password_wrong');
-    expect(await browser.code('/api/password', { ...change, password })).toBe(204);
+    expect(await browser.code('/api/password', { ...change, password })).toBe(200);
     expect((await browser.state()).signedIn).toBe(true);
     expect((await other.state()).signedIn).toBe(false);
     expect(await store.isPassword('another synthetic one')).toBe(true);
@@ -226,7 +250,7 @@ describe('who may ask', () => {
     const expected = answered ? 200 : 'use_https';
     expect(await plain.code('/api/state')).toBe(expected);
     if (answered) {
-      expect(await plain.code('/api/sign-in', { password })).toBe(204);
+      expect(await plain.code('/api/sign-in', { password })).toBe(200);
       expect(plain.cookie).not.toContain('__Host-');
       expect((await plain.state()).signedIn).toBe(true);
     }
@@ -239,6 +263,7 @@ describe('who may ask', () => {
     await plain.ask('/api/sign-in', { password });
     const secure = new Browser('localhost:7443');
     secure.cookie = plain.cookie;
+    secure.pass = plain.pass;
     expect((await secure.state()).signedIn).toBe(false);
   });
 

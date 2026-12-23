@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type { Overview, SaveService, Tested } from 'hestia-sidecar/src/wire.ts';
-import { Address, Button, Field, FormError, post } from 'hestia-ui';
+import { Address, Button, Field, FormError } from 'hestia-ui';
 import { useState } from 'react';
 import { Confirm, cardClass, Section, Select, useSend, useWork } from './parts.tsx';
+import { post } from './request.ts';
 
 type Service = Overview['services'][number];
 

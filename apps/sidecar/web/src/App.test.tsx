@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
-import type { Overview, SecurityNote, State } from 'hestia-sidecar/src/wire.ts';
+import {
+  type Overview,
+  passHeader,
+  type SecurityNote,
+  type State,
+} from 'hestia-sidecar/src/wire.ts';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { App } from './App.tsx';
 
@@ -27,6 +32,8 @@ let state: State;
 let overview: Overview;
 let asked: [string, unknown][];
 let answers: Record<string, () => Response>;
+/** What came along with each request to show who is asking. */
+let passes: (string | null)[];
 let user: UserEvent;
 
 beforeEach(() => {
@@ -43,9 +50,12 @@ beforeEach(() => {
     inContainer: false,
   };
   asked = [];
+  passes = [];
   answers = {};
+  localStorage.clear();
   user = userEvent.setup();
   vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+    passes.push(new Headers(init?.headers).get(passHeader));
     if (init?.method === 'POST') asked.push([path, JSON.parse(String(init.body))]);
     if (path === '/api/state') return Response.json(state);
     if (path === '/api/overview') return Response.json(overview);
@@ -85,7 +95,7 @@ test('the first start asks for the code and a password, twice', async () => {
 
   answers['/api/setup'] = () => {
     state = { needsSetup: false, signedIn: true, locked: false };
-    return new Response(null, { status: 204 });
+    return Response.json({ pass: 'synthetic-pass' });
   };
   await user.click(await button('Set up'));
   await screen.findByRole('heading', { name: 'diimitra' });
@@ -113,6 +123,44 @@ test('connects with Hestia before anything else', async () => {
   await type('Code from Hestia', 'hestia-home:1.x');
   await user.click(await button('Connect'));
   expect(asked).toEqual([['/api/home', { code: 'hestia-home:1.x' }]]);
+});
+
+test('what signing in gave comes along with every request, until signing out', async () => {
+  state = { needsSetup: false, signedIn: false, locked: false };
+  render(<App />);
+  answers['/api/sign-in'] = () => {
+    state = { ...state, signedIn: true };
+    return Response.json({ pass: 'synthetic-pass' });
+  };
+  await type('Password', 'synthetic correct horse');
+  await user.click(await button('Sign in'));
+  await screen.findByRole('heading', { name: 'diimitra' });
+  expect(passes.at(-1)).toBe('synthetic-pass');
+  expect(passes[0]).toBeNull();
+  await user.click(await button('Sign out'));
+  await vi.waitFor(() => expect(passes.at(-1)).toBeNull());
+});
+
+test('a question of another app needs a moment before anything can be allowed', async () => {
+  const first = { id: 'a', name: 'First', services: [], any: false, targets: [] };
+  const second = { ...first, id: 'b', name: 'Second' };
+  const waits = (origin: string) => [{ origin, approved: false }];
+  overview = {
+    ...overview,
+    links: [first, { ...second, targets: waits('https://good.example') }],
+  };
+  render(<App />);
+  const allow = await button('Allow https://good.example');
+  await vi.waitFor(() => expect(allow.getAttribute('aria-disabled')).toBe('false'), 2000);
+  // It appears above, and moves the button that somebody is about to press.
+  overview = {
+    ...overview,
+    links: [{ ...first, targets: waits('https://evil.example') }, ...overview.links.slice(1)],
+  };
+  await user.click(await button('Change what Second may use'));
+  await user.click(await button('Save'));
+  await button('Allow https://evil.example');
+  expect(allow.getAttribute('aria-disabled')).toBe('true');
 });
 
 test('an app asks for an address, and it is allowed, taken back, or everything is', async () => {
@@ -291,7 +339,7 @@ test('the password can be changed', async () => {
   await user.click(await button('Change'));
   await screen.findByText('This is not the password.');
   expect(document.activeElement).toBe(screen.getByLabelText('Current password'));
-  delete answers['/api/password'];
+  answers['/api/password'] = () => Response.json({ pass: 'synthetic-pass' });
   await user.click(await button('Change'));
   await screen.findByText(/Your password is changed/);
 });

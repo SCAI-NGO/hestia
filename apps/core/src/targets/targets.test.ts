@@ -42,6 +42,7 @@ const code = async (response: Response) => v.parse(ErrorBody, await response.jso
 test('an app asks, the person approves, and until then it is only waiting', async () => {
   expect(await askFor(api)).toBe('waiting');
   expect(await access()).toEqual({
+    grant: expect.any(String),
     origin: appOrigin,
     expiresAt: Math.floor(server.time / 1000) + 600,
     any: false,
@@ -203,4 +204,13 @@ test('switched off, there is nothing of it', async () => {
   } finally {
     off.stop();
   }
+});
+
+test('the proxy can tell one access from another, whatever token it comes with', async () => {
+  const app = await TestApp.register(server, 'https://two.example', 'example.two', 'proxy');
+  const first = await app.connect(Cookie);
+  const next = (await (await app.refresh(first.refresh_token)).json()) as { access_token: string };
+  const { grant } = await access(first.access_token);
+  expect((await access(next.access_token)).grant).toBe(grant);
+  expect((await access()).grant).not.toBe(grant);
 });

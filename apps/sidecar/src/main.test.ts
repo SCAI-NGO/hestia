@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import tls from 'node:tls';
+import { passHeader, type SignedIn } from './wire.ts';
 
 let folder: string;
 let program: ReturnType<typeof start> | undefined;
@@ -66,10 +67,11 @@ test('starts, says how to reach it, and ends when asked', async () => {
     headers: { Origin: `http://localhost:${http}` },
     body: JSON.stringify({ code, password: 'synthetic correct horse' }),
   });
-  expect(answer.status).toBe(204);
+  expect(answer.status).toBe(200);
+  const { pass } = (await answer.json()) as SignedIn;
   const cookie = answer.headers.get('Set-Cookie')?.split(';')[0] ?? '';
   const overview = await fetch(`http://localhost:${http}/api/overview`, {
-    headers: { Cookie: cookie },
+    headers: { Cookie: cookie, [passHeader]: pass },
   });
   expect(await overview.json()).toMatchObject({ line: 'none', fingerprint });
 

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type { Overview } from 'hestia-sidecar/src/wire.ts';
-import { Address, Button, Field, FormError, post } from 'hestia-ui';
+import { Address, Button, Field, FormError } from 'hestia-ui';
 import { Confirm, cardClass, Section, useSend } from './parts.tsx';
+import { post } from './request.ts';
 
 const states: Record<Overview['line'], { says: string; good?: boolean }> = {
   none: { says: 'Not connected' },

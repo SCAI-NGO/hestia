@@ -80,3 +80,9 @@ export interface Tested {
   works: boolean;
   says: string;
 }
+
+/** What signing in gives the page, to be sent as `passHeader`. Only with the cookie it opens anything. */
+export interface SignedIn {
+  pass: string;
+}
+export const passHeader = 'X-Hestia-Home-Pass';

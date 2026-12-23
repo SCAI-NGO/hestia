@@ -42,3 +42,5 @@ To add one: copy [`template.md`](template.md) to `NNNN-short-title.md` with the 
 | [0034](0034-unused-accesses-end-after-half-a-year.md) | End an access nobody has used for half a year | Accepted |
 | [0035](0035-a-proxy-with-a-program-of-its-own.md) | Relay blocked calls in a program of its own, to approved addresses only | Accepted |
 | [0036](0036-offer-the-proxy-at-home-as-well.md) | Offer the proxy at home as well | Accepted |
+| [0037](0037-no-ipv6-from-home-where-the-network-is-unknown.md) | Make no calls over IPv6 at home where the home's own network is unknown | Accepted |
+| [0038](0038-two-secrets-for-a-session-at-home.md) | Ask for two secrets in a session at home | Accepted |

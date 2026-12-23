@@ -82,12 +82,15 @@ in_browser() {
     -v "$PWD/apps/core/src/compose-check.ts:/app/src/compose-check.ts:ro" \
     hestia-core bun src/compose-check.ts "$1" "$url" "${2:-}" || fail "$1"
 }
+pass=
 # ask <path> <body>: as the person's browser does, at the pages of the program at home.
 ask() {
   local status
   status=$(curl -sS -b "$work/cookies" -c "$work/cookies" -o "$work/answer" -w '%{http_code}' \
-    -H "Origin: http://localhost:$http" -d "$2" "http://localhost:$http$1")
+    -H "Origin: http://localhost:$http" -H "X-Hestia-Home-Pass: $pass" -d "$2" "http://localhost:$http$1")
   [ "${status:0:1}" = 2 ] || fail "$1 answers $status: $(cat "$work/answer")"
+  # Signing in gives one; the cookie alone opens nothing.
+  if grep -q '^{"pass":' "$work/answer"; then pass=$(cut -d'"' -f4 "$work/answer"); fi
 }
 app_uses_service() {
   docker run --rm --network host \

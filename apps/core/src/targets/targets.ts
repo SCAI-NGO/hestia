@@ -50,7 +50,7 @@ export class Targets {
       )
       .get(grantId) ?? { origin: '' };
     const rows = this.#rows(userId).filter((row) => row.domain === domain);
-    return { origin, expiresAt, ...summed(rows) };
+    return { grant: grantId, origin, expiresAt, ...summed(rows) };
   }
 
   /** An app asks. True if it may go there already. */

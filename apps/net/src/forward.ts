@@ -91,5 +91,6 @@ export class Forwarder {
   }
 }
 
-const lookUp = async (name: string) =>
+/** Every address of a name. */
+export const lookUp = async (name: string) =>
   (await lookup(name, { all: true })).map(({ address }) => address);

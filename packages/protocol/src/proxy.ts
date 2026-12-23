@@ -30,6 +30,8 @@ export const anyTarget = '*';
 
 /** `GET /api/v1/proxy/targets`: what the app may reach. The proxy asks the same with the app's token. */
 export const ProxyAccess = v.object({
+  /** The same for all tokens of one app in one browser, so that the proxy can count its calls. */
+  grant: v.string(),
   /** The app's own address. */
   origin: v.string(),
   /** When the token ends, in seconds. */

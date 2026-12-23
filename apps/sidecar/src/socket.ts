@@ -11,7 +11,7 @@ import {
   type StreamHandler,
   writeJson,
 } from 'hestia-protocol';
-import { fail } from './http.ts';
+import { type Budget, fail, Held } from './http.ts';
 import { resolveIn, type ServiceEntry } from './services.ts';
 
 /** What may wait for the app before the service is held back. */
@@ -23,8 +23,8 @@ export class Socket implements StreamHandler {
   readonly #mux: Mux;
   readonly #stream: number;
   readonly #socket: ServiceSocket | undefined;
-  #parts: Uint8Array[] = [];
-  #size = 0;
+  /** The parts of a message that has not ended yet. */
+  readonly #held: Held;
   /** Messages to the app, one after the other. */
   #sending: Promise<unknown> = Promise.resolve();
   #waiting = 0;
@@ -32,8 +32,15 @@ export class Socket implements StreamHandler {
   #over = false;
   #closing: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(mux: Mux, stream: number, service: ServiceEntry, { path, protocols }: SocketOpen) {
+  constructor(
+    mux: Mux,
+    stream: number,
+    service: ServiceEntry,
+    { path, protocols }: SocketOpen,
+    budget: Budget,
+  ) {
     this.#mux = mux;
+    this.#held = new Held(budget);
     this.#stream = stream;
     const url = resolveIn(service.address, path);
     try {
@@ -69,6 +76,7 @@ export class Socket implements StreamHandler {
 
   lost(): void {
     this.#over = true;
+    this.#held.release();
     clearTimeout(this.#closing);
     this.#socket?.terminate();
   }
@@ -77,14 +85,11 @@ export class Socket implements StreamHandler {
     this.#take(payload.length);
     if (this.#over || this.#closing) return;
     const flags = payload[0] ?? 0;
-    const part = payload.slice(1);
-    this.#size += part.length;
-    if (this.#size > linkLimits.socketMessageBytes) return this.#fail('too_large');
-    this.#parts.push(part);
+    const fits = this.#held.add(payload.slice(1));
+    if (!fits || this.#held.size > linkLimits.socketMessageBytes) return this.#fail('too_large');
     if (!(flags & SocketFlag.LAST)) return;
-    const message = Buffer.concat(this.#parts);
-    this.#parts = [];
-    this.#size = 0;
+    const message = this.#held.whole();
+    this.#held.release();
     this.#socket?.send(flags & SocketFlag.BINARY ? message : message.toString('utf8'));
   }
 
@@ -132,6 +137,7 @@ export class Socket implements StreamHandler {
     await this.#sending;
     if (this.#over) return;
     this.#over = true;
+    this.#held.release();
     this.#mux.post(Frame.WS_CLOSE, this.#stream, writeJson({ code, reason }));
     this.#mux.drop(this.#stream);
   }

@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type { Overview } from 'hestia-sidecar/src/wire.ts';
-import { Button, Field, FormError, post, SecurityNotes } from 'hestia-ui';
+import { Button, Field, FormError, SecurityNotes } from 'hestia-ui';
 import { useState } from 'react';
 import { mustMatch } from './Enter.tsx';
 import { cardClass, Section, useSend } from './parts.tsx';
+import { enter, post } from './request.ts';
 
 /** What in this setup is not fully safe, and what can be changed about it here. */
 export function Security({ overview }: { overview: Overview }) {
@@ -92,7 +93,7 @@ function ChangePassword() {
   const { form, busy, errorAt, failure } = useSend(
     async (value) => {
       mustMatch(value('password'), value('passwordAgain'));
-      await post('/api/password', { password: value('current'), newPassword: value('password') });
+      await enter('/api/password', { password: value('current'), newPassword: value('password') });
     },
     () => setState('done'),
     fields,

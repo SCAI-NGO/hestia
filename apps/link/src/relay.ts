@@ -16,7 +16,6 @@ import {
 import * as v from 'valibot';
 import type { Core } from './core.ts';
 
-const appsPerHome = 64;
 const helloMs = 5000;
 /** Sockets that have not said yet who they are. */
 const strangers = 1000;
@@ -184,7 +183,7 @@ export class Relay {
     if (socket.readyState !== WebSocket.OPEN) return;
     const home = this.#homes.get(homeId);
     if (!home) return socket.close(RelayClose.offline);
-    if (home.apps.size >= appsPerHome) return socket.close(RelayClose.tooMany);
+    if (home.apps.size >= linkLimits.apps) return socket.close(RelayClose.tooMany);
     this.#letIn(data);
     data.token = token;
     data.expiresAt = access.expiresAt;

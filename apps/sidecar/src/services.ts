@@ -79,21 +79,22 @@ export function requestHeaders(service: ServiceEntry, headers: [string, string][
 
 /**
  * Where a redirect leads, as the app can follow it: a path below the service, or somewhere else altogether. Services
- * name their real address there, which stays at home.
+ * name their real address there, which stays at home. So null for a place on the same machine the app cannot reach.
  */
-function placeFor(location: string, asked: URL, address: string): string {
+function placeFor(location: string, asked: URL, address: string): string | null {
   if (!URL.canParse(location, asked.href)) return location;
-  const { origin, pathname, search, hash, href } = new URL(location, asked);
+  const { origin, hostname, pathname, search, hash, href } = new URL(location, asked);
   const base = new URL(address);
   const below = withoutSlash(base.pathname);
-  if (origin !== base.origin || !pathname.startsWith(`${below}/`)) return href;
+  if (hostname !== base.hostname) return href;
+  if (origin !== base.origin || !pathname.startsWith(`${below}/`)) return null;
   return pathname.slice(below.length) + search + hash;
 }
 
 /** What the app gets. `asked` is where the answer comes from. */
 export function answerHeaders(headers: Headers, asked: URL, address: string): [string, string][] {
-  return passBack(headers).map(([name, value]) => [
-    name,
-    name.toLowerCase() === 'location' ? placeFor(value, asked, address) : value,
-  ]);
+  return passBack(headers).flatMap(([name, value]): [string, string][] => {
+    const told = name.toLowerCase() === 'location' ? placeFor(value, asked, address) : value;
+    return told === null ? [] : [[name, told]];
+  });
 }

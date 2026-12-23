@@ -289,6 +289,17 @@ describe('a request', () => {
     expect(budget.left).toBe(100_000);
   });
 
+  test('tiny pieces count with what they take, not with what they say', async () => {
+    const app = await connected();
+    app.start(Frame.OPEN, 1, { service: 's', method: 'POST', path: '/', headers: [] });
+    const before = budget.left;
+    for (let i = 0; i < 1000; i++) await app.mux.data(Frame.DATA, 1, new Uint8Array(1));
+    await app.until(() => before - budget.left >= 1000 * 512);
+    app.mux.post(Frame.END, 1);
+    expect((await app.answer(1)).status).toBe(200);
+    expect(budget.left).toBe(before);
+  });
+
   test('the 129th at the same time is refused', async () => {
     const app = await connected();
     for (let stream = 1; stream <= 129; stream++) await app.request(stream, { path: '/never' });
@@ -349,6 +360,32 @@ describe('a WebSocket', () => {
     app.socket(2, [], '/..%2fsocket');
     expect((await app.answer(1)).error).toBe('service_unreachable');
     expect((await app.answer(2)).error).toBe('bad_request');
+  });
+
+  test('unfinished messages count for all apps together', async () => {
+    const app = await connected();
+    app.socket(1);
+    await app.until(() => app.has(1, Frame.WS_READY));
+    const before = budget.left;
+    const part = () => app.mux.data(Frame.WS_DATA, 1, new Uint8Array(1), () => 0);
+    for (let i = 0; i < 100; i++) await part();
+    await app.until(() => before - budget.left >= 100 * 512);
+    app.say(1, 'end');
+    await app.until(() => app.messages(1).length === 1);
+    expect(budget.left).toBe(before);
+
+    await part();
+    await app.until(() => budget.left < before);
+    app.mux.post(Frame.ABORT, 1);
+    await app.until(() => budget.left === before);
+
+    budget.left = 100;
+    app.socket(3);
+    await app.until(() => app.has(3, Frame.WS_READY));
+    await app.mux.data(Frame.WS_DATA, 3, new Uint8Array(1), () => 0);
+    await app.until(() => app.has(3, Frame.ERROR));
+    expect(app.json(3, Frame.ERROR)).toEqual({ code: 'too_large' });
+    expect(budget.left).toBe(100);
   });
 
   test('a message above 16 MiB ends it, from either side', async () => {
@@ -505,6 +542,19 @@ describe('the proxy', () => {
     internet = () => new Response(null, { status: 307, headers: { Location: '/there' } });
     const answer = await call(await connected(), 1, `${api}/here`);
     expect(answer).toMatchObject({ status: 307, headers: { location: '/there' } });
+  });
+
+  test('an answer that is none does not end what else the app does', async () => {
+    approve(api);
+    const app = await connected();
+    for (const [stream, status] of [
+      [1, 999],
+      [2, 101],
+    ] as const) {
+      internet = () => Object.defineProperty(new Response('x'), 'status', { value: status });
+      expect((await call(app, stream, api)).error).toBe('target_unreachable');
+    }
+    expect(calls.map(({ signal }) => signal.aborted)).toEqual([true, true]);
   });
 
   test('says what went wrong', async () => {

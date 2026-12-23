@@ -109,13 +109,19 @@ test.each([
   ['http://h:1/v1/mcp/?a=1', '/mcp/?a=1'],
   ['/v1/mcp/', '/mcp/'],
   ['mcp/', '/mcp/'],
-  ['/other', 'http://h:1/other'],
   ['//evil/v1/x', 'http://evil/v1/x'],
-  ['https://h:1/v1/x', 'https://h:1/v1/x'],
 ])('a redirect to %s is one to %s for the app', (location, place) => {
   const headers = new Headers({ Location: location });
   expect(answerHeaders(headers, asked, 'http://h:1/v1')).toEqual([['location', place]]);
 });
+
+test.each(['/other', 'http://h:1/', 'https://h:1/v1/x', 'http://h:2/v1/x'])(
+  'a redirect to %s, which the app cannot follow, does not tell it the address',
+  (location) => {
+    const headers = new Headers({ Location: location, 'X-A': 'b' });
+    expect(answerHeaders(headers, asked, 'http://h:1/v1')).toEqual([['x-a', 'b']]);
+  },
+);
 
 test('an app gets the answer without cookies and what is between neighbours', () => {
   const plain = new Headers({ 'Content-Length': '5', 'X-A': 'b', 'Set-Cookie': 'a=b' });

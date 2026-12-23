@@ -7,6 +7,8 @@ import * as v from 'valibot';
 export const linkLimits = {
   /** Requests and WebSockets at the same time on one connection. */
   streams: 128,
+  /** Apps connected to one home at the same time. The relay keeps to it, and the program at home checks. */
+  apps: 64,
   /** Bytes of one stream that may wait for their reader, padding included. */
   streamCredit: 256 * 1024,
   /** Bytes of all streams that may be on their way, padding included. So this is all the relay ever has to hold. */

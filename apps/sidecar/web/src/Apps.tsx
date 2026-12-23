@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { anyTarget } from 'hestia-protocol';
 import type { NewLinkCode, Overview } from 'hestia-sidecar/src/wire.ts';
-import { Button, Field, FormError, labelClass, post, TargetList, useSettled } from 'hestia-ui';
+import { Button, Field, FormError, labelClass, TargetList, useSettled } from 'hestia-ui';
 import encodeQR from 'qr';
 import { useEffect, useRef, useState } from 'react';
 import { Choice, Confirm, cardClass, Section, useSend, useWork } from './parts.tsx';
+import { post } from './request.ts';
 
 type App = Overview['links'][number];
 type Service = Overview['services'][number];
@@ -13,6 +14,9 @@ type Service = Overview['services'][number];
 export function Apps({ overview: { home, links, services } }: { overview: Overview }) {
   const [linking, setLinking] = useState(false);
   const [code, setCode] = useState<string | null>(null);
+  // By what is shown, since the page asks again every few seconds. Of all apps: a question of one moves the buttons of
+  // the next.
+  const settled = useSettled(JSON.stringify(links.map(({ any, targets }) => [any, targets])));
   const missing = home ? null : 'Connect with Hestia first.';
   return (
     <Section title="Apps">
@@ -22,7 +26,7 @@ export function Apps({ overview: { home, links, services } }: { overview: Overvi
       {links.length > 0 && (
         <ul className="flex flex-col gap-3">
           {links.map((app) => (
-            <Entry key={app.id} app={app} services={services} />
+            <Entry key={app.id} app={app} services={services} settled={settled} />
           ))}
         </ul>
       )}
@@ -44,7 +48,15 @@ export function Apps({ overview: { home, links, services } }: { overview: Overvi
   );
 }
 
-function Entry({ app, services }: { app: App; services: readonly Service[] }) {
+function Entry({
+  app,
+  services,
+  settled,
+}: {
+  app: App;
+  services: readonly Service[];
+  settled: boolean;
+}) {
   const [changing, setChanging] = useState(false);
   const { busy, failure, work } = useWork();
   const waits = app.targets.some(({ approved }) => !approved);
@@ -53,8 +65,6 @@ function Entry({ app, services }: { app: App; services: readonly Service[] }) {
   useEffect(() => {
     if (waits) setOpen(true);
   }, [waits]);
-  // By what is shown, since the page asks again every few seconds.
-  const settled = useSettled(JSON.stringify([app.any, app.targets]));
   const summary = useRef<HTMLElement>(null);
   const decide = async (what: 'approve' | 'end', origin: string) => {
     // The button that had the focus is gone.

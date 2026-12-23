@@ -42,6 +42,8 @@ async function run(options: Options): Promise<void> {
       ...place,
       ...(tls && { tls: { cert: tls.cert, key: tls.key } }),
       maxRequestBodySize: 64 * 1024,
+      // Bun's own page would show the error to whoever asked.
+      development: false,
       fetch: (request, server) =>
         pages.fetch(request, {
           secure: tls !== undefined,

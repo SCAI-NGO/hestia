@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-23
 - **Status:** Accepted
-- **Decided by:** the security audit of the server for several people, for the maintainer to confirm
+- **Decided by:** the maintainer, on the proposal of the security audit of the server for several people
 - **Spec:** [audit report](../audits/2026-12-23-people.md); changes section 5 of [people](../superpowers/specs/2026-12-23-people-design.md), completes [0039](0039-people-share-a-server.md)
 
 ## Context

@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-23
 - **Status:** Accepted
-- **Decided by:** the project's coordinator, on the audit's recommendation; for the maintainer to confirm. It is a pull request of its own, so that it can be turned down alone.
+- **Decided by:** the maintainer, on the audit's recommendation
 - **Spec:** [audit report](../audits/2026-12-23-people.md); completes [0026](0026-key-protection-belongs-to-the-sdk.md) and [0040](0040-tell-an-app-whose-space-it-is.md)
 
 ## Context

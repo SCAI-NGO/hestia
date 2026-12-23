@@ -11,8 +11,11 @@ import {
 } from 'react';
 import { inWords } from './sdk/errors.ts';
 
-/** Asks the SDK again whether there is still an access and an open vault. */
-export const Refresh = createContext<() => Promise<void>>(async () => {});
+/**
+ * Asks the SDK again whether there is an access and an open vault. Give it an error, and it says whether that ended one
+ * of them; the page shows it then, since the panel may be gone.
+ */
+export const Refresh = createContext<(error?: unknown) => Promise<boolean>>(async () => false);
 
 /** One area of the page, with the source files behind it. */
 export function Panel({
@@ -164,9 +167,7 @@ export function useTask(problem?: string): Task {
         const text = await work();
         if (text) setMessage({ alert: false, text });
       } catch (error) {
-        setMessage({ alert: true, text: inWords(error) });
-        // The access may have ended, or another device may have changed the key.
-        await refresh();
+        if (!(await refresh(error))) setMessage({ alert: true, text: inWords(error) });
       }
       setBusy(false);
     },

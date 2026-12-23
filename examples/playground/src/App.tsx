@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import type { Hestia, TokenStore, VaultState } from 'hestia-client';
+import {
+  type Hestia,
+  HestiaError,
+  type HestiaErrorCode,
+  type TokenStore,
+  type VaultState,
+} from 'hestia-client';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { Activity } from './activity.ts';
 import { Refresh } from './components.tsx';
@@ -12,6 +18,7 @@ import { Notes } from './panels/Notes.tsx';
 import { SyncStatus } from './panels/SyncStatus.tsx';
 import { Vault } from './panels/Vault.tsx';
 import type { Connection as Connected, Create } from './sdk/connect.ts';
+import { inWords } from './sdk/errors.ts';
 import { Sync } from './sdk/sync.ts';
 
 export interface AppProps {
@@ -22,13 +29,26 @@ export interface AppProps {
   storage: TokenStore;
 }
 
+/** After these nothing more can be read or written until the person does something. */
+const ends = new Set<HestiaErrorCode>(['signed_out', 'locked', 'key_changed', 'other_vault']);
+
 export function App({ device, connection, create, activity, storage }: AppProps) {
   const { hestia } = connection;
   const [signedIn, setSignedIn] = useState(connection.signedIn);
   const [vault, setVault] = useState<VaultState>(connection.vault);
-  const refresh = async () => {
+  /** Why the notes and files have gone from the page without anyone having asked for it. */
+  const [ended, setEnded] = useState<HestiaError | null>(null);
+  const keyChanged = ended?.code === 'key_changed' || ended?.code === 'other_vault';
+  const refresh = async (error?: unknown) => {
+    const isEnd = error instanceof HestiaError && ends.has(error.code);
+    setEnded(isEnd ? error : null);
+    // The old key still opens what lies on this device, so the SDK leaves the vault open. This app keeps next to
+    // nothing here, and can only ask for the new key.
+    if (isEnd && (error.code === 'key_changed' || error.code === 'other_vault'))
+      hestia.vault.lock();
     setSignedIn(await hestia.signedIn());
     setVault(await hestia.vault.state());
+    return isEnd;
   };
   return (
     <Refresh value={refresh}>
@@ -49,9 +69,16 @@ export function App({ device, connection, create, activity, storage }: AppProps)
           )}
         </header>
         <Connection connection={connection} signedIn={signedIn} create={create} />
-        {signedIn && <Vault hestia={hestia} state={vault} device={device} />}
+        {ended && (
+          <p role="alert" className="notice">
+            {inWords(ended)}
+          </p>
+        )}
+        {signedIn && (
+          <Vault hestia={hestia} state={vault} device={device} keyChanged={keyChanged} />
+        )}
         {signedIn && vault === 'unlocked' && (
-          <Data hestia={hestia} storage={storage} refresh={refresh} />
+          <Data hestia={hestia} storage={storage} onError={refresh} />
         )}
         <ActivityLog activity={activity} />
       </main>
@@ -63,11 +90,11 @@ export function App({ device, connection, create, activity, storage }: AppProps)
 function Data({
   hestia,
   storage,
-  refresh,
+  onError,
 }: {
   hestia: Hestia;
   storage: TokenStore;
-  refresh: () => Promise<void>;
+  onError: (error: unknown) => Promise<boolean>;
 }) {
   const [sync] = useState(() => new Sync(hestia));
   const state = useSyncExternalStore(sync.subscribe, sync.state);
@@ -75,7 +102,7 @@ function Data({
   // It works in the background, so nobody else notices when the access has ended.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only when there is a new error
   useEffect(() => {
-    if (state.error !== undefined) void refresh();
+    if (state.error !== undefined) void onError(state.error);
   }, [state.error]);
   return (
     <>

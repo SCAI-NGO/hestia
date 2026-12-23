@@ -164,10 +164,20 @@ test('a half-written note is there again after locking', async () => {
   expect(entries.size).toBe(0);
 });
 
+test('a key changed elsewhere asks for the new one', async () => {
+  const hestia = await open();
+  hestia.keyChanged = true;
+  await press('Look now');
+  expect((await screen.findByRole('alert')).textContent).toContain('has changed the key');
+  expect(screen.getByLabelText('Code from the other device')).toBeTruthy();
+  expect(screen.queryByRole('region', { name: 'Notes' })).toBeNull();
+});
+
 test('an access that has ended leads back to connecting', async () => {
   const hestia = await open();
   hestia.connected = false;
   await press('Look now');
   expect(await screen.findByRole('button', { name: 'Connect' })).toBeTruthy();
+  expect((await screen.findByRole('alert')).textContent).toContain('access has ended');
   expect(screen.queryByRole('region', { name: 'Notes' })).toBeNull();
 });

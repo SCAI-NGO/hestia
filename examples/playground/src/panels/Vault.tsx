@@ -17,10 +17,13 @@ export function Vault({
   hestia,
   state,
   device,
+  keyChanged,
 }: {
   hestia: Hestia;
   state: VaultState;
   device: number;
+  /** The passphrase opens only the old key now. */
+  keyChanged: boolean;
 }) {
   const task = useTask();
   return (
@@ -30,7 +33,7 @@ export function Vault({
       sources={{ 'src/sdk/vault.ts': source }}
     >
       {state === 'none' && <Begin hestia={hestia} task={task} fresh />}
-      {state === 'locked' && <Locked hestia={hestia} task={task} />}
+      {state === 'locked' && <Locked hestia={hestia} task={task} keyChanged={keyChanged} />}
       {state === 'unlocked' && <Open hestia={hestia} task={task} device={device} />}
       {task.outcome}
     </Panel>
@@ -122,7 +125,7 @@ function Begin({ hestia, task, fresh }: Props & { fresh: boolean }) {
   );
 }
 
-function Locked({ hestia, task }: Props) {
+function Locked({ hestia, task, keyChanged }: Props & { keyChanged: boolean }) {
   const refresh = useContext(Refresh);
   const passkey = usePasskey(hestia);
   const [passphrase, setPassphrase] = useState('');
@@ -130,7 +133,7 @@ function Locked({ hestia, task }: Props) {
     task.run(async () => {
       await hestia.vault.unlock(proofOf(typed));
       await refresh();
-      return 'The vault is open.';
+      return undefined;
     });
   return (
     <>
@@ -159,7 +162,7 @@ function Locked({ hestia, task }: Props) {
           )}
         </div>
       </form>
-      <details>
+      <details open={keyChanged}>
         <summary>Passphrase forgotten, or the key changed?</summary>
         <div className="stack">
           <Begin hestia={hestia} task={task} fresh={false} />

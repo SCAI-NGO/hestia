@@ -172,6 +172,8 @@ export class FakeDevice implements Hestia {
   passphrase = 'synthetic passphrase';
   passkey = false;
   connected = true;
+  /** Another device has removed this one. */
+  keyChanged = false;
 
   constructor(server: FakeServer, state: VaultState) {
     this.#server = server;
@@ -298,6 +300,7 @@ export class FakeDevice implements Hestia {
   #open<T>(work: () => T): T {
     if (!this.connected) throw fail('signed_out');
     if (this.#state !== 'unlocked') throw fail('locked');
+    if (this.keyChanged) throw fail('key_changed');
     return this.#server.answer(work);
   }
 }

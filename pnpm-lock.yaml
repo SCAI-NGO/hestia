@@ -148,9 +148,15 @@ importers:
 
   packages/client:
     dependencies:
+      hash-wasm:
+        specifier: 4.13.0
+        version: 4.13.0
       hestia-protocol:
         specifier: workspace:*
         version: link:../protocol
+      hestia-vault:
+        specifier: workspace:*
+        version: link:../vault
       oauth4webapi:
         specifier: 3.8.9
         version: 3.8.9

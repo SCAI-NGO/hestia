@@ -19,7 +19,9 @@
     "test": "bun test"
   },
   "dependencies": {
+    "hash-wasm": "4.13.0",
     "hestia-protocol": "workspace:*",
+    "hestia-vault": "workspace:*",
     "oauth4webapi": "3.8.9",
     "valibot": "1.6.0"
   },

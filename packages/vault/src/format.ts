@@ -155,6 +155,36 @@ export class Format {
     }
   }
 
+  /** Encrypts what stays on this device, such as a cache or a draft. `name` says what it is, and is bound to it. */
+  async sealLocal(name: string, value: unknown): Promise<Bytes> {
+    const json = JSON.stringify(value);
+    if (json === undefined) throw new TypeError('JSON cannot hold this value.');
+    const iv = random(nonceBytes);
+    const secret = await this.#derive(this.generation, 'local', 'AES-GCM');
+    const sealed = await crypto.subtle.encrypt(
+      this.#local(iv, name),
+      secret,
+      padPlaintext(utf8(json)),
+    );
+    return joined(uint32(this.generation), iv, new Uint8Array(sealed));
+  }
+
+  async openLocal(name: string, body: Bytes): Promise<unknown> {
+    try {
+      const secret = await this.#derive(readUint32(body), 'local', 'AES-GCM');
+      const params = this.#local(body.slice(4, 4 + nonceBytes), name);
+      const opened = await crypto.subtle.decrypt(params, secret, body.slice(4 + nonceBytes));
+      return JSON.parse(new TextDecoder().decode(unpadPlaintext(new Uint8Array(opened))));
+    } catch {
+      throw unreadable();
+    }
+  }
+
+  #local(iv: Bytes, name: string): AesGcmParams {
+    const additionalData = joined(utf8(`${format}/local`), this.vaultId, utf8(name));
+    return { name: 'AES-GCM', iv, additionalData };
+  }
+
   /**
    * The ID a file gets: from the app's name for it and its content, so that a broken upload finds its beginning again,
    * and no key ever encrypts two different contents.

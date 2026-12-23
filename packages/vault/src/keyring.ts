@@ -109,13 +109,21 @@ export class Keyring {
     return this.#format && isSame(this.#format, kept) ? 'unlocked' : 'locked';
   }
 
-  /** For encrypting and decrypting. Throws `locked`, also if another tab has changed or removed the vault since. */
-  async format(): Promise<Format> {
+  /**
+   * For encrypting and decrypting what stays on this device; the backend is not asked. Throws `locked`, also if another
+   * tab has changed or removed the vault since.
+   */
+  async localFormat(): Promise<Format> {
     if ((await this.state()) !== 'unlocked' || !this.#format) {
       this.lock();
       throw new VaultError('locked', 'The app is locked. Unlock it first.');
     }
-    const format = this.#format;
+    return this.#format;
+  }
+
+  /** The same for what the backend keeps: makes sure first that its data belongs to this vault. */
+  async format(): Promise<Format> {
+    const format = await this.localFormat();
     this.#checked ??= this.#check(format).catch((error) => {
       this.#checked = undefined;
       throw error;

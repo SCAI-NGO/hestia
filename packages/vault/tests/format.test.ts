@@ -163,6 +163,18 @@ describe('a record', () => {
   });
 });
 
+test('what stays on the device opens under its name only, at any size', async () => {
+  const format = await vault();
+  for (const value of [{ draft: 'ä 🦊' }, 'a'.repeat(3 * MiB), null]) {
+    const sealed = await format.sealLocal('draft', value);
+    expect(await (await vault()).openLocal('draft', sealed)).toEqual(value);
+    await expect(format.openLocal('other', sealed)).rejects.toMatchObject(unreadable);
+    sealed[20] = (sealed[20] ?? 0) ^ 1;
+    await expect(format.openLocal('draft', sealed)).rejects.toMatchObject(unreadable);
+  }
+  await expect(format.sealLocal('draft', undefined)).rejects.toThrow(TypeError);
+});
+
 describe('a file', () => {
   const big = new Uint8Array(chunkBytes + 1000).map((_, i) => (i * 31) >> 3);
   const read = async (format: Format, id: Bytes, sealed: Bytes) => {
@@ -355,6 +367,15 @@ describe('the published vectors hold', () => {
       const sealed = Buffer.concat(await Array.fromAsync(format.sealFile(found, blob)));
       expect(toHex(sealed).startsWith(startsWith)).toBe(true);
       expect(new Bun.CryptoHasher('sha256').update(sealed).digest('hex')).toBe(sha256);
+    }
+  });
+
+  test('what stays on the device', async () => {
+    for (const { generation, name, value, nonce, body } of vectors.local) {
+      nonces(nonce);
+      const format = await upTo(generation);
+      expect(toHex(await format.sealLocal(name, JSON.parse(value)))).toBe(body);
+      expect(await (await published()).openLocal(name, hex(body))).toEqual(JSON.parse(value));
     }
   });
 

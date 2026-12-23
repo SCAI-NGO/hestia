@@ -2,6 +2,7 @@
 import type { Page } from '@playwright/test';
 import { appDomain, holds } from './stack.ts';
 import {
+  allow,
   askToConnect,
   connect,
   expect,
@@ -11,11 +12,13 @@ import {
   expectStatus,
   load,
   marked,
+  noNote,
   note,
   save,
   setUp,
   status,
   test,
+  unlock,
   username,
   warning,
 } from './testing.ts';
@@ -28,19 +31,22 @@ test('set up, connect, save, reload, load', async ({ page, stack }) => {
   // The answer has left the address, so a reload does not use it twice; nor do Back and Forward.
   await expect(page).toHaveURL(`${stack.app}/`);
   await page.reload();
-  await expect(status(page)).toHaveText('This browser has no note on the server yet.');
+  await unlock(page);
+  await expect(status(page)).toHaveText(noNote);
   await page.goBack();
   await expect(page).toHaveURL(new RegExp(`^${stack.url}/oauth/authorize`));
   await page.goForward();
   await expect(page.getByText(`Connected to ${stack.url}`)).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
+  await unlock(page);
 
   await save(page, text);
-  await expectSaved(page, 1);
+  await expectSaved(page);
   await page.reload();
-  await expectLoaded(page, 1, text);
+  await unlock(page);
+  await expectLoaded(page, text);
   await load(page);
-  await expectLoaded(page, 1, text);
+  await expectLoaded(page, text);
 });
 
 test('a restart of the server in between changes nothing', async ({ page, stack }) => {
@@ -48,13 +54,14 @@ test('a restart of the server in between changes nothing', async ({ page, stack 
   await setUp(page, stack);
   await connect(page, stack);
   await save(page, text);
-  await expectSaved(page, 1);
+  await expectSaved(page);
 
   await stack.restart();
   await page.reload();
-  await expectLoaded(page, 1, text);
+  await unlock(page);
+  await expectLoaded(page, text);
   await save(page, 'After the restart');
-  await expectSaved(page, 2);
+  await expectSaved(page);
   await page.goto(stack.url);
   await expectPage(page, 'You are signed in');
 });
@@ -65,7 +72,7 @@ test('declining returns to the app, which says so', async ({ page, stack }) => {
   await page.getByRole('button', { name: 'Decline' }).click();
   await expect(status(page)).toHaveText('You declined, so nothing was connected.');
   await expect(page).toHaveURL(`${stack.app}/`);
-  await expect(page.getByRole('button', { name: 'Connect' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Connect', exact: true })).toBeVisible();
   await expect(note(page)).toHaveCount(0);
 });
 
@@ -75,11 +82,12 @@ test('the server never saw the note', async ({ page, stack, sent }) => {
   await setUp(page, stack);
   await connect(page, stack);
   await save(page, first);
-  await expectSaved(page, 1);
+  await expectSaved(page);
   await save(page, second);
-  await expectSaved(page, 2);
+  await expectSaved(page);
   await page.reload();
-  await expectLoaded(page, 2, second);
+  await unlock(page);
+  await expectLoaded(page, second);
 
   // The search works: it finds what the server does know, in the files and in what was sent.
   expect(stack.find(appDomain)).toContainEqual(expect.stringMatching(/^control\.sqlite/));
@@ -118,7 +126,7 @@ test('an app that is removed on Hestia’s page is out, and can be let in again'
   await setUp(page, stack);
   await connect(page, stack);
   await save(page, text);
-  await expectSaved(page, 1);
+  await expectSaved(page);
 
   const hestia = await page.context().newPage();
   await hestia.goto(stack.url);
@@ -127,10 +135,11 @@ test('an app that is removed on Hestia’s page is out, and can be let in again'
   await expect(hestia.getByText('No app can reach your data.')).toBeVisible();
 
   await load(page);
-  await expect(page.getByRole('button', { name: 'Connect' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Connect', exact: true })).toBeVisible();
   await askToConnect(page, stack);
-  await page.getByRole('button', { name: 'Allow' }).click();
-  await expectLoaded(page, 1, text);
+  await allow(page, stack);
+  await unlock(page);
+  await expectLoaded(page, text);
   // At the end, since the browser may report them late.
   expectStatus(problems, 401);
   expectStatus(problems, 400);
@@ -155,7 +164,7 @@ test.describe('with another domain', () => {
     await setUp(page, stack);
     await connect(page, stack);
     await save(page, 'Only for the first app');
-    await expectSaved(page, 1);
+    await expectSaved(page);
     const first = await nextRead(page, () => load(page));
 
     const other = await page.context().newPage();
@@ -165,7 +174,7 @@ test.describe('with another domain', () => {
     // The other app's own key would lead it to another record anyway, so it asks for exactly the first one's.
     const read = (from: Page, token: string) =>
       send(from, `${stack.url}/api/v1/records/get`, token, first.body);
-    expect((await read(page, first.token)).records).toMatchObject([{ rev: 1 }]);
+    expect((await read(page, first.token)).records).toMatchObject([{ seq: 1 }]);
     expect((await read(other, second.token)).records).toEqual([null]);
 
     // Nor can it write there: what it writes under the same names is a record of its own.
@@ -174,7 +183,7 @@ test.describe('with another domain', () => {
     const written = await send(other, `${stack.url}/api/v1/records/batch`, second.token, { items });
     expect(written.results).toMatchObject([{ status: 'ok' }]);
     await load(page);
-    await expectLoaded(page, 1, 'Only for the first app');
+    await expectLoaded(page, 'Only for the first app');
   });
 });
 
@@ -186,12 +195,13 @@ test('a second tab saves first: the first asks which text to keep', async ({
   await setUp(page, stack);
   await connect(page, stack);
   await save(page, 'one');
-  await expectSaved(page, 1);
+  await expectSaved(page);
   const second = await page.context().newPage();
   await second.goto(stack.app);
-  await expectLoaded(second, 1, 'one');
+  await unlock(second);
+  await expectLoaded(second, 'one');
   await save(second, 'two');
-  await expectSaved(second, 2);
+  await expectSaved(second);
 
   await save(page, 'three');
   await expect(page.getByRole('heading', { name: 'Two versions of your note' })).toBeVisible();
@@ -199,13 +209,12 @@ test('a second tab saves first: the first asks which text to keep', async ({
   await expect(note(page)).toHaveValue('three');
   // Nothing has been overwritten yet.
   await load(second);
-  await expectLoaded(second, 2, 'two');
+  await expectLoaded(second, 'two');
 
   await page.getByRole('button', { name: 'Keep mine' }).click();
-  // Revision 3 was used up by the attempt that met the conflict.
-  await expectSaved(page, 4);
+  await expectSaved(page);
   await load(second);
-  await expectLoaded(second, 4, 'three');
+  await expectLoaded(second, 'three');
   expectStatus(problems, 409);
 });
 

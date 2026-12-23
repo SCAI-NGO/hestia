@@ -1,17 +1,17 @@
 # Hestia
 
-A small self-hosted server that keeps encrypted data for any web app, handles login, relays API calls that browsers block, and lets people reach services on their own computers at home. What an app encrypts before it sends it, Hestia cannot read; whether an app does that is up to the app.
+A small self-hosted server that keeps encrypted data for any web app, handles login, relays API calls that browsers block, and lets people reach services on their own computers at home. What an app encrypts before it sends it, Hestia cannot read. The client library, `hestia-client`, encrypts everything; an app that does without it has to do so itself.
 
 > **Status: a walking skeleton, before the first release.** One person can claim a new server, sign in and let an app in, and the app keeps encrypted records there; an example app shows it with one note. Nobody has audited it, there is no backup yet, and a later version may not read today's data. **Made-up data only.**
 
 Hestia is a project of Second Circuit AI. It is not related to the Hestia Control Panel.
 
-**What the server still sees:** how many records each app keeps, how large they are, when they are written and how often each one changes. It can also withhold data, or hand out an older state; an app can notice that only on a device that has seen the newer one.
+**What the server still sees:** how many records each app keeps, how large they are, when they are written and how often each one changes. It can also withhold data, or hand out an older state; an app can notice that only on a device that has seen the newer one. In detail: [what the server sees](docs/plaintext-declaration.md), [against whom Hestia protects](docs/threat-model.md), and [how a client protects its data](docs/client-security.md).
 
 ## What it will do
 
 - **Easy Mode:** one person, one server, no administration. **Pro Mode:** organisations, admins and quotas on the same code.
-- **Encrypted records and files** for any app, each app in a domain of its own. The app encrypts, merges and adds devices; Hestia never sees a key.
+- **Encrypted records and files** for any app, each app in a domain of its own. The client library encrypts them and guards the key; the server never sees it. Apps merge.
 - **A proxy** for APIs that refuse browsers. It necessarily sees the traffic it relays, API keys included; on a rented server, the hosting company could technically see it too.
 - **A home link** to services on your own computers, end-to-end encrypted.
 
@@ -37,7 +37,8 @@ You need [Docker](https://docs.docker.com/get-started/get-docker/) with Compose 
 
 3. Open <http://localhost:8080>, enter the token and choose a username and a password of at least 12 characters.
 4. Open <http://localhost:5173>, the example app. Leave the server's address as it is and connect. Hestia asks whether you want to let the app in: allow it.
-5. Write something made up and save it. The example app has encrypted it in your browser, so Hestia keeps what it cannot read. After a reload the note is there again.
+5. Choose a passphrase for your note. It is not the one of your account, and nobody can reset it.
+6. Write something made up and save it. It is encrypted in your browser, so Hestia keeps what it cannot read. After a reload, unlock it, and the note is there again.
 
 Both answer this computer only, not your network.
 
@@ -97,11 +98,12 @@ After that you can delete the folder.
 
 | Folder | What | Licence |
 |---|---|---|
-| `apps/core` | The server: so far the account (`/auth/…`), connecting apps (`/.well-known/…`, `/oauth/…`), their records (`/api/v1/records/batch`, `/get` and `/changes`), a live signal when they change (`/api/v1/events`), key envelopes (`/api/v1/envelopes`) and `GET /healthz` | AGPL-3.0-only |
+| `apps/core` | The server: so far the account (`/auth/…`), connecting apps (`/.well-known/…`, `/oauth/…`), their records (`/api/v1/records/batch`, `/get` and `/changes`), files (`/api/v1/blobs`), a live signal when something changes (`/api/v1/events`), key envelopes (`/api/v1/envelopes`), ending all other accesses (`/api/v1/connections/end-others`) and `GET /healthz` | AGPL-3.0-only |
 | `apps/core/web` | The server's own pages: set up, sign in and approve an app | AGPL-3.0-only |
 | `packages/protocol` | The list of service classes and the wire format, as far as it exists | Apache-2.0 |
-| `packages/client` | The client library for web apps, `hestia-client`: signing in and records so far ([how to use it](packages/client/README.md)) | Apache-2.0 |
-| `examples/notes` | An example app on an origin of its own: one note, encrypted in the browser ([how it works](examples/notes/README.md)) | Apache-2.0 |
+| `packages/client` | The client library for web apps, `hestia-client`: signing in, the key, encrypted records and files ([how to use it](packages/client/README.md)) | Apache-2.0 |
+| `packages/vault` | Encryption and the lock on the key, `hestia-vault`; works with any backend ([the format](packages/vault/README.md)) | Apache-2.0 |
+| `examples/notes` | An example app on an origin of its own: one note, encrypted, on several devices ([how it works](examples/notes/README.md)) | Apache-2.0 |
 | `compose.yaml`, `compose.server.yaml`, `caddy` | Starting it all: Hestia behind [Caddy](https://caddyserver.com), which does https | AGPL-3.0-only |
 | `e2e` | Browser tests of the whole way, from setting up to a saved note | AGPL-3.0-only |
 | `tools` | Checks for the build | AGPL-3.0-only |
@@ -132,7 +134,9 @@ To see an app use it, run `pnpm --filter notes-example dev` beside it and open `
 
 CI runs all three on every pull request that changes code.
 
-**What is tested, and what is not.** In all three browsers: setting up, signing in, allowing and declining an app, saving and loading over a reload and over a restart of the server, several tabs at once, two apps on one domain and on different ones, and that neither note nor password reaches the server. Not tested:
+**What is tested, and what is not.** In all three browsers: setting up, signing in, allowing and declining an app, saving and loading over a reload and over a restart of the server, several tabs at once, two devices with a code, signing the others out and coming back with the recovery key, two apps on one domain and on different ones, and that neither note nor password reaches the server. Passkeys only in Chromium, with a simulated one. Not tested:
+
+- **Real passkeys,** on a phone, a security key or in a password manager. Whether one can protect a key differs; the app says so when it cannot.
 
 - **Safari, and any phone or tablet.** WebKit on Linux is close to Safari, but it is not Safari.
 - **The browsers against the stack in Docker, or over https.** They talk to the server directly, on `http://localhost`; `compose-check.sh` tries Caddy without a browser.

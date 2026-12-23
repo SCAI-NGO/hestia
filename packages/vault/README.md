@@ -44,6 +44,8 @@ A reader refuses whatever does not open, and whatever says a key whose ID is not
 
 An empty file has one empty piece. The size is not padded.
 
+**What stays on the device,** such as a cache or a draft, is `u32(n)` ‖ nonce ‖ AES-GCM of the padded JSON, with the key `derive(n, "local")` and the additional data `hestia-ref-v1/local` ‖ `vaultId` ‖ name.
+
 **The marker** tells devices whose data it is and which key is the present one: `vaultId` ‖ `u32(n)` ‖ HMAC(`derive(n, "marker")`, `vaultId` ‖ `u32(n)`).
 
 ## The keys: `hestia-key-v1`

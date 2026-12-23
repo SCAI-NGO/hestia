@@ -9,10 +9,10 @@ To add one: copy [`template.md`](template.md) to `NNNN-short-title.md` with the 
 | [0001](0001-record-architecture-decisions.md) | Record architecture decisions | Accepted |
 | [0002](0002-sqlite-per-organisation-single-core-process.md) | One SQLite database per organisation, one core process | Accepted |
 | [0003](0003-record-revision-and-server-sequence.md) | Give each record a revision of its own beside the server's sequence | Accepted |
-| [0004](0004-content-neutral-server.md) | Keep the server neutral; the encryption format belongs to the app | Accepted |
+| [0004](0004-content-neutral-server.md) | Keep the server neutral; the encryption format belongs to the app | Accepted; in part superseded by [0026](0026-the-sdk-guards-the-key.md) |
 | [0005](0005-deletion-markers-expire.md) | Expire deletion markers after 180 days | Accepted |
 | [0006](0006-app-keys-independent-of-login.md) | Keep app keys independent of the login | Accepted |
-| [0007](0007-thin-client-separate-sync-core.md) | Keep the client SDK thin; the sync core is separate | Accepted |
+| [0007](0007-thin-client-separate-sync-core.md) | Keep the client SDK thin; the sync core is separate | Accepted; in part superseded by [0026](0026-the-sdk-guards-the-key.md) |
 | [0008](0008-user-approved-proxy-targets.md) | Let users approve their own proxy targets | Accepted |
 | [0009](0009-spaces-own-data.md) | Let spaces own the data | Accepted |
 | [0010](0010-white-label-through-configuration.md) | White-label through configuration | Accepted |
@@ -31,3 +31,5 @@ To add one: copy [`template.md`](template.md) to `NNNN-short-title.md` with the 
 | [0023](0023-no-memory-of-requests.md) | Remember no requests: a repeated write shows itself | Accepted |
 | [0024](0024-a-lost-renewal-may-be-repeated.md) | Let a lost renewal be repeated for a minute | Accepted |
 | [0025](0025-access-tokens-with-a-shared-secret.md) | Sign access tokens with a secret of the server, and let the grant say what they allow | Accepted |
+| [0026](0026-the-sdk-guards-the-key.md) | Let the SDK encrypt and guard the key | Accepted |
+| [0027](0027-one-vault-with-numbered-keys.md) | Number the keys of a vault, and change them when devices are signed out | Accepted |

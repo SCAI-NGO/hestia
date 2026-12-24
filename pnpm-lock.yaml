@@ -266,6 +266,9 @@ importers:
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
+      hash-wasm:
+        specifier: 4.13.0
+        version: 4.13.0
       hestia-client:
         specifier: workspace:*
         version: link:../packages/client

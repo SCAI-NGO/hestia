@@ -77,8 +77,8 @@ async function codeFor(pages: Page, app: string, services: string[]): Promise<st
 }
 
 /** Opens the app, lets it in at Hestia and gives it a vault. */
-async function openApp(page: Page, stack: Stack, home: Home) {
-  await page.goto(`${home.app}/?server=${encodeURIComponent(stack.url)}`);
+async function openApp(page: Page, stack: Stack, home: Home, path = '/') {
+  await page.goto(`${home.app}${path}?server=${encodeURIComponent(stack.url)}`);
   await page.evaluate(() => void window.app.hestia.signIn());
   await expectPage(page, 'Let this app in?');
   await expect(page.getByText('See the names of your home links')).toBeVisible();
@@ -123,6 +123,39 @@ test('the libraries of OpenAI and Ollama, and an app’s own requests, work thro
   await check(page, 'openai', 'Models');
   await check(page, 'plain', 'Ollama');
   await expect(pages.getByText(/^In use now, \d/)).toBeVisible();
+});
+
+test('all of it works on a page without WebAssembly, where a worker does the encryption', async ({
+  page,
+  browser,
+  stack,
+  home,
+  problems,
+}) => {
+  const pages = await connectHome(page, browser, stack, home);
+  await addService(pages, 'Ollama', 'Ollama', home.ollama);
+  await addService(pages, 'OpenAI-compatible, such as vLLM', 'Models', home.ollama);
+  await openApp(page, stack, home, '/strict');
+  expect(await link(page, await codeFor(pages, 'Lamps', ['Ollama', 'Models']))).toBe('Attic');
+  await check(page, 'ollama', 'Ollama');
+  await check(page, 'openai', 'Models');
+  await check(page, 'plain', 'Ollama');
+  expect(problems).toEqual([]);
+
+  // The policy holds: the page itself can do neither.
+  const refused = await page.evaluate(async () => {
+    const tried = await Promise.allSettled([
+      WebAssembly.compile(Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0)),
+      (async () => new Worker('/worker.js', { type: 'module' }))(),
+    ]);
+    // Browsers report both in their own time. Then the last word, so that the test knows when it has heard all.
+    setTimeout(() => console.error('that was meant'), 300);
+    const [wasm, worker] = tried.map(({ status }) => status === 'rejected');
+    return { wasm, worker: worker || !window.trustedTypes };
+  });
+  expect(refused).toEqual({ wasm: true, worker: true });
+  await expect.poll(() => problems.at(-1)).toContain('that was meant');
+  problems.length = 0;
 });
 
 test('the libraries of MCP work through the link', async ({ page, browser, stack, home }) => {
@@ -194,7 +227,7 @@ test('Hestia passes on what it cannot read, and writes none of it down', async (
   }
 });
 
-test('addresses on the internet are called by Hestia, and by the home once there is one', async ({
+test('addresses on the internet are called by Hestia or by the home, as each call says', async ({
   page,
   browser,
   stack,
@@ -207,12 +240,12 @@ test('addresses on the internet are called by Hestia, and by the home once there
   await openApp(page, stack, home);
   const question = marked('A synthetic question');
   /** The answer in its pieces, or why there is none. */
-  const call = () =>
+  const call = (route: string) =>
     page.evaluate(
-      async ([target, prompt]) => {
+      async ([target, prompt, route]) => {
         const { proxy } = window.app.hestia;
         try {
-          const answer = await proxy.fetch(`${target}/api/chat?why=${prompt}`, {
+          const answer = await proxy.via(route).fetch(`${target}/api/chat?why=${prompt}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Authorization: 'Bearer its-own' },
             body: JSON.stringify({ model: 'synthetic:1b', prompt, stream: true }),
@@ -227,29 +260,36 @@ test('addresses on the internet are called by Hestia, and by the home once there
           return (error as { cause?: { code?: string } }).cause?.code ?? String(error);
         }
       },
-      [target, question] as const,
+      [target, question, route] as const,
     );
-  const ask = () => page.evaluate((target) => window.app.hestia.proxy.ask(target), target);
+  const ask = (route: string) =>
+    page.evaluate(([target, route]) => window.app.hestia.proxy.via(route).ask(target), [
+      target,
+      route,
+    ] as const);
   const throughHestia = () => sent.filter((request) => /\/api\/v1\/proxy /.test(request)).length;
 
-  expect(await call()).toBe('target_not_approved');
-  expect(await ask()).toBe('waiting');
+  expect(await call('hestia')).toBe('target_not_approved');
+  expect(await ask('hestia')).toBe('waiting');
   const account = await page.context().newPage();
   await account.goto(stack.url);
   await account.getByRole('button', { name: `Allow ${target}` }).click();
   await expect(account.getByRole('button', { name: `Remove ${target}` })).toBeVisible();
-  expect(await call()).toBe('in pieces');
+  expect(await call('hestia')).toBe('in pieces');
   const before = throughHestia();
   expect(before).toBeGreaterThan(0);
 
-  // From the link on, it is the home's turn, which has not heard of this address.
+  // The home has a list of its own and has not heard of this address.
   await link(page, await codeFor(pages, 'Lamps', []));
-  expect(await call()).toBe('target_not_approved');
-  expect(await ask()).toBe('waiting');
+  const atHome = await page.evaluate(
+    async () => (await window.app.hestia.proxy.routes()).find((one) => !one.readsTraffic)?.id ?? '',
+  );
+  expect(await call(atHome)).toBe('target_not_approved');
+  expect(await ask(atHome)).toBe('waiting');
   await expect(pages.getByText('the app asks for an address')).toBeVisible();
   await pages.getByRole('button', { name: `Allow ${target}` }).click();
   await expect(pages.getByRole('button', { name: `Remove ${target}` })).toBeVisible();
-  expect(await call()).toBe('in pieces');
+  expect(await call(atHome)).toBe('in pieces');
   for (const secret of [question, 'api.synthetic.example', 'its-own', '/api/chat']) {
     expect(holds(stack.relayed, secret), secret).toBe(false);
     expect(home.output, secret).not.toContain(secret);
@@ -264,10 +304,9 @@ test('addresses on the internet are called by Hestia, and by the home once there
   await expect(pages.getByText('Something here is not safe.')).toBeAttached();
 
   await home.end();
-  await expect.poll(call).toBe('home_offline');
+  await expect.poll(() => call(atHome)).toBe('home_offline');
   expect(throughHestia()).toBe(before);
-  await page.evaluate(() => window.app.hestia.proxy.use('hestia'));
-  expect(await call()).toBe('in pieces');
+  expect(await call('hestia')).toBe('in pieces');
   expectStatus(problems, 403);
 });
 

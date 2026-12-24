@@ -11,7 +11,6 @@ import {
 import * as v from 'valibot';
 import { type Api, read } from './api.ts';
 import { HestiaError, shown } from './http.ts';
-import { notLinked } from './link/connection.ts';
 import {
   Call,
   fetchBy,
@@ -32,17 +31,20 @@ export interface ProxyRoute {
   /** Whether it sees what passes, the keys for the addresses included. True for Hestia, never for a home. */
   readonly readsTraffic: boolean;
   readonly online: boolean;
-  readonly chosen: boolean;
 }
 
 export interface CorsProxy {
   /** Hestia, if the app has the right `proxy` and the server offers it, and every home the app is linked with. */
   routes(): Promise<ProxyRoute[]>;
   /**
-   * Chooses one, for all of the person's devices. Until then it is the first home that was linked, or else Hestia.
-   * Nothing but this call changes it: if the chosen home is away, `fetch` fails with `home_offline`.
+   * Makes calls by one route: `via('hestia')`, or `via(id)` with the ID of a linked home. The app names it each time;
+   * there is no default, and a route that is away or gone fails with `home_offline` or `not_linked`, never by another.
    */
-  use(id: string): Promise<void>;
+  via(id: string): ProxyClient;
+}
+
+/** One route. Both functions can be handed on by themselves. */
+export interface ProxyClient {
   /**
    * Asks the person to allow an address such as `https://api.example.com`: in their account in Hestia, or on the pages
    * of the program at home. `waiting` until they do; asking again does no harm. Each route has a list of its own.
@@ -126,55 +128,42 @@ export function proxyOf({ api, oauth, scopes, homes, fetchWith }: ProxyParts): C
 
   return {
     async routes() {
-      const [all, offered, route = hestia] = await Promise.all([
-        linked(),
-        isOffered(),
-        homes.route(),
-      ]);
+      const [all, offered] = await Promise.all([linked(), isOffered()]);
       return [
         ...all.map(({ id, name, online }) => ({ id, name, readsTraffic: false, online })),
         ...(offered ? [{ id: hestia, name: 'Hestia', readsTraffic: true, online: true }] : []),
-      ].map((one) => ({ ...one, chosen: one.id === route }));
+      ];
     },
 
-    async use(id) {
-      if (id === hestia && !(await isOffered())) {
-        throw new HestiaError('refused', 'Hestia makes no calls for this app.');
-      }
-      if (id !== hestia && !(await linked()).some((home) => home.id === id)) throw notLinked();
-      await homes.choose(id);
-    },
-
-    async ask(origin): Promise<Answer['status']> {
-      const route = (await homes.route()) ?? hestia;
-      if (route !== hestia) {
-        const connection = await homes.connect(route);
-        const question = writeJson({ origin });
-        return (await askAt(connection, Frame.TARGET_ASK, question, TargetAnswer)).status;
-      }
-      const answer = await api('/proxy/targets', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ origin }),
-      });
-      return (await read(answer, TargetAnswer)).status;
-    },
-
-    fetch: fetchBy({
-      name: 'The address',
-      async send(request) {
-        if (new URL(request.url).protocol !== 'https:') {
-          throw new HestiaError('refused', 'Only addresses with https:// can be called.');
+    via: (id) => ({
+      async ask(origin): Promise<Answer['status']> {
+        if (id !== hestia) {
+          const connection = await homes.connect(id);
+          const question = writeJson({ origin });
+          return (await askAt(connection, Frame.TARGET_ASK, question, TargetAnswer)).status;
         }
-        // Asked each time. A device that remembers would go on with Hestia after another one has chosen the home.
-        const route = (await unlessAborted(homes.route(), request.signal)) ?? hestia;
-        return route === hestia ? throughHestia(request) : throughHome(route, request);
+        const answer = await api('/proxy/targets', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ origin }),
+        });
+        return (await read(answer, TargetAnswer)).status;
       },
-      next(place, from) {
-        const next = URL.canParse(place, from) ? new URL(place, from) : null;
-        if (next) next.hash = '';
-        return next?.href ?? null;
-      },
+
+      fetch: fetchBy({
+        name: 'The address',
+        async send(request) {
+          if (new URL(request.url).protocol !== 'https:') {
+            throw new HestiaError('refused', 'Only addresses with https:// can be called.');
+          }
+          return id === hestia ? throughHestia(request) : throughHome(id, request);
+        },
+        next(place, from) {
+          const next = URL.canParse(place, from) ? new URL(place, from) : null;
+          if (next) next.hash = '';
+          return next?.href ?? null;
+        },
+      }),
     }),
   };
 }

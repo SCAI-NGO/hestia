@@ -222,9 +222,10 @@ export class FakeDevice implements Hestia {
   };
   /** Set by a test that has a home. */
   homes: readonly Home[] = [];
-  /** Addresses that the person has allowed. */
+  /** What the person has allowed, as `<route> <origin>`. */
   readonly allowed = new Set<string>();
-  route = 'hestia';
+  /** Who made the calls to the internet, in order. */
+  readonly calledBy: string[] = [];
   /** How an address on the internet answers. */
   answering: typeof fetch = answering;
   readonly link: Hestia['link'] = {
@@ -232,7 +233,6 @@ export class FakeDevice implements Hestia {
       const [home] = this.homes;
       if (!home || code !== 'hestia-link:synthetic') throw fail('bad_code');
       this.homes = [{ ...home, linked: true }];
-      this.route = home.id;
       return { ...home, linked: true };
     },
     homes: async () => this.#open(() => [...this.homes]),
@@ -253,18 +253,19 @@ export class FakeDevice implements Hestia {
         WebSocket,
       }));
   readonly proxy: Hestia['proxy'] = {
-    routes: async () =>
-      [
-        ...this.homes
-          .filter(({ linked }) => linked)
-          .map(({ id, name, online }) => ({ id, name, online, readsTraffic: false })),
-        { id: 'hestia', name: 'Hestia', online: true, readsTraffic: true },
-      ].map((route) => ({ ...route, chosen: route.id === this.route })),
-    use: async (id) => {
-      this.route = id;
-    },
-    ask: async (origin) => (this.allowed.has(origin) ? 'approved' : 'waiting'),
-    fetch: ((...asked: Parameters<typeof fetch>) => this.answering(...asked)) as typeof fetch,
+    routes: async () => [
+      ...this.homes
+        .filter(({ linked }) => linked)
+        .map(({ id, name, online }) => ({ id, name, online, readsTraffic: false })),
+      { id: 'hestia', name: 'Hestia', online: true, readsTraffic: true },
+    ],
+    via: (id) => ({
+      ask: async (origin) => (this.allowed.has(`${id} ${origin}`) ? 'approved' : 'waiting'),
+      fetch: ((...asked: Parameters<typeof fetch>) => {
+        this.calledBy.push(id);
+        return this.answering(...asked);
+      }) as typeof fetch,
+    }),
   };
   /** What the person may still add, null without a limit. */
   left: number | null = null;

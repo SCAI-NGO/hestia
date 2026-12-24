@@ -30,12 +30,18 @@ export async function linkHome(hestia: Hestia, code: string): Promise<string> {
 export const askService = (service: Service, path: string): Promise<string> =>
   read(service.fetch(new URL(path, service.url)));
 
-/** An address that refuses calls from a page. The person has to allow it once; `ask` puts the question to them. */
-export async function askInternet(hestia: Hestia, address: string): Promise<string> {
-  if ((await hestia.proxy.ask(new URL(address).origin)) === 'waiting') {
-    return 'It waits for you: allow the address in your account in Hestia, or at home if your computer makes the calls. Then try again.';
+/**
+ * An address that refuses calls from a page. `route` says who calls it, `hestia` or the ID of a linked home: the app
+ * names it for each call. The person has to allow the address once for each route; `ask` puts the question to them.
+ * Libraries take `hestia.proxy.via(route).fetch` as well.
+ */
+export async function askInternet(hestia: Hestia, route: string, address: string): Promise<string> {
+  const { ask, fetch } = hestia.proxy.via(route);
+  if ((await ask(new URL(address).origin)) === 'waiting') {
+    const where = route === 'hestia' ? 'in your account in Hestia' : 'on the pages at home';
+    return `It waits for you: allow the address ${where}. Then try again.`;
   }
-  return read(hestia.proxy.fetch(address));
+  return read(fetch(address));
 }
 
 const mostShown = 2000;

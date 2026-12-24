@@ -8,6 +8,7 @@
   },
   "include": [
     "src/index.ts",
+    "src/noise-worker.ts",
     "../vault/src/index.ts",
     "../protocol/src/index.ts",
     "../noise/src/index.ts"

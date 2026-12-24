@@ -19,7 +19,7 @@ import { approveTarget, endTarget } from 'hestia-sidecar/src/links.ts';
 import { Store } from 'hestia-sidecar/src/store.ts';
 import { noise } from 'hestia-sidecar/src/testing.ts';
 import * as v from 'valibot';
-import { HestiaError } from '../src/index.ts';
+import { HestiaError, type ProxyClient } from '../src/index.ts';
 import { appOrigin, Device, passphrase } from './device.ts';
 
 const api = 'https://api.example.com';
@@ -98,12 +98,6 @@ async function connect(scopes = 'records link proxy'): Promise<Device> {
   };
   return device;
 }
-async function second(): Promise<Device> {
-  const another = await connect();
-  const { code } = await device.hestia.vault.createDeviceCode({ passphrase });
-  await another.hestia.vault.join(code, passphrase);
-  return another;
-}
 /** A home with its program running, linked with the app. */
 async function link(name = 'diimitra') {
   const added = await core.post('/auth/homes', { name }, { Cookie: cookie });
@@ -146,7 +140,7 @@ const causeOf = (work: Promise<unknown>) =>
 
 describe('through Hestia', () => {
   test('an address has to be asked for and approved first', async () => {
-    const { proxy } = device.hestia;
+    const proxy = device.hestia.proxy.via('hestia');
     expect(await causeOf(proxy.fetch(`${api}/v1/models`))).toBe('target_not_approved');
     expect(await proxy.ask(api)).toBe('waiting');
     expect(await causeOf(proxy.fetch(`${api}/v1/models`))).toBe('target_not_approved');
@@ -168,9 +162,9 @@ describe('through Hestia', () => {
   });
 
   test('answers of every kind come as the target gave them', async () => {
-    await device.hestia.proxy.ask(api);
+    await device.hestia.proxy.via('hestia').ask(api);
     await decide('approve', api);
-    const { fetch } = device.hestia.proxy;
+    const { fetch } = device.hestia.proxy.via('hestia');
     internet = () => Response.json({ error: 'its own' }, { status: 401 });
     const refused = await fetch(api);
     expect([refused.status, await refused.json()]).toEqual([401, { error: 'its own' }]);
@@ -188,15 +182,15 @@ describe('through Hestia', () => {
   });
 
   test('a token that ended is renewed once', async () => {
-    await device.hestia.proxy.ask(api);
+    await device.hestia.proxy.via('hestia').ask(api);
     await decide('approve', api);
     // Only the server's clock moves: to the device its token still looks good.
     core.time += 11 * 60_000;
-    expect((await device.hestia.proxy.fetch(api)).status).toBe(200);
+    expect((await device.hestia.proxy.via('hestia').fetch(api)).status).toBe(200);
   });
 
   test('is given up with the reason of the app, before the answer and during it', async () => {
-    await device.hestia.proxy.ask(api);
+    await device.hestia.proxy.via('hestia').ask(api);
     await decide('approve', api);
     let gone = false;
     internet = ({ signal }) => {
@@ -206,33 +200,34 @@ describe('through Hestia', () => {
       return new Promise(() => {});
     };
     const stop = new AbortController();
-    const waiting = device.hestia.proxy.fetch(api, { signal: stop.signal });
+    const waiting = device.hestia.proxy.via('hestia').fetch(api, { signal: stop.signal });
     await until(() => calls.length === 1);
     stop.abort(new Error('enough'));
     expect(waiting).rejects.toThrow('enough');
     await until(() => gone);
   });
 
-  test('is not there without the right, or on a server without it', async () => {
+  test('is not there without the right', async () => {
     const plain = await connect('records link');
     await plain.hestia.vault.join(
       (await device.hestia.vault.createDeviceCode({ passphrase })).code,
       passphrase,
     );
     expect(await plain.hestia.proxy.routes()).toEqual([]);
-    expect(await causeOf(plain.hestia.proxy.fetch(api))).toBe('refused');
-    expect(plain.hestia.proxy.use('hestia')).rejects.toMatchObject({ code: 'refused' });
+    expect(await causeOf(plain.hestia.proxy.via('hestia').fetch(api))).toBe('refused');
     expect(plain.count('/api/v1/proxy')).toBe(0);
   });
 });
 
 // Both ways have the same promises here.
 describe.each(['hestia', 'home'])('redirects, through %s', (way) => {
+  let route: ProxyClient;
   let allow: (origin: string) => Promise<void>;
   beforeEach(async () => {
     const home = way === 'home' ? await link() : undefined;
+    route = device.hestia.proxy.via(home?.id ?? 'hestia');
     allow = async (origin) => {
-      await device.hestia.proxy.ask(origin);
+      await route.ask(origin);
       if (home) approveTarget(home.store, home.link, origin);
       else await decide('approve', origin);
     };
@@ -244,7 +239,7 @@ describe.each(['hestia', 'home'])('redirects, through %s', (way) => {
   test('are followed on the same address, as the standard has it', async () => {
     internet = ({ url }) => (url.pathname === '/there' ? new Response('there') : to('there', 303));
     const headers = { Authorization: 'Bearer a', 'Content-Type': 'text/plain' };
-    const answer = await device.hestia.proxy.fetch(`${api}/a`, {
+    const answer = await route.fetch(`${api}/a`, {
       method: 'POST',
       headers,
       body: 'x',
@@ -253,7 +248,7 @@ describe.each(['hestia', 'home'])('redirects, through %s', (way) => {
     expect(calls[1]).toMatchObject({ method: 'GET', body: null });
     expect(calls[1]?.headers.get('authorization')).toBe('Bearer a');
     internet = () => to(api);
-    expect(await causeOf(device.hestia.proxy.fetch(api))).toBe('refused');
+    expect(await causeOf(route.fetch(api))).toBe('refused');
   });
 
   test('to another address need its approval, and take no key along', async () => {
@@ -263,10 +258,10 @@ describe.each(['hestia', 'home'])('redirects, through %s', (way) => {
       headers: { Authorization: 'Bearer a', 'X-Api-Key': 'b', 'Content-Type': 'text/plain' },
       body: 'x',
     };
-    expect(await causeOf(device.hestia.proxy.fetch(api, options))).toBe('target_not_approved');
+    expect(await causeOf(route.fetch(api, options))).toBe('target_not_approved');
     expect(calls.map(({ url }) => url.origin)).toEqual([api]);
     await allow(other);
-    expect(await (await device.hestia.proxy.fetch(api, options)).text()).toBe('other');
+    expect(await (await route.fetch(api, options)).text()).toBe('other');
     const headers = calls.at(-1)?.headers;
     expect(headers?.get('content-type')).toBe('text/plain');
     expect([headers?.get('authorization'), headers?.get('x-api-key')]).toEqual([null, null]);
@@ -275,25 +270,32 @@ describe.each(['hestia', 'home'])('redirects, through %s', (way) => {
 
   test('are given back or refused if the app says so', async () => {
     internet = () => to(other);
-    const manual = await device.hestia.proxy.fetch(api, { redirect: 'manual' });
+    const manual = await route.fetch(api, { redirect: 'manual' });
     expect([manual.status, manual.headers.get('Location')]).toEqual([302, other]);
-    expect(await causeOf(device.hestia.proxy.fetch(api, { redirect: 'error' }))).toBe('refused');
+    expect(await causeOf(route.fetch(api, { redirect: 'error' }))).toBe('refused');
   });
 });
 
 describe('at home', () => {
-  test('is chosen by itself with the link, and Hestia hears nothing of the calls', async () => {
-    const hestiaRoute = { id: 'hestia', name: 'Hestia', readsTraffic: true, online: true };
-    expect(await device.hestia.proxy.routes()).toEqual([{ ...hestiaRoute, chosen: true }]);
-    // What was approved for Hestia does not hold at home.
-    await device.hestia.proxy.ask(api);
+  const allowAtHestia = async () => {
+    await device.hestia.proxy.via('hestia').ask(api);
     await decide('approve', api);
+  };
+  const allowAtHome = async (home: Awaited<ReturnType<typeof link>>) => {
+    await device.hestia.proxy.via(home.id).ask(api);
+    approveTarget(home.store, home.link, api);
+  };
+
+  test('Hestia hears nothing of the calls, and what it may call does not count', async () => {
+    const hestiaRoute = { id: 'hestia', name: 'Hestia', readsTraffic: true, online: true };
+    expect(await device.hestia.proxy.routes()).toEqual([hestiaRoute]);
+    await allowAtHestia();
     const home = await link();
     expect(await device.hestia.proxy.routes()).toEqual([
-      { id: home.id, name: 'diimitra', readsTraffic: false, online: true, chosen: true },
-      { ...hestiaRoute, chosen: false },
+      { id: home.id, name: 'diimitra', readsTraffic: false, online: true },
+      hestiaRoute,
     ]);
-    const { fetch, ask } = device.hestia.proxy;
+    const { fetch, ask } = device.hestia.proxy.via(home.id);
     expect(await causeOf(fetch(api))).toBe('target_not_approved');
     expect(await ask(api)).toBe('waiting');
     expect(home.store.content.links[0]?.targets).toEqual([{ origin: api, approved: false }]);
@@ -311,66 +313,43 @@ describe('at home', () => {
     expect(await causeOf(fetch('https://router.example'))).toBe('refused');
   });
 
-  test('when the home is away, nothing goes through Hestia instead', async () => {
-    await device.hestia.proxy.ask(api);
-    await decide('approve', api);
-    const home = await link();
+  test('each call goes the way it names, also at the same time', async () => {
+    await allowAtHestia();
+    const [cellar, attic] = [await link('cellar'), await link('attic')];
+    for (const home of [cellar, attic]) await allowAtHome(home);
+    const ways = { hestia: 'hestia', cellar: cellar.id, attic: attic.id };
+    await Promise.all(
+      Object.entries(ways).map(([name, id]) => device.hestia.proxy.via(id).fetch(`${api}/${name}`)),
+    );
+    expect(calls.map(({ from, url }) => `${from} ${url.pathname}`).sort()).toEqual([
+      'attic /attic',
+      'cellar /cellar',
+      'hestia /hestia',
+    ]);
+  });
+
+  test('a way that is away or unknown fails, and nothing goes through another', async () => {
+    await allowAtHestia();
+    const [home, attic] = [await link(), await link('attic')];
+    await allowAtHome(attic);
+    const route = device.hestia.proxy.via(home.id);
     home.line.stop();
     await Bun.sleep(50);
-    expect(await causeOf(device.hestia.proxy.fetch(api))).toBe('home_offline');
-    expect(device.hestia.proxy.ask(api)).rejects.toMatchObject({ code: 'home_offline' });
+    expect(await causeOf(route.fetch(api))).toBe('home_offline');
+    expect(route.ask(api)).rejects.toMatchObject({ code: 'home_offline' });
     await device.hestia.link.remove(home.id);
-    expect(await causeOf(device.hestia.proxy.fetch(api))).toBe('not_linked');
-    expect([device.count('/api/v1/proxy'), calls]).toEqual([0, []]);
-
-    // Only the person changes that.
-    await device.hestia.proxy.use('hestia');
-    expect((await device.hestia.proxy.fetch(api)).status).toBe(200);
-    expect(calls.map(({ from }) => from)).toEqual(['hestia']);
-  });
-
-  test('the choice holds on all devices, and a new link does not change it', async () => {
-    const [cellar, attic] = [await link('cellar'), await link('attic')];
-    const another = await second();
-    const chosen = async (at: Device) =>
-      (await at.hestia.proxy.routes()).filter(({ chosen }) => chosen).map(({ name }) => name);
-    expect(await chosen(another)).toEqual(['cellar']);
-    await device.hestia.proxy.use(attic.id);
-    expect(await chosen(another)).toEqual(['attic']);
-    await another.hestia.proxy.use('hestia');
-    expect(await chosen(device)).toEqual(['Hestia']);
-    await link('garage');
-    expect(await chosen(device)).toEqual(['Hestia']);
-    expect(device.hestia.proxy.use('nobody')).rejects.toMatchObject({ code: 'not_linked' });
-    await device.hestia.link.remove(cellar.id);
-    expect(device.hestia.proxy.use(cellar.id)).rejects.toMatchObject({ code: 'not_linked' });
-    another.hestia.vault.lock();
-  });
-
-  test('a server that holds the choice back, or an old one out, does not get the calls', async () => {
-    await device.hestia.proxy.ask(api);
-    await decide('approve', api);
-    await device.hestia.proxy.use('hestia');
-    const early = await device.raw.records.changes({ since: 0 });
-    const home = await link();
-    await device.hestia.proxy.use(home.id);
-    const usual = device.intercept;
-    const answer = (records: unknown[]) => {
-      device.intercept = (call) =>
-        call.path === '/api/v1/records/get'
-          ? Response.json({ epoch: early.epoch, records })
-          : usual(call);
-    };
-    for (const records of [[null], [early.records[0]], [{ ...early.records[0], rev: 999 }]]) {
-      answer(records);
-      expect(await causeOf(device.hestia.proxy.fetch(api))).not.toBe('worked');
-      expect(device.count('/api/v1/proxy')).toBe(0);
+    for (const id of [home.id, 'nobody', '', 'Hestia']) {
+      expect(await causeOf(device.hestia.proxy.via(id).fetch(api))).toBe('not_linked');
+      expect(device.hestia.proxy.via(id).ask(api)).rejects.toMatchObject({ code: 'not_linked' });
     }
+    expect([device.count('/api/v1/proxy'), calls]).toEqual([0, []]);
   });
 
-  test('needs the vault open', async () => {
-    await link();
+  test('needs the vault open, since the key to the home is in it; Hestia does not', async () => {
+    await allowAtHestia();
+    const home = await link();
     device.hestia.vault.lock();
-    expect(await causeOf(device.hestia.proxy.fetch(api))).toBe('locked');
+    expect((await device.hestia.proxy.via('hestia').fetch(api)).status).toBe(200);
+    expect(await causeOf(device.hestia.proxy.via(home.id).fetch(api))).toBe('locked');
   });
 });

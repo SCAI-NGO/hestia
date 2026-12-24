@@ -10,7 +10,7 @@ pnpm --silent --filter hestia-client pack-file
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cp packages/client/dist/hestia-client-*.tgz "$work/hestia-client.tgz"
-cp tools/package-check/app.ts "$work/app.ts"
+cp tools/package-check/*.ts "$work/"
 version() { node -p "require('./$1/node_modules/$2/package.json').version"; }
 vite=$(version examples/notes vite)
 typescript=$(version . typescript)
@@ -19,7 +19,7 @@ echo '{ "private": true, "type": "module" }' > package.json
 npm install --silent --no-audit --no-fund ./hestia-client.tgz "vite@$vite" "typescript@$typescript"
 # Without skipLibCheck, so that our own types are checked too. Nothing of Bun or Node is there.
 npx tsc --noEmit --strict --exactOptionalPropertyTypes --module esnext --moduleResolution bundler \
-  --target es2023 --lib es2023,dom,dom.iterable --types '' app.ts
+  --target es2023 --lib es2023,dom,dom.iterable --types '' app.ts worker.ts
 cat > vite.config.js <<'JS'
 export default { build: { lib: { entry: 'app.ts', formats: ['es'], fileName: 'app' } } };
 JS

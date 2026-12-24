@@ -9,10 +9,13 @@ import {
   unpack,
 } from './link.ts';
 
-/** What the encryption offers, as hestia-noise does. */
+/**
+ * What the encryption offers, as hestia-noise does. One that runs elsewhere answers later, but always in the order of
+ * the calls: both directions count their messages. It may keep what it is given.
+ */
 export interface SealedChannel {
-  seal(plain: Uint8Array): Uint8Array;
-  open(sealed: Uint8Array): Uint8Array;
+  seal(plain: Uint8Array): Uint8Array | Promise<Uint8Array>;
+  open(sealed: Uint8Array): Uint8Array | Promise<Uint8Array>;
   free(): void;
 }
 
@@ -33,6 +36,11 @@ interface Stream {
   taken: number;
 }
 
+/** The most that Noise puts into one message. */
+export const sealedBytes = 65_535;
+/** What may wait for a busy encryption: several times what an honest side sends without new credit. */
+const openingBytes = 4 * linkLimits.connectionCredit;
+
 /** Credit goes back in portions, or there would be a message for every message. */
 const reportAt = linkLimits.streamCredit / 4;
 
@@ -50,6 +58,9 @@ export class Mux {
   readonly #waiters = new Set<() => void>();
   #credit: number = linkLimits.connectionCredit;
   #arrived = 0;
+  /** Bytes that have come and are not open yet. */
+  #opening = 0;
+  #closed = false;
   #ended = false;
 
   constructor(options: {
@@ -74,7 +85,12 @@ export class Mux {
     return this.#ended;
   }
 
+  /** If it has ended meanwhile, the handler hears so, but not before this returns. */
   add(stream: number, handler: StreamHandler): void {
+    if (this.#ended) {
+      queueMicrotask(() => handler.lost());
+      return;
+    }
     this.#streams.set(stream, {
       handler,
       credit: linkLimits.streamCredit,
@@ -91,7 +107,18 @@ export class Mux {
 
   /** For everything but content. */
   post(type: FrameType, stream: number, payload: Uint8Array = new Uint8Array()): void {
-    if (!this.#ended) this.#send(this.#channel.seal(pack(type, stream, payload)));
+    if (this.#ended) return;
+    const sealed = this.#channel.seal(pack(type, stream, payload));
+    if (!(sealed instanceof Promise)) {
+      this.#send(sealed);
+      return;
+    }
+    sealed.then(
+      (message) => {
+        if (!this.#ended) this.#send(message);
+      },
+      () => this.end(),
+    );
   }
 
   /**
@@ -146,11 +173,36 @@ export class Mux {
   /** Anything wrong with the message ends the connection. */
   receive(sealed: Uint8Array): void {
     if (this.#ended) return;
+    const { length } = sealed;
+    if (length > sealedBytes || this.#opening + length > openingBytes) {
+      this.end();
+      return;
+    }
     try {
-      this.#take(this.#channel.open(sealed));
+      const plain = this.#channel.open(sealed);
+      if (plain instanceof Promise) void this.#takeLater(plain, length);
+      else this.#take(plain);
     } catch {
       this.end();
     }
+  }
+
+  async #takeLater(opening: Promise<Uint8Array>, length: number): Promise<void> {
+    this.#opening += length;
+    try {
+      const plain = await opening;
+      if (!this.#ended) this.#take(plain);
+    } catch {
+      this.end();
+    }
+    this.#opening -= length;
+    if (this.#closed) this.closed();
+  }
+
+  /** Nothing more will come. What has come is still read, such as the end of an answer, and then it ends. */
+  closed(): void {
+    this.#closed = true;
+    if (this.#opening === 0) this.end();
   }
 
   end(): void {

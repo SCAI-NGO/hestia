@@ -21,6 +21,7 @@ export async function everything(store: TokenStore, file: Blob): Promise<unknown
     scopes: ['records', 'blobs'],
     collections: ['notes'],
     store,
+    linkWorker: () => new Worker(new URL('./worker.ts', import.meta.url)),
   });
   if ((await hestia.completeSignIn()) === 'declined') await hestia.signIn();
   const { vault, records, blobs } = hestia;

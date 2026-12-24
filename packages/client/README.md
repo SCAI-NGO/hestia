@@ -84,7 +84,7 @@ createHestia({
 });
 ```
 
-It must give exactly what Argon2id gives: anything weaker makes the passphrase easy to guess, and a device can't be unlocked with one after being locked with the other. `test-vectors.json` in [`hestia-vault`](../vault) has an example to check against. Files (`blobs`) and services at home (`link`) use WebAssembly for other things and need the policy in any case.
+It must give exactly what Argon2id gives: anything weaker makes the passphrase easy to guess, and a device can't be unlocked with one after being locked with the other. `test-vectors.json` in [`hestia-vault`](../vault) has an example to check against. Services at home have [a way of their own](#without-webassembly-on-the-page). Only files (`blobs`) need the policy in any case.
 
 What lies behind this, and what to look out for in a client of your own: [Client security](../../docs/client-security.md).
 
@@ -186,22 +186,59 @@ Ask by class, never by name. What the person has entered as an address is the sa
 - **The official libraries** of OpenAI, Ollama (`ollama/browser`) and MCP run unchanged this way, streaming and giving up included. Those of MCP bring Zod, which tries to make code from text; if your policy forbids that, load a module with `config({ jitless: true })` from `zod` before them, or the browser reports each try.
 - **The app can do whatever the service lets it do.** With Ollama this includes deleting models. The person decides at home which services an app gets.
 
-## Calls to the internet
+### Without WebAssembly on the page
 
-Many APIs do not answer a web page. With the right `proxy`, Hestia calls them for the app; with `link`, the person's own computer does. Ask for both, and people can choose. If a provider does answer browsers, call it directly.
+The encryption of the home link is WebAssembly, so the page needs `'wasm-unsafe-eval'` in its `script-src`. If yours should not have it, start a worker with a policy of its own and hand it in:
 
 ```ts
-if ((await hestia.proxy.ask('https://api.example.com')) === 'waiting') {
-  // The person has to allow it, in Hestia or at home. Tell them, and try again later.
-}
-const answer = await hestia.proxy.fetch('https://api.example.com/v1/models', { headers });
+// worker.ts
+import { serveNoise } from 'hestia-client/noise-worker';
+
+serveNoise(); // at once, not after an `await`
 ```
 
-- **`proxy.fetch`** behaves as the browser's own, for any `https` address the person has allowed, so libraries can take it. A request holds 64 MiB at most, an answer streams. Cookies are not sent. There are no WebSockets.
-- **`proxy.routes()`** says who can make the calls and which one is `chosen`. `readsTraffic` is true for Hestia: **it sees everything, keys included.** Show that to people.
-- **The first home the app is linked with makes the calls from then on,** for all devices. `proxy.use(id)` changes it.
-- **There is no way back by itself.** If the chosen home is away, `fetch` fails with `home_offline`; if its link was removed, with `not_linked`. Only `use` leads to Hestia again. Ask the person first.
-- **Allowed is allowed there:** Hestia and the home each have their own list, so ask again after a change.
+```ts
+// On the page. With Trusted Types, the address comes from a policy of yours.
+const worker = new Worker(policy.createScriptURL('/worker.js'), { type: 'module' });
+
+createHestia({
+  // …
+  linkWorker: () => worker,
+});
+```
+
+| | `Content-Security-Policy` |
+|---|---|
+| The page | `script-src 'self'; worker-src 'self'`, and `require-trusted-types-for 'script'` if you like. The SDK needs no policy of its own. |
+| The answer that brings `worker.js` | `default-src 'none'; script-src 'self' 'wasm-unsafe-eval'` |
+
+- **The worker needs an address of its own.** One made from a `blob:` or `data:` address takes over the page's policy, and WebAssembly is refused again.
+- **It needs no network.** The page keeps the connection, and gives the worker one message at a time to seal or to open. So leave `connect-src` out.
+- **It may do other work too,** such as `stretch`. `serveNoise` leaves messages alone that are not its own, and your listener should do the same with those that have `hestiaNoise`. While the worker is busy with something else, the home link waits. After ten seconds without a sign the connection is given up (`unreachable`), and the next request opens a new one.
+- **`linkWorker` is asked for each connection.** Give the same worker each time, or a new one if yours has died. Starting and ending it is up to you.
+
+## Calls to the internet
+
+Many APIs do not answer a web page. With the right `proxy`, Hestia calls them for the app; with `link`, the person's own computer does. **The app says for each call who makes it.** If a provider does answer browsers, call it directly.
+
+```ts
+const routes = await hestia.proxy.routes();
+// [{ id: 'k3…', name: 'Cellar', readsTraffic: false, online: true },
+//  { id: 'hestia', name: 'Hestia', readsTraffic: true, online: true }]
+
+const { ask, fetch } = hestia.proxy.via('hestia'); // or via(home.id)
+if ((await ask('https://api.example.com')) === 'waiting') {
+  // The person has to allow it, in Hestia or at home. Tell them, and try again later.
+}
+const answer = await fetch('https://api.example.com/v1/models', { headers });
+```
+
+- **`via(id)`** takes `'hestia'` or the ID of a linked home, and gives an `ask` and a `fetch` for this route. Nothing is asked of the server yet, so call it as often as you like.
+- **`fetch`** behaves as the browser's own, for any `https` address the person has allowed, so libraries can take it: `new OpenAI({ fetch: hestia.proxy.via(id).fetch, … })`. A request holds 64 MiB at most, an answer streams. Cookies are not sent. There are no WebSockets.
+- **`routes()`** says who can make calls. `readsTraffic` is true for Hestia: **it sees everything, keys included.** Show that to people, and let them decide. Hestia is missing without the right `proxy` or if the server has its proxy switched off.
+- **There is no default and no way round.** If the home is away, the call fails with `home_offline`; if its link was removed, with `not_linked`. Do not try `'hestia'` then by yourself: ask the person first.
+- **The SDK remembers no choice.** If yours has one, keep it in an encrypted record. When the record or the home is missing, ask again rather than take whatever `routes()` still offers: a server can hide both.
+- **Allowed is allowed there:** Hestia and the home each have their own list, so `ask` each route you use.
 - **A redirect** is followed if the new address is allowed too. To another origin only harmless headers go along, so no key does.
 
 ## Limits
@@ -244,7 +281,7 @@ Everything the package throws on purpose is a `HestiaError`; `message` can be sh
 | `key_changed` | This device was removed | `join` or `restore` |
 | `other_vault` | The key here is for other data: somebody else is signed in, or the server is a new one | Ask whose vault it is; see [Whose data it is](#whose-data-it-is) |
 | `home_offline` | The computer at home is off, or its program is not running | Say so; try again later |
-| `target_not_approved` | The person has not allowed this address yet | `proxy.ask`, and tell them where to allow it |
+| `target_not_approved` | The person has not allowed this address yet | `ask` of the same route, and tell them where to allow it |
 | `not_linked` | The link was deleted at home, or this service was taken out of it | Offer to link again |
 | `unreadable` | A file that was changed or damaged | Tell the person |
 | `refused` | Anything else, also an answer that does not fit what was asked; the message says why | Usually a mistake in the app, or the wrong address |
@@ -259,7 +296,7 @@ A browser does not tell an app why it hides an answer. An address where somethin
 
 - **It does not merge or queue.** It reports a conflict; it does not solve it, and it has no offline mode.
 - **It cannot promise that signing out reaches the server.** `signOut()` forgets the tokens in this browser and ends the access on the server, but waits for it for five seconds at most. If the server was away, a copy of the tokens made earlier would keep working until the person removes the app on Hestia's page.
-- **It cannot protect an unlocked page from its own scripts.** A script that gets in can read what the app can read. Load none you don't trust, and set a strict Content Security Policy. Argon2 and the home link need `'wasm-unsafe-eval'` in it, which allows WebAssembly but not `eval`.
+- **It cannot protect an unlocked page from its own scripts.** A script that gets in can read what the app can read. Load none you don't trust, and set a strict Content Security Policy. Argon2, files and the home link need `'wasm-unsafe-eval'` in it, which allows WebAssembly but not `eval`; Argon2 and the home link can also run in [a worker](#without-webassembly-on-the-page).
 
 ## What lies on the device
 

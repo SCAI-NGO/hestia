@@ -33,39 +33,12 @@ let loading: Promise<Noise> | undefined;
 
 /** Compiles the module at the first call. A page with a Content Security Policy must allow `'wasm-unsafe-eval'`. */
 export function loadNoise(): Promise<Noise> {
-  loading ??= load().catch((error) => {
-    loading = undefined;
-    throw error;
-  });
+  // Only here, so that an app without a home link never loads it.
+  loading ??= import('./load.ts')
+    .then(({ load }) => load())
+    .catch((error) => {
+      loading = undefined;
+      throw error;
+    });
   return loading;
-}
-
-async function load(): Promise<Noise> {
-  // Only here, so that an app without a home link never loads them.
-  const [{ wasm }, { default: init, Handshake: Snow }] = await Promise.all([
-    import('./module.ts'),
-    import('./bindings.js'),
-  ]);
-  await init({ module_or_path: Uint8Array.from(atob(wasm), (char) => char.charCodeAt(0)) });
-
-  const start = (initiator: boolean, key: Uint8Array, prologue: Uint8Array): Handshake => {
-    const snow = new Snow(initiator, key, prologue);
-    return {
-      write: () => snow.write(new Uint8Array()),
-      read: (message) => void snow.read(message),
-      free: () => snow.free(),
-      finish() {
-        const transport = snow.into_transport();
-        return {
-          seal: (plain) => transport.write(plain),
-          open: (sealed) => transport.read(sealed),
-          free: () => transport.free(),
-        };
-      },
-    };
-  };
-  return {
-    initiator: (key, prologue) => start(true, key, prologue),
-    responder: (key, prologue) => start(false, key, prologue),
-  };
 }

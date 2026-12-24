@@ -104,15 +104,23 @@ export class Home {
   }
 }
 
-/** With the policy that docs and README of the SDK ask an app with a home link to have, and nothing beyond. */
+const connect = 'connect-src http://localhost:* ws://localhost:*; img-src data:';
+/** What docs and README of the SDK ask an app with a home link to have, and nothing beyond. */
+const policies = {
+  '/': `default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; ${connect}`,
+  // Without WebAssembly on the page, and with Trusted Types: a worker with a policy of its own does it, without network.
+  '/strict': `default-src 'none'; script-src 'self'; worker-src 'self'; ${connect}; require-trusted-types-for 'script'; trusted-types lamps`,
+  '/worker.js': "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'",
+} as const;
+
 function serveApp(): Promise<Server> {
   const server = createServer((request, response) => {
     const { pathname } = new URL(request.url ?? '/', 'http://localhost');
     response.setHeader(
       'Content-Security-Policy',
-      "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src http://localhost:* ws://localhost:*; img-src data:",
+      policies[pathname as keyof typeof policies] ?? policies['/'],
     );
-    if (pathname === '/') {
+    if (pathname === '/' || pathname === '/strict') {
       response.setHeader('Content-Type', 'text/html');
       response.end(
         '<!doctype html><link rel="icon" href="data:,"><title>Lamps</title><script type="module" src="/app.js"></script>',

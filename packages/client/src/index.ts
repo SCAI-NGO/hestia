@@ -24,7 +24,7 @@ export type { OnChange } from './events.ts';
 export { HestiaError, type HestiaErrorCode } from './http.ts';
 export type { Home, Link, Service } from './link/links.ts';
 export type { SignInResult } from './oauth.ts';
-export type { CorsProxy, ProxyRoute } from './proxy.ts';
+export type { CorsProxy, ProxyClient, ProxyRoute } from './proxy.ts';
 export type { Changes, Head, OpenedRecord, RecordRef, Records, Write, Written } from './records.ts';
 export type { TokenStore } from './store.ts';
 export { readDeviceCode, type Vault } from './vault.ts';

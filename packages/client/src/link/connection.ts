@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { Handshake } from 'hestia-noise';
 import {
   type LinkSecret,
   linkPrologue,
   Mux,
   RelayClose,
   relayReady,
+  type SealedChannel,
   type StreamHandler,
+  sealedBytes,
 } from 'hestia-protocol';
 import { HestiaError } from '../http.ts';
 import type { Tokens } from '../oauth.ts';
+import { inWorker, onPage, type Shake } from './noise.ts';
 
 /** In milliseconds. An object, so that a test need not wait for an hour. */
 export const linkTimes = {
@@ -21,6 +23,8 @@ export const linkTimes = {
   age: 60 * 60_000,
   /** How long before the end of a token the relay gets the next. */
   renewal: 30_000,
+  /** How long a worker may think about one message. It may be stretching a passphrase at the moment. */
+  worker: 10_000,
 };
 
 export const offline = () =>
@@ -32,12 +36,16 @@ export const notLinked = () =>
   new HestiaError('not_linked', 'At home, this app is not linked any more. Link it again.');
 const lost = () => new HestiaError('unreachable', 'The connection to your home broke off.');
 
+export type LinkWorker = () => Worker | Promise<Worker>;
+
 export interface Opening {
   /** The relay's address, `wss://…`. */
   url: string;
   /** The home, as the server calls it. */
   home: string;
   secret: LinkSecret;
+  /** Where the encryption runs, if not on the page. */
+  worker: LinkWorker | undefined;
   access: () => Promise<Tokens>;
   renew: (stale: Tokens) => Promise<Tokens>;
   onEnd: () => void;
@@ -57,12 +65,17 @@ export class LinkConnection {
   #renewal: ReturnType<typeof setTimeout> | undefined;
 
   /** Once hands are shaken. */
-  constructor(socket: WebSocket, handshake: Handshake, tokens: Tokens, { access, onEnd }: Opening) {
+  constructor(
+    socket: WebSocket,
+    channel: SealedChannel,
+    tokens: Tokens,
+    { access, onEnd }: Opening,
+  ) {
     this.#socket = socket;
     this.#access = access;
     this.#onEnd = onEnd;
     this.mux = new Mux({
-      channel: handshake.finish(),
+      channel,
       send: (sealed) => {
         // Between the other side's goodbye and `onclose` a browser would only complain.
         if (this.#open) socket.send(new Uint8Array(sealed));
@@ -73,7 +86,7 @@ export class LinkConnection {
       this.#heard();
       if (typeof data !== 'string') this.mux.receive(new Uint8Array(data as ArrayBuffer));
     };
-    socket.onclose = () => this.end();
+    socket.onclose = () => this.mux.closed();
     this.#heard();
     this.#rest();
     this.#renewAfter(tokens);
@@ -81,15 +94,16 @@ export class LinkConnection {
 
   /** Throws a HestiaError that says why it did not work. */
   static async open(opening: Opening): Promise<LinkConnection> {
-    const { loadNoise } = await import('hestia-noise');
-    const noise = await loadNoise();
+    const { worker } = opening;
+    const shake = () => (worker ? inWorker(worker, linkTimes.worker) : onPage());
     const tokens = await opening.access();
     try {
-      return await attempt(opening, noise, tokens);
+      return await attempt(opening, await shake(), tokens);
     } catch (error) {
       // Ended early, or this device's clock is behind. Once only, as for every other request.
       if (!(error instanceof HestiaError) || error.code !== 'signed_out') throw error;
-      return attempt(opening, noise, await opening.renew(tokens));
+      const fresh = await opening.renew(tokens);
+      return attempt(opening, await shake(), fresh);
     }
   }
 
@@ -166,46 +180,71 @@ export class LinkConnection {
   }
 }
 
-function attempt(
-  opening: Opening,
-  noise: Awaited<ReturnType<typeof import('hestia-noise').loadNoise>>,
-  tokens: Tokens,
-): Promise<LinkConnection> {
+/** What may come while a worker still looks at the home's answer. An honest home has nothing to say before it is asked. */
+const earlyAtMost = 16;
+
+function attempt(opening: Opening, shake: Shake, tokens: Tokens): Promise<LinkConnection> {
   const { url, home, secret } = opening;
   return new Promise((resolve, reject) => {
     const socket = new WebSocket(url);
     socket.binaryType = 'arraybuffer';
-    let handshake: Handshake | undefined;
-    const fail = (error: HestiaError) => {
+    let state: 'waiting' | 'greeting' | 'asked' | 'answered' | 'over' = 'waiting';
+    const early: Uint8Array[] = [];
+    const fail = (error: unknown) => {
+      if (state === 'over') return;
+      state = 'over';
+      reject(error);
       clearTimeout(limit);
       socket.onclose = null;
       socket.onmessage = null;
       socket.close();
-      handshake?.free();
-      handshake = undefined;
-      reject(error);
+      shake.free();
     };
     const limit = setTimeout(() => fail(lost()), linkTimes.opening);
+    const isOver = () => state === 'over';
+
+    const greet = async () => {
+      state = 'greeting';
+      const hello = await shake.greet(secret.key, linkPrologue(secret.homeId, secret.linkId));
+      if (isOver()) return;
+      state = 'asked';
+      socket.send(Uint8Array.of(...secret.linkId, ...hello));
+    };
+    const finish = async (answer: Uint8Array) => {
+      state = 'answered';
+      const channel = await shake.answered(answer);
+      if (isOver()) return channel?.free();
+      if (!channel) return fail(notLinked());
+      // It may be closing, and `onclose` is still to come.
+      if (socket.readyState !== WebSocket.OPEN) {
+        channel.free();
+        return fail(lost());
+      }
+      state = 'over';
+      clearTimeout(limit);
+      const connection = new LinkConnection(socket, channel, tokens, opening);
+      for (const message of early) connection.mux.receive(message);
+      resolve(connection);
+    };
+
     socket.onopen = () => socket.send(JSON.stringify({ token: tokens.accessToken, home }));
-    socket.onclose = ({ code }) => fail(reasonOf(code, handshake !== undefined));
+    socket.onclose = ({ code }) => fail(reasonOf(code, state === 'asked'));
     socket.onmessage = ({ data }) => {
-      if (data === relayReady) {
-        handshake = noise.initiator(secret.key, linkPrologue(secret.homeId, secret.linkId));
-        socket.send(Uint8Array.of(...secret.linkId, ...handshake.write()));
-      } else if (typeof data !== 'string' && handshake) {
-        try {
-          handshake.read(new Uint8Array(data as ArrayBuffer));
-        } catch {
-          return fail(notLinked());
-        }
-        clearTimeout(limit);
-        resolve(new LinkConnection(socket, handshake, tokens, opening));
+      if (typeof data === 'string') {
+        if (data === relayReady && state === 'waiting') greet().catch(fail);
+        return;
+      }
+      const message = new Uint8Array(data as ArrayBuffer);
+      if (state === 'asked') finish(message).catch(fail);
+      else if (state === 'answered') {
+        early.push(message);
+        if (early.length > earlyAtMost || message.length > sealedBytes) fail(lost());
       }
     };
   });
 }
 
-/** `asked`: the relay has let us through, so it is the program at home that hung up. */
+/** `asked`: the program at home was greeted and has hung up instead of an answer. */
 function reasonOf(code: number, asked: boolean): HestiaError {
   if (code === RelayClose.refused) {
     return new HestiaError('signed_out', 'You are not connected. Connect again.');

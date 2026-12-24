@@ -7,7 +7,7 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc && tsc -p home",
-    "build": "bun build home/app.ts --target browser --splitting --outdir home/dist",
+    "build": "bun build home/app.ts home/worker.ts --target browser --splitting --outdir home/dist",
     "e2e": "playwright test"
   },
   "devDependencies": {
@@ -16,6 +16,7 @@
     "@modelcontextprotocol/server": "2.6.0",
     "@playwright/test": "1.66.1",
     "@types/node": "26.6.12",
+    "hash-wasm": "4.13.0",
     "hestia-client": "workspace:*",
     "ollama": "0.6.4",
     "openai": "7.82.1",

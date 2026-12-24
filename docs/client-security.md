@@ -73,11 +73,12 @@ The exact bytes are in the [format of `hestia-vault`](../packages/vault/README.m
 - [ ] The link's key is stored encrypted and never shown again. Without the unlocked app there is no connection.
 - [ ] The connection is never replaced by another way without the person's say, least of all by one the server can read.
 - [ ] After a lost device you suggest a new link.
+- [ ] If the encryption runs in a worker, it is one you serve yourself, with no right to the network. It sees the link's key and everything that is said.
 
 **Calls to the internet**
 
 - [ ] You call a provider directly where it lets you, and tell people when Hestia's proxy will read along.
-- [ ] Once the person's own computer makes the calls, they never go to Hestia's proxy without the person's say, not even while it is away. The choice is stored encrypted, and a device refuses an older one than it has seen.
+- [ ] Every call names who makes it. What the person wants made by their own computer never goes to Hestia's proxy without their say, not even while it is away. **The SDK does not keep this choice for you:** store it in an encrypted record, and if it or the home is missing, ask instead of taking Hestia. A server can hide a record or bring back an older one.
 - [ ] A redirect to another origin takes no keys along, neither the provider's nor Hestia's.
 
 **The app around it**

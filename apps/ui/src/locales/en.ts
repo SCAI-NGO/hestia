@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+/** What the shared parts say. The other files here say the same in other languages. */
+export default {
+  tryAgain: 'Try again',
+  cancel: 'Cancel',
+  keep: 'Keep',
+  remove: 'Remove',
+  removeAsk: 'Remove…',
+  removeOne: 'Remove {{name}}',
+  copy: 'Copy',
+  copied: 'Copied',
+  done: 'Done',
+  save: 'Save',
+  oneMoment: 'One moment…',
+  cannotOpen: 'This page could not be opened',
+  preferences: {
+    title: 'Language and colours',
+    where: 'Kept in this browser only.',
+    language: 'Language',
+    browser: 'As the browser: {{language}}',
+    colours: 'Colours',
+    system: 'As the system',
+    dark: 'Dark',
+    light: 'Light',
+    darkThemes: 'When it is dark',
+    lightThemes: 'When it is light',
+  },
+  notes: {
+    red: 'Not safe:',
+    amber: 'Could be stricter:',
+    how: 'How to close it',
+  },
+  qrCode: 'QR code of the text below',
+  targets: {
+    allowed: 'Allowed',
+    asks: 'The app asks for this',
+    refuse: 'Refuse',
+    refuseOne: 'Refuse {{address}}',
+    allow: 'Allow',
+    allowOne: 'Allow {{address}}',
+    askEach: 'Ask me for each address',
+    askEachFor: 'Ask again for {{app}}',
+    any: 'Allow any address…',
+    anyFor: 'Allow any address for {{app}}',
+    anyMeans:
+      'The app can then call every address on the internet without asking you. A mistake in it could send what it knows to anyone.',
+    allowAll: 'Allow all',
+  },
+  errors: {
+    unreachable: 'The server cannot be reached. Try again in a moment.',
+    unexpected_answer: 'The server did not answer as expected. Try again in a moment.',
+    internal: 'Something went wrong. Reload the page and try again.',
+  },
+};

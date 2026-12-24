@@ -4,12 +4,13 @@
 @import "@fontsource/ibm-plex-sans/500.css";
 @import "@fontsource/ibm-plex-sans/700.css";
 @import "@fontsource/ibm-plex-mono/400.css";
+@import "./themes.css";
 
 /* The shapes in this folder, since Tailwind looks for its classes only where the pages are. */
 @source ".";
 
 /* Kumbukumbu's tokens under their own names (web/src/index.css, commit 6f81632): its default schemes, "kumbu" for dark
-   systems and "catppuccin-latte" for light ones. */
+   systems and "catppuccin-latte" for light ones, until theme.ts sets the one that was chosen. */
 :root {
   color-scheme: dark;
   --bg: #111113;

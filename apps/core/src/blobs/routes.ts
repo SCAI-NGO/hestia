@@ -6,11 +6,12 @@ import type { AppDeps, AppEnv } from '../app.ts';
 import type { AccessEnv } from '../http/bearer.ts';
 import { ApiError } from '../http/errors.ts';
 import { readRequest, sizeLimit } from '../http/request.ts';
+import { roomOf } from '../storage/room.ts';
 import type { BlobScope } from './store.ts';
 
 /** Files of an app, under `/api/v1/blobs`: sent in parts, given out whole or in part. */
 export function blobRoutes(
-  { config, blobs }: Pick<AppDeps, 'config' | 'blobs'>,
+  { config, control, blobs }: Pick<AppDeps, 'config' | 'control' | 'blobs'>,
   requireBlobs: MiddlewareHandler<AccessEnv>,
 ): Hono<AppEnv & AccessEnv> {
   const app = new Hono<AppEnv & AccessEnv>();
@@ -22,6 +23,8 @@ export function blobRoutes(
     space: access.spaceId,
     domain: access.domain,
   });
+  const roomFor = (c: Context<AppEnv & AccessEnv>) =>
+    roomOf({ config, control }, c.var.access.userId);
   const checkId = (value: string | undefined) => {
     const id = v.safeParse(BlobId, value);
     if (id.success) return id.output;
@@ -35,7 +38,7 @@ export function blobRoutes(
       const most = config.maxBlobBytes;
       throw new ApiError(413, 'too_large', `This server takes blobs of up to ${most} bytes.`);
     }
-    return c.json({ received: await blobs.start(scopeOf(c), id, size) });
+    return c.json({ received: await blobs.start(scopeOf(c), id, size, roomFor(c)) });
   });
 
   app.patch('/:id', async (c) => {
@@ -47,7 +50,7 @@ export function blobRoutes(
     // Whole before the file is touched, so that a slow or broken line holds up nobody and leaves no half a part.
     const part = new Uint8Array(await c.req.arrayBuffer());
     if (part.length === 0) throw new ApiError(400, 'bad_request', 'The part is empty.');
-    return c.json({ received: await blobs.add(scopeOf(c), id, Number(offset), part) });
+    return c.json({ received: await blobs.add(scopeOf(c), id, Number(offset), part, roomFor(c)) });
   });
 
   app.post('/:id/commit', async (c) => {

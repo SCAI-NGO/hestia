@@ -62,6 +62,8 @@ describe('the rest', () => {
       brandName: 'Hestia',
       behindProxy: false,
       maxBlobBytes: 1_073_741_824,
+      spaceLimitBytes: undefined,
+      diskReserveBytes: 268_435_456,
       homeLink: true,
       proxy: true,
       group: false,
@@ -69,6 +71,20 @@ describe('the rest', () => {
       metricsAt: undefined,
       version: `${versionTxt.trim()}-source`,
     });
+  });
+
+  test('takes only whole numbers of bytes for the limits', () => {
+    const both = { HESTIA_SPACE_LIMIT_BYTES: '5000', HESTIA_DISK_RESERVE_BYTES: '0' };
+    expect(loadConfig({ ...url, ...both })).toMatchObject({
+      spaceLimitBytes: 5000,
+      diskReserveBytes: 0,
+    });
+    for (const name of ['HESTIA_SPACE_LIMIT_BYTES', 'HESTIA_DISK_RESERVE_BYTES']) {
+      for (const value of ['10GB', '-1', '1.5']) {
+        expect(() => loadConfig({ ...url, [name]: value })).toThrow(name);
+      }
+    }
+    expect(() => loadConfig({ ...url, HESTIA_SPACE_LIMIT_BYTES: '0' })).toThrow('LIMIT');
   });
 
   test('refuses a word it does not know for the home link', () =>

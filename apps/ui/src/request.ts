@@ -2,7 +2,7 @@
 import { ErrorBody } from 'hestia-protocol';
 import * as v from 'valibot';
 
-/** Why something did not work: `code` for the page, `message` for the person. */
+/** Why something did not work: `code` for the page, `message` for the person, once `asFailure` has translated it. */
 export class Failure extends Error {
   readonly code: string;
 
@@ -10,13 +10,6 @@ export class Failure extends Error {
     super(message);
     this.code = code;
   }
-}
-
-/** What to tell the person. An error nobody expected goes to the console, as its message is not for them. */
-export function asFailure(error: unknown): Failure {
-  if (error instanceof Failure) return error;
-  console.error(error);
-  return new Failure('internal', 'Something went wrong. Reload the page and try again.');
 }
 
 export async function request(path: string, init?: RequestInit): Promise<Response> {
@@ -32,7 +25,10 @@ export async function request(path: string, init?: RequestInit): Promise<Respons
   // A proxy in front answers in its own words when the server is down.
   const body = v.safeParse(ErrorBody, await response.json().catch(() => undefined));
   if (body.success) throw new Failure(body.output.error.code, body.output.error.message);
-  throw new Failure('unreachable', 'The server did not answer as expected. Try again in a moment.');
+  throw new Failure(
+    'unexpected_answer',
+    'The server did not answer as expected. Try again in a moment.',
+  );
 }
 
 export function post(path: string, body: object = {}): Promise<Response> {

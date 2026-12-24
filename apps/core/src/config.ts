@@ -10,6 +10,10 @@ export interface Config {
   readonly behindProxy: boolean;
   /** The largest blob an app may store. */
   readonly maxBlobBytes: number;
+  /** What one person may store, unless an admin says otherwise. Undefined: as much as there is. */
+  readonly spaceLimitBytes: number | undefined;
+  /** What stays free on the disk, so that deleting, signing in and the server itself go on. 0: not looked at. */
+  readonly diskReserveBytes: number;
   readonly homeLink: boolean;
   readonly proxy: boolean;
   /** Whether several people share this server: invitations, and a page for its admins. */
@@ -45,6 +49,15 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     throw new Error('HESTIA_MAX_BLOB_BYTES must be a number of bytes, such as 1073741824');
   }
 
+  const spaceLimit = read('HESTIA_SPACE_LIMIT_BYTES');
+  if (spaceLimit !== undefined && !/^[1-9]\d{0,14}$/.test(spaceLimit)) {
+    throw new Error('HESTIA_SPACE_LIMIT_BYTES must be a number of bytes, such as 10000000000');
+  }
+  const diskReserve = read('HESTIA_DISK_RESERVE_BYTES') ?? String(256 * 1024 ** 2);
+  if (!/^\d{1,15}$/.test(diskReserve)) {
+    throw new Error('HESTIA_DISK_RESERVE_BYTES must be a number of bytes, such as 268435456');
+  }
+
   const homeLink = read('HESTIA_HOME_LINK') ?? 'on';
   if (homeLink !== 'on' && homeLink !== 'off') {
     throw new Error('HESTIA_HOME_LINK must be "on" or "off"');
@@ -67,6 +80,8 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     brandName: read('HESTIA_BRAND_NAME') ?? 'Hestia',
     behindProxy: behindProxy === 'true',
     maxBlobBytes: Number(maxBlobBytes),
+    spaceLimitBytes: spaceLimit === undefined ? undefined : Number(spaceLimit),
+    diskReserveBytes: Number(diskReserve),
     homeLink: homeLink === 'on',
     proxy: proxy === 'on',
     group: group === 'on',

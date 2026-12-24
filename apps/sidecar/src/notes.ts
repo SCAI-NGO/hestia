@@ -17,14 +17,6 @@ export function securityNotes(store: Store, { plainHttp, inContainer }: Setup): 
     notes.push({
       id: 'plain_http',
       degree: 'red',
-      what: 'These pages can be opened from your network without HTTPS.',
-      why: 'Other devices in the network can read along: your password, and the codes that let an app in. With those, somebody can use your services.',
-      steps: [
-        'Remove HESTIA_SIDECAR_PLAIN_HTTP from the settings of this program and restart it.',
-        'Open these pages with https:// and port 7443 from now on.',
-        'Change your password here, since it may have been read.',
-        'Delete the apps you linked in the meantime and link them again, for the same reason.',
-      ],
     });
   }
   const free = links.filter(({ targets }) => targets.some(({ origin }) => origin === anyTarget));
@@ -32,12 +24,7 @@ export function securityNotes(store: Store, { plainHttp, inContainer }: Setup): 
     notes.push({
       id: 'proxy_any',
       degree: 'red',
-      what: `${free.map(({ name }) => `"${name}"`).join(', ')} may call any address on the internet through this computer.`,
-      why: 'A mistake in the app, or something it was talked into, can send what it knows to anyone. With single addresses it could not.',
-      steps: [
-        'On the overview, press "Ask me for each address" at the app.',
-        'The app asks for what it needs. Allow those addresses there.',
-      ],
+      names: free.map(({ name }) => name),
     });
   }
   const keepsKeys = home || links.length > 0 || services.some(({ header }) => header);
@@ -45,27 +32,14 @@ export function securityNotes(store: Store, { plainHttp, inContainer }: Setup): 
     notes.push({
       id: 'keys_readable',
       degree: 'amber',
-      what: "The keys of your apps and services lie readable on this computer's disk.",
-      why: 'Whoever gets the disk, a backup of it or administrator rights here can pose as this computer or as one of your apps. This way the program can start again by itself after a restart.',
-      steps: [
-        'Turn on "Ask for the password after a restart" on this page. The keys are then encrypted with your password.',
-        'After every restart, open these pages and sign in. Your apps cannot reach this computer before that.',
-        'Delete old backups of this program, as the readable keys are still in them.',
-      ],
     });
   }
   const open = services.filter(({ address }) => crossesNetwork(new URL(address), inContainer));
   if (open.length > 0) {
-    const names = open.map(({ name }) => `"${name}"`).join(', ');
     notes.push({
       id: 'plain_service',
       degree: 'amber',
-      what: `This program reaches ${names} through your network without HTTPS.`,
-      why: 'Between this computer and that one, other devices in the network can read what your apps send and get. Up to here it is encrypted.',
-      steps: [
-        'Run this program on the computer where the service runs, and enter the service with an address of that computer.',
-        'Or give the service HTTPS, and change its address here to https://.',
-      ],
+      names: open.map(({ name }) => name),
     });
   }
   return notes;

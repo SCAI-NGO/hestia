@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { Button, Field, FormError, Page, useForm } from 'hestia-ui';
 import { useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { NewPasswordFields, readNewPassword } from './NewPassword.tsx';
 import { createAccount, loadOpaque } from './opaque.ts';
 
@@ -12,6 +13,7 @@ const notForManagers = {
 };
 
 export function Setup({ onDone }: { onDone: () => Promise<unknown> }) {
+  const { t } = useTranslation();
   useEffect(() => void loadOpaque().catch(() => {}), []);
   const { form, busy, errorAt, failure } = useForm(async (value) => {
     const password = readNewPassword(value);
@@ -20,20 +22,20 @@ export function Setup({ onDone }: { onDone: () => Promise<unknown> }) {
   });
 
   return (
-    <Page title="Create your account">
-      <p>This server is new. Whoever has its setup token creates its account.</p>
+    <Page title={t('createTitle')}>
+      <p>{t('setup.intro')}</p>
       <form {...form} className="flex flex-col gap-4">
         <Field
-          label="Setup token"
+          label={t('setup.token')}
           name="setupToken"
           autoComplete="off"
           mono
-          hint="It is in the server's log. Each start of the server makes a new one."
+          hint={t('setup.tokenHint')}
           error={errorAt('setupToken')}
           {...notForManagers}
         />
         <Field
-          label="Username"
+          label={t('username')}
           name="username"
           autoComplete="username"
           error={errorAt('username')}
@@ -49,14 +51,14 @@ export function Setup({ onDone }: { onDone: () => Promise<unknown> }) {
                   href={`/sign-in${location.search}`}
                   className="text-accent-text underline underline-offset-4"
                 >
-                  Sign in
+                  {t('signIn.title')}
                 </a>
               </>
             )}
           </FormError>
         )}
         <Button type="submit" disabled={busy}>
-          {busy ? 'Creating the account…' : 'Create account'}
+          {t(busy ? 'creating' : 'createAccount')}
         </Button>
       </form>
     </Page>

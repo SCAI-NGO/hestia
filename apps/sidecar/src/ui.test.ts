@@ -328,7 +328,7 @@ describe('services', () => {
 
   test('two cannot have the same name', async () => {
     await browser.ask('/api/services', models);
-    expect(await browser.code('/api/services', models)).toBe('bad_name');
+    expect(await browser.code('/api/services', models)).toBe('name_taken');
   });
 
   test('are tried', async () => {
@@ -381,7 +381,7 @@ describe('apps', () => {
     expect(store.content.links[0]?.services).toEqual([]);
     store.update({ links: [] });
     await browser.ask('/api/links', { name: 'Notes', services: [id] });
-    expect(await browser.code('/api/links', { name: 'Notes', services: [id] })).toBe('bad_name');
+    expect(await browser.code('/api/links', { name: 'Notes', services: [id] })).toBe('name_taken');
     const [link] = store.content.links;
     expect(await browser.code('/api/links/services', { id: link?.id, services: [] })).toBe(204);
     expect(store.content.links[0]?.services).toEqual([]);

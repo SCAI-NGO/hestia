@@ -32,9 +32,8 @@ export const LinkServices = v.object({ id, services: v.array(id) });
 export interface SecurityNote {
   id: 'plain_http' | 'proxy_any' | 'keys_readable' | 'plain_service';
   degree: 'red' | 'amber';
-  what: string;
-  why: string;
-  steps: string[];
+  /** The apps or services it is about. The pages know the words for the rest. */
+  names?: string[];
 }
 
 /** `replaced`: another program came with the same credential, so somebody has copied this one's folder. */
@@ -76,9 +75,23 @@ export interface Overview {
 export interface NewLinkCode {
   code: string;
 }
+/** What a test of a service found. The pages have the words for it. */
+export type Finding =
+  /** It works. */
+  | { found: 'answers' }
+  | { found: 'ollama'; version: string }
+  | { found: 'openai'; count: number }
+  | { found: 'mcp'; name: string }
+  /** It does not. */
+  | { found: 'bad_address' | 'key_refused' | 'key_missing' | 'no_answer' }
+  | { found: 'not_ollama' | 'not_openai' | 'not_mcp' }
+  | { found: 'elsewhere'; address: string }
+  /** `container`: the address means the container itself. `far`: it is on another computer. */
+  | { found: 'nothing' | 'nothing_container' | 'nothing_far'; host: string };
+
 export interface Tested {
   works: boolean;
-  says: string;
+  findings: Finding[];
 }
 
 /** What signing in gives the page, to be sent as `passHeader`. Only with the cookie it opens anything. */

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-export type { BlobInfo, BlobsResponse, Scope } from 'hestia-protocol';
+export type { BlobInfo, BlobsResponse, Scope, Usage } from 'hestia-protocol';
 export {
   answerBytes,
   limits,

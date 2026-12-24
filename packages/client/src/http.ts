@@ -8,6 +8,8 @@ export type HestiaErrorCode =
   /** Try again later: nothing is wrong with the request. */
   | 'unreachable'
   | 'refused'
+  /** There is no room left, for this person or on the server. Deleting makes some. */
+  | 'full'
   /** The program at home is not running, or has no connection. */
   | 'home_offline'
   /** The link was removed at home, or this service is no longer part of it. */
@@ -71,7 +73,8 @@ export function sender(fetchWith: (url: string, init: RequestInit) => Promise<Re
       throw new HestiaError('unreachable', 'The server cannot be reached.');
     }
     const { status } = response;
-    if (status >= 500) {
+    // Out of room: nothing that trying again would mend.
+    if (status >= 500 && status !== 507) {
       throw new HestiaError('unreachable', 'The server is not working at the moment.', status);
     }
     // Browsers give a redirect that was not followed the status 0.

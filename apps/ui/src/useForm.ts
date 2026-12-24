@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { type FormEvent, useLayoutEffect, useRef, useState } from 'react';
-import { asFailure, type Failure } from './request.ts';
+import { asFailure } from './failure.ts';
+import type { Failure } from './request.ts';
 
 /** The field to look at again, by the error's code. */
 const fieldOf: Record<string, string> = {
@@ -11,9 +12,14 @@ const fieldOf: Record<string, string> = {
   password_mismatch: 'passwordAgain',
   login_failed: 'password',
   setup_code_wrong: 'code',
-  code_refused: 'code',
+  code_malformed: 'code',
+  code_plain_http: 'code',
+  code_unreachable: 'code',
+  code_gone: 'code',
+  code_elsewhere: 'code',
   password_wrong: 'password',
   bad_name: 'name',
+  name_taken: 'name',
   bad_address: 'address',
   bad_class: 'class',
   bad_header: 'key',

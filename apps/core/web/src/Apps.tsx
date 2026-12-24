@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type { ConnectedApps } from 'hestia-protocol';
-import { Address, asFailure, Button, FormError } from 'hestia-ui';
+import { Address, asFailure, Button, dayOf, Filled, FormError } from 'hestia-ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { readApps, removeApp } from './api.ts';
 
 type App = ConnectedApps['apps'][number];
 
 const keyOf = ({ origin, domain }: App) => `${origin} ${domain}`;
-const dayOf = (seconds: number) =>
-  new Date(seconds * 1000).toLocaleDateString('en-GB', { dateStyle: 'long' });
 
 /** The apps the person has let in, each with a way to remove it. `onSignedOut` is called if they are signed out by now. */
 export function Apps({ onSignedOut }: { onSignedOut: () => Promise<unknown> }) {
+  const { t } = useTranslation();
   const [apps, setApps] = useState<readonly App[] | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   /** The app the person is being asked about. */
@@ -49,15 +49,15 @@ export function Apps({ onSignedOut }: { onSignedOut: () => Promise<unknown> }) {
   return (
     <section className="flex flex-col gap-3" aria-busy={busy}>
       <h2 ref={heading} tabIndex={-1} className="font-bold text-text outline-none">
-        Connected apps
+        {t('apps.title')}
       </h2>
       {failure && <FormError>{failure}</FormError>}
       {failure && !apps && (
         <Button look="secondary" disabled={busy} onClick={load}>
-          Try again
+          {t('ui.tryAgain')}
         </Button>
       )}
-      {apps?.length === 0 && <p>No app can reach your data.</p>}
+      {apps?.length === 0 && <p>{t('apps.none')}</p>}
       {apps && apps.length > 0 && (
         <ul className="flex flex-col gap-3">
           {apps.map((app) => (
@@ -68,27 +68,29 @@ export function Apps({ onSignedOut }: { onSignedOut: () => Promise<unknown> }) {
               <div className="flex flex-col gap-1">
                 <Address>{app.origin}</Address>
                 <p className="text-sm break-words">
-                  Calls itself "<bdi className="text-text">{app.appName}</bdi>" and stores its data
-                  under <Address>{app.domain}</Address>
+                  <Filled
+                    text={t('apps.name')}
+                    parts={{
+                      name: <bdi className="text-text">{app.appName}</bdi>,
+                      domain: <Address>{app.domain}</Address>,
+                    }}
+                  />
                 </p>
                 <p className="text-sm">
-                  Since {dayOf(app.since)}
-                  {app.connections > 1 && `, in ${app.connections} browsers`}
+                  {app.connections > 1
+                    ? t('apps.sinceIn', { day: dayOf(app.since), count: app.connections })
+                    : t('apps.since', { day: dayOf(app.since) })}
                 </p>
               </div>
               {asked === keyOf(app) ? (
                 <>
-                  <p>
-                    This app can no longer reach your data on Hestia, on any of your devices. What
-                    it has stored here stays. You are signed out of Hestia in all other browsers, so
-                    that none of them can let it in again without your password.
-                  </p>
+                  <p>{t('apps.removeMeans')}</p>
                   <div className="grid grid-cols-2 gap-3">
                     <Button look="secondary" disabled={busy} onClick={() => setAsked(null)}>
-                      Keep
+                      {t('ui.keep')}
                     </Button>
                     <Button autoFocus disabled={busy} onClick={() => remove(app)}>
-                      Remove
+                      {t('ui.remove')}
                     </Button>
                   </div>
                 </>
@@ -96,10 +98,10 @@ export function Apps({ onSignedOut }: { onSignedOut: () => Promise<unknown> }) {
                 <Button
                   look="secondary"
                   disabled={busy}
-                  aria-label={`Remove ${app.origin}`}
+                  aria-label={t('ui.removeOne', { name: app.origin })}
                   onClick={() => setAsked(keyOf(app))}
                 >
-                  Remove…
+                  {t('ui.removeAsk')}
                 </Button>
               )}
             </li>

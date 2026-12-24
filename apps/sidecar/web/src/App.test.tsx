@@ -16,16 +16,11 @@ const tools = { id: 't', name: 'Tools', address: 'http://nas:3000/mcp', classes:
 const red: SecurityNote = {
   id: 'plain_http',
   degree: 'red',
-  what: 'Anybody can read along.',
-  why: 'It is not encrypted.',
-  steps: ['Remove the setting.', 'Restart.'],
 };
-const amber: SecurityNote = {
-  ...red,
-  id: 'keys_readable',
-  degree: 'amber',
-  what: 'Keys lie open.',
-};
+const amber: SecurityNote = { id: 'plain_service', degree: 'amber', names: ['A', 'B'] };
+
+const amberSays =
+  'Could be stricter: This program reaches "A" and "B" through your network without HTTPS.';
 
 /** Answers what it was told to, and remembers what was asked. */
 let state: State;
@@ -222,10 +217,11 @@ test('changes a service without asking for its key again', async () => {
 });
 
 test('tests a service and says what it found', async () => {
-  answers['/api/services/test'] = () => Response.json({ works: false, says: 'Nothing answers.' });
+  answers['/api/services/test'] = () =>
+    Response.json({ works: false, findings: [{ found: 'nothing_far', host: 'nas:11434' }] });
   render(<App />);
   await user.click(await button('Test Models'));
-  await screen.findByText('Nothing answers.');
+  await screen.findByText(/^Nothing answers at nas:11434\./);
   expect(asked).toEqual([['/api/services/test', { id: 'm' }]]);
 });
 
@@ -298,17 +294,18 @@ test('a red note shows on every page, with words for screen readers', async () =
   await user.click(await screen.findByRole('link', { name: /not safe\. ?Security/ }));
   expect(location.pathname).toBe('/security');
   screen.getByRole('link', { name: /not safe\. ?Overview/ });
-  expect(headings()).toContain('Not safe: Anybody can read along.');
-  expect(headings()).toContain('Could be stricter: Keys lie open.');
-  expect(screen.getAllByText('It is not encrypted.')).toHaveLength(2);
-  screen.getAllByText('Remove the setting.');
+  expect(headings()).toContain(
+    'Not safe: These pages can be opened from your network without HTTPS.',
+  );
+  expect(headings()).toContain(amberSays);
+  screen.getByText('Open these pages with https:// and port 7443 from now on.');
 });
 
 test('an amber note shows on the security page only', async () => {
   overview.notes = [amber];
   render(<App />);
   await user.click(await screen.findByRole('link', { name: 'Security' }));
-  expect(headings()).toContain('Could be stricter: Keys lie open.');
+  expect(headings()).toContain(amberSays);
 });
 
 test('without notes the page does not promise more than that', async () => {

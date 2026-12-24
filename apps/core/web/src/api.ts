@@ -14,6 +14,10 @@ import {
   type NewInvitation,
   People,
   type PersonChange,
+  type PersonLimit,
+  ServerState,
+  Storage,
+  type StorageRef,
   type TargetRef,
   Targets,
 } from 'hestia-protocol';
@@ -100,6 +104,24 @@ export async function withdrawInvitation(id: string): Promise<void> {
 
 export async function changePerson(change: PersonChange): Promise<void> {
   await post('/auth/people/change', change);
+}
+
+export async function limitPerson(limit: PersonLimit): Promise<void> {
+  await post('/auth/people/limit', limit);
+}
+
+/** What the person's apps have stored. */
+export async function readStorage(): Promise<Storage> {
+  return v.parse(Storage, await (await request('/auth/storage')).json());
+}
+
+export async function deleteStored(which: StorageRef): Promise<void> {
+  await post('/auth/storage/delete', which);
+}
+
+/** How the server is doing. For admins. */
+export async function readServer(): Promise<ServerState> {
+  return v.parse(ServerState, await (await request('/auth/server')).json());
 }
 
 /** A link with which this person sets a new password. */

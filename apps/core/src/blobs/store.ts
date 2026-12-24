@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import type { Database } from 'bun:sqlite';
 // Blobs are files, since SQLite would copy each of them several times: once into its log and once into the database.
 // The rows say what there is. A file without a row counts for nothing and goes at the next start.
+import { Database } from 'bun:sqlite';
 import { createHash } from 'node:crypto';
 import { constants, readdirSync, rmSync } from 'node:fs';
 import { type FileHandle, mkdir, open, rename, rm, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { type BlobInfo, type BlobsResponse, pageBlobs } from 'hestia-protocol';
 import type { TenantPool } from '../db/pool.ts';
-import { ApiError } from '../http/errors.ts';
+import { ApiError, diskFull } from '../http/errors.ts';
 import { epochOf } from '../records/store.ts';
+import { endless, type Room, withRoom } from '../storage/room.ts';
 
 /** Whose blobs: always from the token. */
 export interface BlobScope {
@@ -42,18 +43,22 @@ export class BlobStore {
   }
 
   /** Starts an upload, or says how far it is. */
-  start(scope: BlobScope, id: string, size: number): Promise<number> {
+  start(scope: BlobScope, id: string, size: number, room: Room = endless): Promise<number> {
     return this.#inTurn(scope, id, async () => {
       this.endOldUploads(scope.orgId);
       const found = this.#use(scope, (db, of) => {
         if (blobRow(db, of, id)) return 'complete';
-        db.query('INSERT OR IGNORE INTO uploads VALUES (?, ?, ?, ?, ?)').run(
-          ...of,
-          raw(id),
-          size,
-          this.#now(),
-        );
-        return uploadSize(db, of, id);
+        return db
+          .transaction(() => {
+            // All of it at once, so that nobody sends for an hour what will not fit in the end.
+            withRoom(db, scope.space, room, () =>
+              db
+                .query('INSERT INTO uploads VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING')
+                .run(...of, raw(id), size, this.#now()),
+            );
+            return uploadSize(db, of, id);
+          })
+          .immediate();
       });
       if (found !== size) {
         throw new ApiError(409, 'blob_exists', 'There is a blob with this ID already.');
@@ -63,7 +68,13 @@ export class BlobStore {
   }
 
   /** Adds a part, which must begin where the bytes received so far end. */
-  add(scope: BlobScope, id: string, offset: number, part: Uint8Array): Promise<number> {
+  add(
+    scope: BlobScope,
+    id: string,
+    offset: number,
+    part: Uint8Array,
+    room: Room = endless,
+  ): Promise<number> {
     return this.#inTurn(scope, id, async () => {
       const size = this.#use(scope, (db, of) => uploadSize(db, of, id));
       if (size === null) throw noUpload();
@@ -74,6 +85,8 @@ export class BlobStore {
       if (offset + part.length > size) {
         throw new ApiError(413, 'too_large', 'This is more than the upload was announced with.');
       }
+      // The limit was asked at the start. The disk may have been filled since.
+      if (part.length > room.free()) throw diskFull();
       const file = this.#uploadPath(scope, id);
       await mkdir(dirname(file), { recursive: true, mode: 0o700 });
       const handle = await open(file, constants.O_CREAT | constants.O_WRONLY, 0o600);
@@ -131,16 +144,23 @@ export class BlobStore {
       }
 
       const day = Math.floor(this.#now() / dayMs);
-      this.#use(scope, (db, of) =>
+      const isThere = this.#use(scope, (db, of) =>
         db
           .transaction(() => {
+            // Its data may have been deleted while we read the file, and then it must not come back.
+            if (uploadSize(db, of, id) === null) return false;
             db.query(
               'INSERT INTO blobs (space, domain, id, size, sha256, day) VALUES (?, ?, ?, ?, ?, ?)',
             ).run(...of, raw(id), size, raw(sha256), day);
             removeUpload(db, of, id);
+            return true;
           })
           .immediate(),
       );
+      if (!isThere) {
+        await rm(to, { force: true });
+        throw noUpload();
+      }
       return { id, size, day };
     });
   }
@@ -163,7 +183,7 @@ export class BlobStore {
       const blobs = rows
         .slice(0, pageBlobs)
         .map(({ id, ...rest }) => ({ id: Buffer.from(id).toString('base64url'), ...rest }));
-      return { epoch: epochOf(db), blobs, more: rows.length > pageBlobs };
+      return { epoch: epochOf(db, scope), blobs, more: rows.length > pageBlobs };
     });
   }
 
@@ -196,15 +216,16 @@ export class BlobStore {
     }
   }
 
-  /** Everything one person has stored. */
-  deleteSpace(orgId: string, space: string): void {
+  /** Everything one person has stored, or one app of theirs. */
+  deleteAll(orgId: string, space: string, only?: string): void {
     for (const table of ['blobs', 'uploads'] as const) {
       const gone = this.#tenants.use(orgId, (db) =>
         db
-          .query<{ domain: string; id: Uint8Array }, [string]>(
-            `DELETE FROM ${table} WHERE space = ? RETURNING domain, id`,
+          .query<{ domain: string; id: Uint8Array }, [string, string | null]>(
+            `DELETE FROM ${table} WHERE space = ?1 AND domain = coalesce(?2, domain)
+             RETURNING domain, id`,
           )
-          .all(space),
+          .all(space, only ?? null),
       );
       for (const { domain, id } of gone) {
         const name = Buffer.from(id).toString('base64url');
@@ -285,6 +306,26 @@ const noUpload = () => new ApiError(404, 'not_found', 'There is no such upload.'
 /** Apps choose their IDs, so two domains may choose the same one. A domain is no safe name for a folder. */
 const folderOf = ({ space, domain }: { space: string; domain: string }) =>
   createHash('sha256').update(`${space}\0${domain}`).digest('hex').slice(0, 32);
+
+/** For the backup: every complete blob in a tenant's database, `file` below the folder `blobs`, `sha256` in hex. */
+export function blobFiles(database: string): { file: string; size: number; sha256: string }[] {
+  const db = new Database(database);
+  try {
+    return db
+      .query<
+        { space: string; domain: string; id: Uint8Array; size: number; sha256: Uint8Array },
+        []
+      >('SELECT space, domain, id, size, sha256 FROM blobs')
+      .all()
+      .map(({ id, size, sha256, ...of }) => ({
+        file: join(folderOf(of), Buffer.from(id).toString('hex')),
+        size,
+        sha256: Buffer.from(sha256).toString('hex'),
+      }));
+  } finally {
+    db.close();
+  }
+}
 
 const blobRow = (db: Database, of: [string, string], id: string) =>
   db

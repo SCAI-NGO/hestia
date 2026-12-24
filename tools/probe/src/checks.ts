@@ -18,8 +18,11 @@ import {
   People,
   ProxyAccess,
   readEnrolmentCode,
+  ServerState,
+  Storage,
   TargetAnswer,
   Targets,
+  Usage,
 } from 'hestia-protocol';
 import { Account, type Credentials } from './account.ts';
 import { App, origin } from './app.ts';
@@ -27,7 +30,7 @@ import { type Connection, parse, Refused } from './connection.ts';
 import { download, remove, sendPart, start, upload } from './files.ts';
 import { collection, type Device, type Library, passphrase } from './library.ts';
 import { readMetrics } from './metrics.ts';
-import { content, feedEnd, idOf, type Shelf } from './records.ts';
+import { content, feedEnd, idOf, Shelf } from './records.ts';
 import { Signal } from './signal.ts';
 
 /** An app of its own beside the main one, for what ends an access or must not be shared. */
@@ -275,6 +278,19 @@ export const checks: readonly Check[] = [
     },
   },
   {
+    name: 'an app sees how much it has stored',
+    run: async ({ app, shelf }) => {
+      const usage = async () => parse(Usage, await app.ask('/usage'), '/usage');
+      await shelf.write([8], { body: 'AAAA' });
+      const before = await usage();
+      await shelf.write([8], { body: content(5000) });
+      const { bytes, left } = await usage();
+      const grown = bytes - before.bytes;
+      expect(grown > 4900 && grown < 5100, `5,000 bytes more count as ${grown}`);
+      return left === null ? 'there is no limit' : `${left} bytes are left`;
+    },
+  },
+  {
     name: 'other devices hear of a change at once',
     run: async ({ connection, app, shelf }) => {
       const signal = await Signal.open(connection, app);
@@ -402,6 +418,68 @@ export const checks: readonly Check[] = [
       const renewed = await refusal(other.renew());
       expect(renewed === 400, `its renewal gets ${renewed}`);
       return undefined;
+    },
+  },
+  {
+    name: 'what an app has stored is deleted only with the password, and then all of it',
+    needs: 'password',
+    run: async (subject) => {
+      const { connection, credentials } = subject;
+      expect(credentials, 'this check needs the password');
+      const account = accountOf(subject);
+      const domain = secondDomain;
+      const stored = async () => {
+        const { apps } = await parse(Storage, await account.ask('/auth/storage'), 'the storage');
+        return apps.find((app) => app.domain === domain)?.bytes ?? 0;
+      };
+      const other = await App.connect(connection, account, domain);
+      const shelf = new Shelf(other, 'deleted');
+      await shelf.open(1);
+      await shelf.write([0], { body: content(3000) });
+      expect((await stored()) > 3000, 'the page does not show what is stored');
+      const unconfirmed = account.ask('/auth/storage/delete', { domain, proof: 'none' });
+      expect((await refusal(unconfirmed)) === 403, 'it goes without the password');
+      const proof = await account.confirm(credentials);
+      await account.ask('/auth/storage/delete', { domain, proof });
+      expect((await stored()) === 0, 'something is left');
+      const { status } = await other.fetch('/records/changes?since=0');
+      expect(status === 401, `the app still gets ${status}`);
+      const again = await App.connect(connection, account, domain);
+      try {
+        const [record] = await new Shelf(again, 'deleted').get([0]);
+        expect(record === null, 'the record is still there');
+      } finally {
+        await account.removeApp({ origin, domain });
+      }
+      return undefined;
+    },
+  },
+  {
+    // It is not changed: that would sign the person out everywhere else.
+    name: 'a new password needs the old one',
+    needs: 'password',
+    run: async (subject) => {
+      const body = { proof: 'none', flowId: 'none', registrationRecord: 'AAAA' };
+      const refused = await refusal(accountOf(subject).ask('/auth/password/finish', body));
+      expect(refused === 403, `without the old one the answer is ${refused}`);
+      return undefined;
+    },
+  },
+  {
+    name: 'an admin sees how the server is doing',
+    needs: 'password',
+    run: async (subject) => {
+      const answer = accountOf(subject).ask('/auth/server');
+      const status = await refusal(answer);
+      if (status === 403) return 'this account is no admin';
+      const { freeBytes, reserveBytes, lastBackup } = await parse(
+        ServerState,
+        await answer,
+        'the server',
+      );
+      expect(freeBytes > reserveBytes, 'the disk is full: nothing new can be stored');
+      const backup = lastBackup === null ? 'never' : new Date(lastBackup * 1000).toISOString();
+      return `${Math.floor(freeBytes / 1024 ** 3)} GiB free, last backup: ${backup}`;
     },
   },
   {

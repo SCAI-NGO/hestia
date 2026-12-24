@@ -1,22 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { server } from '@serenity-kit/opaque';
 import {
-  type ConfirmResponse,
-  ConfirmStartRequest,
   InvitationRef,
   type JoinDetails,
   JoinRequest,
   JoinStartRequest,
-  LoginFinishRequest,
-  type LoginStartResponse,
   NewInvitation,
   PersonChange,
+  PersonLimit,
   PersonRef,
   SetupFinishRequest,
   type SetupStartResponse,
 } from 'hestia-protocol';
 import { Hono } from 'hono';
 import type { AppDeps, AppEnv } from '../app.ts';
+import type { RequireProof } from '../auth/confirm.ts';
 import {
   attempt,
   badMessage,
@@ -25,11 +23,10 @@ import {
   isUsableRecord,
   opaqueKeys,
 } from '../auth/opaque.ts';
-import { recordOf } from '../auth/people.ts';
 import { requireSession, signInHere } from '../auth/sessions.ts';
 import { newId } from '../db/migrate.ts';
-import { ApiError, readBody } from '../http/errors.ts';
-import { Limiter } from '../http/limiter.ts';
+import { readBody } from '../http/errors.ts';
+import type { Limiter } from '../http/limiter.ts';
 import { sizeLimit } from '../http/request.ts';
 import { notStored } from '../http/security.ts';
 import type { People } from './people.ts';
@@ -92,66 +89,13 @@ export function joinRoutes(
   return app;
 }
 
-/** The password once more, for whoever is signed in, under `/auth/confirm`. `confirmed` remembers who gave it. */
-export function confirmRoutes({ config, control, now }: Deps, confirmed: Flows<string>) {
-  const { serverSetup } = opaqueKeys(control);
-  const flows = new Flows<{ userId: string; record: string; serverLoginState: string }>(now);
-  const attempts = new Limiter(now);
-  const app = new Hono<AppEnv>();
-  app.use(notStored, small);
-
-  app.post('/start', async (c) => {
-    const { userId } = requireSession(control, config, c.req.raw, now);
-    // By person: whoever sits at an unlocked browser must not get further by changing the network.
-    attempts.require(userId, 10);
-    const { startLoginRequest } = await readBody(c, ConfirmStartRequest);
-    const record = recordOf(control, userId);
-    const started =
-      record &&
-      attempt(() =>
-        server.startLogin({
-          serverSetup,
-          userIdentifier: userId,
-          registrationRecord: record,
-          startLoginRequest,
-        }),
-      );
-    if (!started) throw badMessage();
-    const { serverLoginState, loginResponse } = started;
-    const response: LoginStartResponse = {
-      flowId: flows.add({ userId, record, serverLoginState }),
-      loginResponse,
-    };
-    return c.json(response);
-  });
-
-  app.post('/finish', async (c) => {
-    const { flowId, finishLoginRequest } = await readBody(c, LoginFinishRequest);
-    const { userId } = requireSession(control, config, c.req.raw, now);
-    const flow = flows.take(flowId);
-    if (!flow || flow.userId !== userId) throw flowGone();
-    const { record, serverLoginState } = flow;
-    const finished = attempt(() => server.finishLogin({ serverLoginState, finishLoginRequest }));
-    if (!finished || recordOf(control, userId) !== record) {
-      throw new ApiError(403, 'password_wrong', 'This is not your password.');
-    }
-    const response: ConfirmResponse = { proof: confirmed.add(userId) };
-    return c.json(response);
-  });
-  return app;
-}
-
 /** The admins' page, under `/auth/people`. Who may do what is decided in `People`, at the moment it is done. */
 export function peopleRoutes(
   { config, control, now }: Deps,
   people: People,
-  confirmed: Flows<string>,
+  requireProof: RequireProof,
 ): Hono<AppEnv> {
   const userOf = (request: Request) => requireSession(control, config, request, now).userId;
-  const requireProof = (proof: string, userId: string) => {
-    if (confirmed.take(proof) === userId) return;
-    throw new ApiError(403, 'not_confirmed', 'Type your password again to confirm this.');
-  };
   const app = new Hono<AppEnv>();
   app.use(notStored, small);
 
@@ -172,6 +116,13 @@ export function peopleRoutes(
     const userId = userOf(c.req.raw);
     requireProof(proof, userId);
     people.change(userId, id, change);
+    return c.body(null, 204);
+  });
+  app.post('/limit', async (c) => {
+    const { proof, id, bytes } = await readBody(c, PersonLimit);
+    const userId = userOf(c.req.raw);
+    requireProof(proof, userId);
+    people.limit(userId, id, bytes);
     return c.body(null, 204);
   });
   app.post('/link', async (c) => {

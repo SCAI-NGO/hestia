@@ -4,16 +4,20 @@ import {
   Address,
   asFailure,
   Button,
+  Filled,
   FormError,
+  listOf,
   type SecurityNote,
   SecurityNotes,
   TargetList,
   useSettled,
 } from 'hestia-ui';
+import type { TFunction } from 'i18next';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { approveTarget, endTarget, readTargets } from './api.ts';
 
-function notesOn({ apps, hasHome }: TargetsAnswer): SecurityNote[] {
+function notesOn({ apps, hasHome }: TargetsAnswer, t: TFunction): SecurityNote[] {
   const open = apps.filter(({ any }) => any).map(({ domain }) => domain);
   const isUsed = apps.some(({ any, targets }) => any || targets.some(({ approved }) => approved));
   return [
@@ -22,12 +26,9 @@ function notesOn({ apps, hasHome }: TargetsAnswer): SecurityNote[] {
           {
             id: 'any',
             degree: 'red' as const,
-            what: `Apps of ${open.join(', ')} may call any public address.`,
-            why: 'A mistake in the app, or something it was talked into, can send what it knows to anyone. With single addresses it could not.',
-            steps: [
-              'Press "Ask me for each address" below.',
-              'The app asks for what it needs. Allow those addresses here.',
-            ],
+            what: t('targets.any.what', { domains: listOf(open) }),
+            why: t('targets.any.why'),
+            steps: [t('targets.any.step1'), t('targets.any.step2')],
           },
         ]
       : []),
@@ -36,12 +37,9 @@ function notesOn({ apps, hasHome }: TargetsAnswer): SecurityNote[] {
           {
             id: 'home',
             degree: 'amber' as const,
-            what: 'With your home link, your own computer could make these calls.',
-            why: 'This server sees what passes here, including keys for the addresses, though it keeps none of it. Through your home link it sees nothing.',
-            steps: [
-              'In the app, choose your computer for these calls.',
-              'Then remove the addresses here.',
-            ],
+            what: t('targets.home.what'),
+            why: t('targets.home.why'),
+            steps: [t('targets.home.step1'), t('targets.home.step2')],
           },
         ]
       : []),
@@ -50,6 +48,7 @@ function notesOn({ apps, hasHome }: TargetsAnswer): SecurityNote[] {
 
 /** Which addresses the person's apps may call through this server. */
 export function Targets({ onSignedOut }: { onSignedOut: () => Promise<unknown> }) {
+  const { t } = useTranslation();
   const [answer, setAnswer] = useState<TargetsAnswer | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -84,20 +83,17 @@ export function Targets({ onSignedOut }: { onSignedOut: () => Promise<unknown> }
   };
 
   if (!answer?.apps.length && !failure) return null;
-  const notes = answer ? notesOn(answer) : [];
+  const notes = answer ? notesOn(answer, t) : [];
   return (
     <section className="flex flex-col gap-3" aria-busy={busy}>
       <h2 ref={heading} tabIndex={-1} className="font-bold text-text outline-none">
-        Addresses your apps call
+        {t('targets.title')}
       </h2>
-      <p>
-        Many services refuse calls from an app in the browser. This server makes them instead, to
-        the addresses you allow. It sees what passes, but keeps nothing.
-      </p>
+      <p>{t('targets.intro')}</p>
       {failure && <FormError>{failure}</FormError>}
       {failure && !answer && (
         <Button look="secondary" disabled={busy} onClick={() => attempt(async () => {})}>
-          Try again
+          {t('ui.tryAgain')}
         </Button>
       )}
       {notes.length > 0 && <SecurityNotes notes={notes} />}
@@ -114,9 +110,12 @@ export function Targets({ onSignedOut }: { onSignedOut: () => Promise<unknown> }
                 </span>
               ))
             ) : (
-              <span className="block">No app uses this now.</span>
+              <span className="block">{t('targets.unused')}</span>
             )}
-            stores its data under <Address>{app.domain}</Address>
+            <Filled
+              text={t('targets.domain')}
+              parts={{ domain: <Address>{app.domain}</Address> }}
+            />
           </p>
           <TargetList
             of={app.domain}

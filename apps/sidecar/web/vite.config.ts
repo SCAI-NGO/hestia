@@ -9,5 +9,5 @@ export default defineConfig({
     // A small font inlined as `data:` is refused by the program's content security policy.
     assetsInlineLimit: 0,
   },
-  test: { environment: 'jsdom' },
+  test: { environment: 'jsdom', setupFiles: './src/i18n.ts' },
 });

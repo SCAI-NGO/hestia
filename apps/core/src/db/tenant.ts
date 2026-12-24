@@ -72,6 +72,45 @@ const uploads = `
   ) STRICT;
 `;
 
+const counted = [
+  ['records', 'length(@.body) + 512'],
+  ['envelopes', 'length(@.body) + 512'],
+  ['blobs', '@.size + 4096'],
+  ['uploads', '@.size + 4096'],
+] as const;
+const add = (row: 'new' | 'old', sum: string) =>
+  `INSERT INTO usage VALUES (${row}.space, ${row}.domain, ${sum})
+     ON CONFLICT DO UPDATE SET bytes = bytes + excluded.bytes;`;
+
+// How much each app has stored, kept by the database itself, so that no way of writing can forget it. What a row costs
+// beside its content counts as well, or millions of empty records would count for nothing. An upload counts in full
+// from its beginning. A statement that writes here must not say OR REPLACE, which deletes without telling the trigger.
+const usage = `
+  DROP TABLE usage;
+  CREATE TABLE usage (
+    space TEXT NOT NULL,
+    domain TEXT NOT NULL,
+    bytes INTEGER NOT NULL,
+    PRIMARY KEY (space, domain)
+  ) STRICT, WITHOUT ROWID;
+  INSERT INTO usage SELECT space, domain, sum(bytes) FROM (
+    ${counted.map(([table, bytes]) => `SELECT space, domain, ${bytes.replace('@.', '')} AS bytes FROM ${table}`).join(' UNION ALL ')}
+  ) GROUP BY space, domain;
+  ${counted
+    .map(([table, bytes]) => {
+      const [then, now] = [bytes.replace('@', 'old'), bytes.replace('@', 'new')];
+      return `
+  CREATE TRIGGER ${table}_added AFTER INSERT ON ${table} BEGIN ${add('new', now)} END;
+  CREATE TRIGGER ${table}_changed AFTER UPDATE ON ${table} BEGIN ${add('new', `${now} - (${then})`)} END;
+  CREATE TRIGGER ${table}_deleted AFTER DELETE ON ${table} BEGIN ${add('old', `-(${then})`)} END;`;
+    })
+    .join('')}
+`;
+
+// Of an app whose data the person has deleted: from then on its devices have to compare everything, those of the others
+// do not.
+const ownEpochs = 'ALTER TABLE sequences ADD COLUMN epoch TEXT;';
+
 /** The database of one organisation, in a folder of its own. */
 export function openTenant(folder: string): Database {
   // The epoch is made in the step that makes the database, so that neither exists without the other.
@@ -80,5 +119,7 @@ export function openTenant(folder: string): Database {
     `${schema} INSERT INTO meta (epoch) VALUES ('${newId()}');`,
     envelopeRevisions,
     uploads,
+    usage,
+    ownEpochs,
   ]);
 }

@@ -1,7 +1,7 @@
 # 0015. Versions and branches as in Kumbukumbu
 
 - **Date:** 2026-12-22
-- **Status:** Accepted
+- **Status:** Accepted; in part superseded by [0060](0060-merging-a-release-sets-its-tag.md)
 - **Decided by:** Chris (2026-12-22)
 - **Spec:** Kumbukumbu's ADR 0163
 

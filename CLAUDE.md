@@ -56,4 +56,4 @@ Bun is pinned exactly (`mise.toml`, the Dockerfiles, `@types/bun`, `ci.yml`); mo
 
 - A branch per change, a pull request, squash merge. Commit messages imperative and free-form, no Conventional Commits prefix.
 - Until 1.0.0 pull requests target `master`. From 1.0.0 on, the branch model of `docs/adr/0015` applies.
-- Releasing, only when asked: set `version.txt` and date the entry in `CHANGELOG.md` in a pull request "Release vX.Y.Z"; after the merge the maintainer sets the annotated tag `vX.Y.Z` on the merge commit.
+- Releasing, only when asked: a pull request "Release vX.Y.Z" sets `version.txt` and dates the entry in `CHANGELOG.md` (`## X.Y.Z (YYYY-MM-DD)`); a pre-release only sets `version.txt` to `X.Y.Z-pre.N`. **Merging it is the release:** `release-tag.yml` sets the tag and has the images built (`docs/adr/0060`), so it needs the maintainer's yes to the release, not only to the merge. Its title must not contain `[skip ci]`.

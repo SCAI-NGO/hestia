@@ -20,7 +20,7 @@ To add one: copy [`template.md`](template.md) to `NNNN-short-title.md` with the 
 | [0012](0012-home-link-always-encrypted.md) | Home link: always end-to-end encrypted, one link key per app | Accepted |
 | [0013](0013-access-through-sdk-discovery-by-class.md) | Access only through the SDK, services found by class | Accepted |
 | [0014](0014-licences-by-folder.md) | AGPL for server and sidecar, Apache-2.0 for what apps build on | Accepted |
-| [0015](0015-versions-and-branches-as-in-kumbukumbu.md) | Versions and branches as in Kumbukumbu | Accepted |
+| [0015](0015-versions-and-branches-as-in-kumbukumbu.md) | Versions and branches as in Kumbukumbu | Accepted; in part superseded by [0060](0060-merging-a-release-sets-its-tag.md) |
 | [0016](0016-interfaces-follow-kumbukumbu.md) | Interfaces follow Kumbukumbu's design | Accepted |
 | [0017](0017-which-origins-may-call.md) | Let every origin find and register, only approved ones use the rest | Accepted |
 | [0018](0018-how-passwords-are-normalised.md) | Normalise passwords in the client before OPAQUE | Accepted |
@@ -53,3 +53,4 @@ To add one: copy [`template.md`](template.md) to `NNNN-short-title.md` with the 
 | [0045](0045-delete-what-an-app-has-stored.md) | Let people delete what an app has stored, and start it anew | Accepted |
 | [0046](0046-translate-the-pages-keep-choices-in-the-browser.md) | Translate the pages as Kumbukumbu does, and keep the choice in the browser | Accepted |
 | [0050](0050-the-vault-knows-whose-data-it-is-for.md) | Bind the key on a device to the space it was made for | Accepted |
+| [0060](0060-merging-a-release-sets-its-tag.md) | Merging a release sets its tag | Accepted |

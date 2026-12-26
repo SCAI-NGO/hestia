@@ -79,7 +79,7 @@ If one of the two lines is missing or wrong, Hestia does not open up without htt
 
 If [Traefik](https://traefik.io) 3.6 or newer already answers ports 80 and 443 on your server, take [`compose.traefik.yaml`](compose.traefik.yaml) instead. It is the only file you need, also for Komodo or Portainer, and it runs ready-made images, so nothing is built.
 
-> **Until 0.1.0-pre.2 is out,** take this file from the tag [`v0.1.0-pre.1`](https://github.com/SCAI-NGO/hestia/tree/v0.1.0-pre.1), which goes with the images of that version. The file here needs `hestia-link` and `hestia-proxy` as well, and these exist only as `:master` so far. The images are public, for amd64 only.
+The images are public, for amd64 only.
 
 1. Put the settings next to it, in a file `.env`:
 
@@ -338,7 +338,7 @@ To release, merge a pull request into `master` that sets `version.txt` and gives
 A published image is signed by the workflow that built it, and so is the list of its components (SPDX). With [cosign](https://docs.sigstore.dev/cosign/) 3:
 
 ```sh
-image=ghcr.io/scai-ngo/hestia-core:0.1.0-pre.1
+image=ghcr.io/scai-ngo/hestia-core:0.1.0-pre.2
 from='--certificate-identity-regexp ^https://github.com/SCAI-NGO/hestia/ --certificate-oidc-issuer https://token.actions.githubusercontent.com'
 cosign verify $from $image
 cosign verify-attestation --type spdxjson $from $image | jq -r .payload | base64 -d | jq .predicate

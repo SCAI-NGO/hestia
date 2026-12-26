@@ -4,7 +4,7 @@ Against whom Hestia protects, with what, and where that ends. It goes with each 
 
 **The target is "C2Zero"** of Tidesson's protocol: the server's operator, whoever breaks into the server, the hosting company, and anyone who orders them to hand something over get no content, because they cannot, not because they promise not to. **Calls that Hestia's own proxy makes are outside of that:** the server reads them in passing. Whoever wants them inside lets the computer at home make them.
 
-> **Hestia is built for that level and does not carry its label yet.** It has had three audits of its own, [of the server and the library](audits/2026-12-23-before-0.1.0-pre.1.md), [of the home link and both proxies](audits/2026-12-23-home-link.md) and [of the server for several people](audits/2026-12-23-people.md), but no independent one, and there is no way yet to check that a web app's code is the published one. Made-up data only.
+> **Hestia is built for that level and does not carry its label yet.** It has had four audits of its own, [of the server and the library](audits/2026-12-23-before-0.1.0-pre.1.md), [of the home link and both proxies](audits/2026-12-23-home-link.md), [of the server for several people](audits/2026-12-23-people.md) and [of backups, limits and the link worker](audits/2026-12-26-before-0.1.0-pre.2.md), but no independent one, and there is no way yet to check that a web app's code is the published one. Made-up data only.
 
 ## What is worth protecting
 
@@ -62,6 +62,6 @@ In a group, whoever runs the server is someone else than most of those who use i
 | AGPL-3.0 for everything that runs as a service | In place |
 | Pinned dependencies, signed images, list of components for each image | In place for published images |
 | No content or identifiers in logs | In place, checked automatically |
-| **Security audit** | Our own: [before 0.1.0-pre.1](audits/2026-12-23-before-0.1.0-pre.1.md), [of the home link](audits/2026-12-23-home-link.md), and [of the server for several people](audits/2026-12-23-people.md). An independent one is open. |
+| **Security audit** | Our own: [before 0.1.0-pre.1](audits/2026-12-23-before-0.1.0-pre.1.md), [of the home link](audits/2026-12-23-home-link.md), [of the server for several people](audits/2026-12-23-people.md), and [before 0.1.0-pre.2](audits/2026-12-26-before-0.1.0-pre.2.md). An independent one is open. |
 | **Client integrity:** web app bundles that can be rebuilt and checked | Open |
 | **Images that others can rebuild bit by bit** | Open |

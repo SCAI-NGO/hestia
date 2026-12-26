@@ -2,7 +2,7 @@
 
 A small self-hosted server that keeps encrypted data for any web app, handles login, makes API calls that browsers block, and lets people reach services on their own computers at home. What an app encrypts before it sends it, Hestia cannot read. The client library, `hestia-client`, encrypts everything; an app that does without it has to do so itself.
 
-> **Status: before the first release.** One person can claim a new server, sign in and let apps in. Apps keep encrypted records and files there, in step on all of the person's devices; an example app shows it with one note. Nobody outside the project has audited it (there are three audits of our own, [of the server and the library](docs/audits/2026-12-23-before-0.1.0-pre.1.md), [of the home link](docs/audits/2026-12-23-home-link.md) and [of the server for several people](docs/audits/2026-12-23-people.md)), and a later version may not read today's data. **Made-up data only.**
+> **Status: before the first release.** One person can claim a new server, sign in and let apps in. Apps keep encrypted records and files there, in step on all of the person's devices; an example app shows it with one note. Nobody outside the project has audited it (there are four audits of our own, [of the server and the library](docs/audits/2026-12-23-before-0.1.0-pre.1.md), [of the home link](docs/audits/2026-12-23-home-link.md), [of the server for several people](docs/audits/2026-12-23-people.md) and [of backups, limits and the link worker](docs/audits/2026-12-26-before-0.1.0-pre.2.md)), and a later version may not read today's data. **Made-up data only.**
 
 Hestia is a project of Second Circuit AI. It is not related to the Hestia Control Panel.
 
@@ -161,7 +161,7 @@ docker compose run --rm -T --no-deps core bun src/cli.ts restore < hestia-2026-1
 docker compose up -d
 ```
 
-This is for a server without data, such as a new one. With `restore --replace` it also takes the place of what is there, which is put aside in the same volume; the command says where, and you delete it when all is well.
+This is for a server without data, such as a new one. With `restore --replace` it also takes the place of what is there, damaged or not, which is put aside in the same volume; the command says where, and you delete it when all is well.
 
 - **Everybody signs in again and connects their apps again.** A device that had been locked out after the backup does not get back in.
 - **What a device still has comes back with it.** Apps that use `hestia-client` learn that the server was restored, and send what it has lost, if they are built for it.
@@ -259,7 +259,7 @@ CI runs all six on every pull request that changes code.
 - **A real server with a domain and its certificate,** with Caddy or with Traefik.
 - **A call by either proxy to a real address on the internet.** The tests have only made-up ones; the check of certificates and of addresses is tested apart from that.
 - **Password managers and screen readers.**
-- **A disk that is really full.** The tests only pretend; and a backup of many gigabytes was never made.
+- **A backup of many gigabytes.** The largest one so far had 734 MB. And a disk that is really full: the tests only pretend, it was tried once by hand.
 - **The translations,** beyond being complete.
 
 ## Configuration

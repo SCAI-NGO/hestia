@@ -8,6 +8,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -275,6 +276,9 @@ describe('restoring', () => {
     expect(before).toStartWith(join(target, 'replaced-'));
     expect(epochIn(before ?? '')).toBe(old);
     expect(epochIn(target)).not.toBe(old);
+    // Again within the same second.
+    expect((await bringBack(archive, true)).before).toBe(`${before}-2`);
+    expect(epochIn(before ?? '')).toBe(old);
   });
 
   test('takes the place of a server nobody has used yet', async () => {
@@ -296,6 +300,42 @@ describe('restoring', () => {
   test('that broke off keeps the server from starting', () => {
     mkdirSync(join(target, '.restore'));
     expect(() => refuseHalfRestored(target)).toThrow('interrupted');
+  });
+
+  test('that broke off half way still does so after another try with a bad backup', async () => {
+    const { archive } = await made();
+    await bringBack(archive);
+    // Killed while the folders change places: the files are gone, the accounts are still the old ones.
+    renameSync(join(target, 'orgs'), join(target, 'elsewhere'));
+    mkdirSync(join(target, '.restoring'));
+    writeFileSync(join(target, '.restoring', 'control.sqlite'), 'the last copy, perhaps');
+    await expect(bringBack(archive.subarray(0, 9000), true)).rejects.toThrow('cut off');
+    expect(() => refuseHalfRestored(target)).toThrow('interrupted');
+    expect(readdirSync(join(target, '.restoring'))).toEqual(['control.sqlite']);
+    await bringBack(archive, true);
+    expect(() => refuseHalfRestored(target)).not.toThrow();
+    expect((await verify(target)).problems).toEqual([]);
+  });
+
+  test('takes the place of accounts that cannot be read, if asked, and keeps them', async () => {
+    const { archive } = await made();
+    await bringBack(archive);
+    const control = join(target, 'control.sqlite');
+    const noise = randomBytes(8192);
+    writeFileSync(control, noise);
+    await expect(bringBack(archive)).rejects.toThrow('cannot be read');
+    const { before } = await bringBack(archive, true);
+    expect(readFileSync(join(before ?? '', 'control.sqlite'))).toEqual(noise);
+    expect((await verify(target)).problems).toEqual([]);
+  });
+
+  test('keeps the files of a server whose accounts are gone', async () => {
+    const { archive } = await made();
+    await bringBack(archive);
+    const old = epochIn(target);
+    rmSync(join(target, 'control.sqlite'));
+    const { before } = await bringBack(archive);
+    expect(epochIn(before ?? '')).toBe(old);
   });
 });
 

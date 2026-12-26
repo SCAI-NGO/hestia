@@ -40,7 +40,9 @@ const staging = '.backup-';
 export function removeLeftovers(dataDir: string, olderThanMs = 0): void {
   for (const name of readdirSync(dataDir)) {
     const path = join(dataDir, name);
-    if (name.startsWith(staging) && Date.now() - statSync(path).mtimeMs >= olderThanMs) {
+    // The file system counts finer than our clock, and a new folder would seem to be from the future.
+    const age = () => Date.now() - Math.floor(statSync(path).mtimeMs);
+    if (name.startsWith(staging) && age() >= olderThanMs) {
       rmSync(path, { recursive: true, force: true });
     }
   }

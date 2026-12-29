@@ -17,7 +17,7 @@
   },
   "dependencies": {
     "@fontsource/ibm-plex-mono": "5.3.2",
-    "@fontsource/ibm-plex-sans": "5.3.1",
+    "@fontsource/ibm-plex-sans": "6.0.0",
     "flag-icons": "7.9.0",
     "hestia-protocol": "workspace:*",
     "i18next": "27.2.16",

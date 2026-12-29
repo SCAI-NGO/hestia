@@ -16,7 +16,7 @@
     "hestia-net": "workspace:*",
     "hestia-noise": "workspace:*",
     "hestia-protocol": "workspace:*",
-    "hono": "^5.0.5",
+    "hono": "^5.0.6",
     "qr": "0.7.2",
     "reflect-metadata": "0.2.2",
     "valibot": "1.6.0"

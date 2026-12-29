@@ -16,7 +16,7 @@
     "typecheck": "tsc"
   },
   "dependencies": {
-    "@fontsource/ibm-plex-mono": "5.3.2",
+    "@fontsource/ibm-plex-mono": "6.0.0",
     "@fontsource/ibm-plex-sans": "5.3.1",
     "flag-icons": "7.9.0",
     "hestia-protocol": "workspace:*",
